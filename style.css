@@ -1,0 +1,852 @@
+/* Restraints are body classes, so removing the class undoes them completely. */
+/* data-is-self comes from the ThemeAttributes plugin, which Voicebox depends on. */
+.vc-voicebox-blindfold [data-is-self="false"] :is([id^="message-content-"], [id^="message-accessories-"]) {
+    filter: blur(7px);
+}
+
+.vc-voicebox-blindfold.vc-voicebox-blind-light [data-is-self="false"] :is([id^="message-content-"], [id^="message-accessories-"]) {
+    filter: blur(3px);
+}
+
+.vc-voicebox-blindfold.vc-voicebox-blind-heavy [data-is-self="false"] :is([id^="message-content-"], [id^="message-accessories-"]) {
+    filter: blur(14px) brightness(0.4);
+}
+
+/* the blindfold also darkens the whole window. Clicks and typing go through; how black is set where it is drawn */
+.vc-voicebox-darkness {
+    position: fixed;
+    inset: 0;
+    z-index: 2147483000;
+    pointer-events: none;
+}
+
+.vc-voicebox-darkline,
+.vc-voicebox-darktime {
+    position: fixed;
+    left: 8vw;
+    right: 8vw;
+    z-index: 2147483002;
+    pointer-events: none;
+    text-align: center;
+    overflow-wrap: anywhere;
+}
+
+.vc-voicebox-darkline {
+    top: 40%;
+    color: #e8e8e8;
+    font-size: clamp(22px, 4vw, 44px);
+}
+
+.vc-voicebox-darktime {
+    top: 62%;
+    color: #9a9a9a;
+    font-size: 20px;
+    font-variant-numeric: tabular-nums;
+}
+
+/* running toys shimmer through the dark: their glows sit above it, and what only moves the screen moves the line */
+.vc-voicebox-dark .vc-voicebox-toy {
+    z-index: 2147483001;
+}
+
+.vc-voicebox-dark.vc-voicebox-toy-jitter .vc-voicebox-darkline {
+    animation: vc-voicebox-toy-jitter 0.5s ease-in-out infinite;
+}
+
+.vc-voicebox-dark.vc-voicebox-toy-shake .vc-voicebox-darkline {
+    animation: vc-voicebox-toy-shake 0.35s ease-out;
+}
+
+.vc-voicebox-dark:is(.vc-voicebox-toy-jitter, .vc-voicebox-toy-shake) .vc-voicebox-darkness {
+    box-shadow: inset 0 0 90px 10px rgb(236 72 153 / 45%);
+}
+
+.vc-voicebox-noavatars [data-is-self="false"] img[class*="avatar"] {
+    filter: blur(10px) grayscale(1);
+}
+
+.vc-voicebox-blinkers [data-is-self="false"] [id^="message-accessories-"] :is(article, video, img:not(.emoji)) {
+    filter: brightness(0) !important;
+}
+
+.vc-voicebox-hood [data-is-self="false"] :is([id^="message-username-"], img[class*="avatar"]) {
+    filter: blur(8px) grayscale(1);
+}
+
+/* blinders: no server icons but home (so DMs stay reachable) and no member list */
+.vc-voicebox-blinders [data-list-item-id^="guildsnav___"]:not([data-list-item-id="guildsnav___home"]),
+.vc-voicebox-blinders [class*="membersWrap"] {
+    visibility: hidden !important;
+}
+
+/* corner time, or somewhere a restraint keeps you out of: no reading */
+:is(.vc-voicebox-corner, .vc-voicebox-held) [data-list-id="chat-messages"] {
+    filter: brightness(0) !important;
+    pointer-events: none;
+}
+
+/* straitjacket: the buttons that send pictures, stickers and emoji; Voicebox's own stays */
+.vc-voicebox-straitjacket :is([class*="attachWrapper"], [class*="expression-picker-chat-input-button"], [class*="expressionPicker"], button[aria-label*="gift" i], button[aria-label*="sticker" i], button[aria-label*="GIF" i], button[aria-label*="emoji" i]) {
+    display: none !important;
+}
+
+/* lights out: dark, but still navigable, and menus and the panel stay bright */
+.vc-voicebox-lights :is([data-list-id="chat-messages"], [class*="membersWrap"], [class*="sidebar_"], [data-list-item-id^="guildsnav___"]) {
+    filter: brightness(0.25);
+}
+
+/* short sight: only the newest five messages are sharp */
+.vc-voicebox-shortsight [data-list-id="chat-messages"] > li:nth-last-of-type(n+6) {
+    filter: blur(9px);
+}
+
+/* eyes down: no member list, no profiles */
+.vc-voicebox-eyesdown :is([class*="membersWrap"], [class*="userPopout"], [class*="user-profile-popout"], [class*="userProfileOuter"]) {
+    display: none !important;
+}
+
+.vc-voicebox-eyesdown [data-list-id="chat-messages"] :is([id^="message-username-"], img[class*="avatar"]) {
+    pointer-events: none;
+}
+
+/* hobble: a channel just arrived in is blurred for a moment */
+.vc-voicebox-hobbled [data-list-id="chat-messages"] {
+    filter: blur(14px);
+}
+
+/* blind typing: your own words blur as you type them */
+.vc-voicebox-blindtype [class*="channelTextArea"] [role="textbox"] {
+    filter: blur(6px);
+}
+
+/* locked theme: a tinted edge and a padlock by your own name */
+.vc-voicebox-themed [class*="chatContent"] {
+    box-shadow: inset 0 0 0 2px #8b3a62, inset 0 0 60px rgb(139 58 98 / 25%);
+}
+
+.vc-voicebox-themed section[class*="panels"] [class*="nameTag"]::before {
+    content: "🔒 ";
+}
+
+/* a zap: the whole window shakes, unless you've asked your system for less motion */
+.vc-voicebox-jolt #app-mount {
+    animation: vc-voicebox-jolt 0.7s linear;
+}
+
+@keyframes vc-voicebox-jolt {
+    0%, 100% { transform: translate(0, 0); }
+    10% { transform: translate(-10px, 4px); }
+    25% { transform: translate(9px, -5px); }
+    40% { transform: translate(-7px, -3px); }
+    55% { transform: translate(6px, 4px); }
+    70% { transform: translate(-4px, 2px); }
+    85% { transform: translate(2px, -1px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .vc-voicebox-jolt #app-mount {
+        animation: none;
+    }
+}
+
+/* toys: they sit over the screen and never take a click. How strong one is sets how solid it shows */
+.vc-voicebox-toy {
+    position: fixed;
+    inset: 0;
+    z-index: 999;
+    pointer-events: none;
+    transition: opacity 0.4s ease;
+}
+
+/* wand: the edges pulse, faster the stronger it is (the runner sets the beat) */
+.vc-voicebox-toy-pulse {
+    box-shadow: inset 0 0 90px 14px rgb(236 72 153 / 75%);
+    animation: vc-voicebox-toy-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes vc-voicebox-toy-pulse {
+    0%, 100% { filter: brightness(0.55); }
+    50% { filter: brightness(1.15); }
+}
+
+/* ice cube: frost creeping in from the edges, clear in the middle */
+.vc-voicebox-toy-frost {
+    background: radial-gradient(ellipse at center, transparent 45%, rgb(190 227 255 / 35%) 75%, rgb(224 242 254 / 80%) 100%);
+    box-shadow: inset 0 0 60px 20px rgb(186 230 253 / 55%);
+}
+
+/* candle: a warm glow that wavers */
+.vc-voicebox-toy-glow {
+    background: radial-gradient(ellipse at 50% 110%, rgb(251 146 60 / 55%), rgb(251 191 36 / 18%) 45%, transparent 72%);
+    animation: vc-voicebox-toy-glow 3.4s ease-in-out infinite;
+}
+
+@keyframes vc-voicebox-toy-glow {
+    0%, 100% { filter: brightness(1); }
+    35% { filter: brightness(1.2); }
+    70% { filter: brightness(0.85); }
+}
+
+/* feather: a small tickly wobble. paddle: one short knock */
+.vc-voicebox-toy-jitter #app-mount {
+    animation: vc-voicebox-toy-jitter 0.5s ease-in-out infinite;
+}
+
+.vc-voicebox-toy-shake #app-mount {
+    animation: vc-voicebox-toy-shake 0.35s ease-out;
+}
+
+@keyframes vc-voicebox-toy-jitter {
+    0%, 100% { transform: translate(0, 0); }
+    25% { transform: translate(1.5px, -1px); }
+    50% { transform: translate(-1px, 1px); }
+    75% { transform: translate(1px, 1.5px); }
+}
+
+@keyframes vc-voicebox-toy-shake {
+    0%, 100% { transform: translate(0, 0); }
+    25% { transform: translate(0, 9px); }
+    55% { transform: translate(-4px, -4px); }
+    80% { transform: translate(2px, 2px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .vc-voicebox-toy-pulse,
+    .vc-voicebox-toy-glow,
+    .vc-voicebox-toy-jitter #app-mount,
+    .vc-voicebox-toy-shake #app-mount {
+        animation: none;
+    }
+}
+
+/* the gag's preview, above the message box */
+.vc-voicebox-banner-preview {
+    left: 320px;
+    bottom: 90px;
+    max-width: 50vw;
+    font-style: italic;
+}
+
+/* think first: a held message you can click to pull back */
+.vc-voicebox-banner.vc-voicebox-held {
+    right: 24px;
+    bottom: 130px;
+    max-width: 40vw;
+    border: 2px solid #d4a017;
+    cursor: pointer;
+    pointer-events: auto;
+}
+
+/* faceless: everyone is "someone", with no picture. Keyholders are let off by rules naming them */
+.vc-voicebox-faceless [data-list-id="chat-messages"] [id^="message-username-"] > span {
+    font-size: 0 !important;
+}
+
+.vc-voicebox-faceless [data-list-id="chat-messages"] [id^="message-username-"] > span::after {
+    content: "someone";
+    font-size: 1rem;
+}
+
+.vc-voicebox-faceless [data-list-id="chat-messages"] img[class*="avatar"] {
+    visibility: hidden;
+}
+
+.vc-voicebox-faceless [class*="membersWrap"] {
+    visibility: hidden !important;
+}
+
+/* narrow world: no server or DM lists, apart from home and your keyholders' DMs */
+.vc-voicebox-narrow :is([data-list-item-id^="guildsnav___"]:not([data-list-item-id="guildsnav___home"]), [data-list-item-id^="private-channels"]) {
+    visibility: hidden !important;
+}
+
+/* covered pictures */
+.vc-voicebox-covered [data-list-id="chat-messages"] [id^="message-accessories-"] :is(article, video, img:not(.emoji), [class*="imageWrapper"]) {
+    filter: blur(28px) !important;
+}
+
+/* peephole: only the message under the mouse is clear */
+.vc-voicebox-peephole [data-list-id="chat-messages"] > li:not(:hover) :is([id^="message-content-"], [id^="message-accessories-"], [id^="message-username-"]) {
+    filter: blur(8px);
+}
+
+.vc-voicebox-noreactions [id^="message-accessories-"] [class*="reactions"] {
+    display: none !important;
+}
+
+/* spotlight: the lists dim, and rules naming your holder's DM light it again */
+.vc-voicebox-spotlight :is([data-list-item-id^="guildsnav___"], [data-list-item-id^="private-channels"]) {
+    opacity: 0.2;
+}
+
+/* slow walk: the chat takes a moment to arrive */
+.vc-voicebox-walking [class*="chatContent"] {
+    visibility: hidden !important;
+}
+
+/* a wearer's card on the keyholder's dashboard */
+.vc-voicebox-card {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+}
+
+.vc-voicebox-face {
+    position: relative;
+    flex: none;
+    width: 72px;
+    height: 72px;
+}
+
+/* a decoration is a square a fifth wider than the picture it goes over */
+.vc-voicebox-avatar {
+    position: absolute;
+    inset: 6px;
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;
+}
+
+.vc-voicebox-worn {
+    position: absolute;
+    inset: 0;
+    width: 72px;
+    height: 72px;
+}
+
+/* commands a keyholder might be typing */
+.vc-voicebox-banner-hints {
+    right: 24px;
+    bottom: 90px;
+    max-width: 40vw;
+    white-space: pre-line;
+}
+
+/* the wardrobe figure in the panel */
+.vc-voicebox-wardrobe {
+    display: block;
+    width: 220px;
+    margin: 0 auto 8px;
+    color: var(--text-default, #dbdee1);
+}
+
+.vc-voicebox-figure {
+    fill: rgb(128 128 128 / 18%);
+}
+
+.vc-voicebox-spot {
+    cursor: pointer;
+}
+
+.vc-voicebox-spot[aria-disabled="true"] {
+    cursor: default;
+}
+
+.vc-voicebox-spot rect {
+    fill: rgb(128 128 128 / 14%);
+    stroke: currentcolor;
+    stroke-width: 1;
+    stroke-dasharray: 3 3;
+}
+
+.vc-voicebox-spot-on rect {
+    fill: #7a2238;
+    stroke: #d4a017;
+    stroke-width: 2;
+    stroke-dasharray: none;
+}
+
+.vc-voicebox-spot:focus-visible rect {
+    stroke-width: 3;
+}
+
+.vc-voicebox-spot text {
+    fill: currentcolor;
+    font-size: 9px;
+    text-anchor: middle;
+    pointer-events: none;
+}
+
+.vc-voicebox-spot-on text {
+    fill: #fff;
+}
+
+/* no searching: the search bar, pins and inbox are put away */
+.vc-voicebox-nosearch :is([class*="toolbar"] [class*="search"], [class*="privateChannels"] [class*="searchBar"], [aria-label="Pinned Messages"], [aria-label="Inbox"]) {
+    display: none !important;
+}
+
+.vc-voicebox-banner-collar {
+    left: 80px;
+    bottom: 72px;
+    border: 2px solid #c2185b;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+}
+
+/* the gag wheel: a disc that spins under a pointer, with where it stopped beneath */
+.vc-voicebox-wheel {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    z-index: 1001;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    text-align: center;
+}
+
+.vc-voicebox-wheel::before {
+    content: "▼";
+    display: block;
+    color: #fff;
+    font-size: 28px;
+    text-shadow: 0 0 6px #000;
+}
+
+.vc-voicebox-wheel-disc {
+    width: 240px;
+    height: 240px;
+    border: 6px solid #fff;
+    border-radius: 50%;
+    box-shadow: 0 0 24px rgb(0 0 0 / 70%);
+    transition: transform 2.9s cubic-bezier(0.15, 0.7, 0.2, 1);
+}
+
+.vc-voicebox-wheel-said {
+    display: inline-block;
+    margin-top: 10px;
+    padding: 4px 14px;
+    border-radius: 8px;
+    background: rgb(0 0 0 / 80%);
+    color: #fff;
+    font-size: 20px;
+    font-weight: 700;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .vc-voicebox-wheel-disc {
+        transition: none;
+    }
+}
+
+/* a leash trailing the pointer: a chain of dashes */
+.vc-voicebox-leash {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    width: 100vw;
+    height: 100vh;
+    pointer-events: none;
+}
+
+.vc-voicebox-leash polyline {
+    fill: none;
+    stroke: #b9bec7;
+    stroke-width: 5;
+    stroke-dasharray: 9 4;
+    stroke-linecap: round;
+    filter: drop-shadow(0 1px 2px rgb(0 0 0 / 60%));
+}
+
+/* a collar closing: your drawing, large, closing in and fading */
+.vc-voicebox-ceremony {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    z-index: 1001;
+    width: 320px;
+    height: 320px;
+    margin: -160px 0 0 -160px;
+    pointer-events: none;
+    background: center / contain no-repeat;
+    filter: drop-shadow(0 0 24px rgb(0 0 0 / 70%));
+    animation: vc-voicebox-ceremony 2.6s ease-out forwards;
+}
+
+@keyframes vc-voicebox-ceremony {
+    0% { opacity: 0; transform: scale(1.8); }
+    25% { opacity: 1; transform: scale(0.92); }
+    35% { transform: scale(1); }
+    80% { opacity: 1; }
+    100% { opacity: 0; transform: scale(1); }
+}
+
+/* a piece going on: its drawing arrives its own way, over a sweep across the window; clicks pass through both */
+.vc-voicebox-piece {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    z-index: 1002;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    width: 320px;
+    height: 320px;
+    margin: -160px 0 0 -160px;
+    color: #fff;
+    font: 700 22px/1 var(--font-primary, sans-serif);
+    text-shadow: 0 0 6px #000, 0 0 3px #000;
+    pointer-events: none;
+    background: center / contain no-repeat;
+    /* a faint light rim, so dark pieces stand out on a dark window */
+    filter: drop-shadow(0 0 3px rgb(255 255 255 / 65%)) drop-shadow(0 0 24px rgb(0 0 0 / 70%));
+    animation-duration: 2.4s;
+    animation-timing-function: ease-out;
+    animation-fill-mode: forwards;
+}
+
+.vc-voicebox-sweep {
+    position: fixed;
+    inset: 0;
+    z-index: 1001;
+    pointer-events: none;
+    animation-duration: 2.4s;
+    animation-timing-function: ease-in-out;
+    animation-fill-mode: forwards;
+    opacity: 0;
+}
+
+/* a jacket or binder: squeezed tight, with straps drawing in across the window */
+.vc-voicebox-move-cinch { animation-name: vc-voicebox-move-cinch; }
+.vc-voicebox-sweep-cinch {
+    background: repeating-linear-gradient(0deg, transparent 0 90px, rgb(18 18 22 / 85%) 90px 104px);
+    animation-name: vc-voicebox-sweep-cinch;
+}
+
+/* a hood: dropped from above, with the window going dark from the top */
+.vc-voicebox-move-drop { animation-name: vc-voicebox-move-drop; }
+.vc-voicebox-sweep-drop {
+    background: linear-gradient(180deg, rgb(0 0 0 / 90%), rgb(0 0 0 / 0%) 70%);
+    animation-name: vc-voicebox-sweep-drop;
+}
+
+/* a blindfold: wrapped across, with a band running over the window */
+.vc-voicebox-move-wrap { animation-name: vc-voicebox-move-wrap; }
+.vc-voicebox-sweep-wrap {
+    background: linear-gradient(105deg, transparent 38%, rgb(10 10 14 / 90%) 44% 56%, transparent 62%);
+    animation-name: vc-voicebox-sweep-wrap;
+}
+
+/* mitts, cuffs and shackles: slammed shut with a flash and a shake */
+.vc-voicebox-move-clasp { animation-name: vc-voicebox-move-clasp; }
+.vc-voicebox-sweep-clasp {
+    background: radial-gradient(circle at center, rgb(255 255 255 / 55%), transparent 45%);
+    animation-name: vc-voicebox-sweep-flash;
+}
+
+/* a sack: pulled down over everything, the whole window dimming under it */
+.vc-voicebox-move-cover { animation-name: vc-voicebox-move-cover; }
+.vc-voicebox-sweep-cover {
+    background: radial-gradient(circle at center, rgb(40 28 12 / 55%), rgb(0 0 0 / 88%));
+    animation-name: vc-voicebox-sweep-cover;
+}
+
+/* a padlock, a choker or a gag: a quick buckle and a click of light */
+.vc-voicebox-move-buckle { animation-name: vc-voicebox-move-buckle; }
+.vc-voicebox-sweep-buckle {
+    background: radial-gradient(circle at center, rgb(212 160 23 / 35%), transparent 40%);
+    animation-name: vc-voicebox-sweep-flash;
+}
+
+@keyframes vc-voicebox-move-cinch {
+    0% { opacity: 0; transform: scale(1.7); }
+    25% { opacity: 1; transform: scale(1.05, 1.05); }
+    40% { transform: scale(0.8, 1.05); }
+    55% { transform: scale(1, 1); }
+    85% { opacity: 1; }
+    100% { opacity: 0; transform: scale(1, 1); }
+}
+
+@keyframes vc-voicebox-sweep-cinch {
+    0% { opacity: 0; transform: scaleX(0.2); }
+    35% { opacity: 1; transform: scaleX(1); }
+    80% { opacity: 1; }
+    100% { opacity: 0; transform: scaleX(1); }
+}
+
+@keyframes vc-voicebox-move-drop {
+    0% { opacity: 0; transform: translateY(-90vh); }
+    30% { opacity: 1; transform: translateY(14px); }
+    40% { transform: translateY(-10px); }
+    50% { transform: translateY(0); }
+    85% { opacity: 1; }
+    100% { opacity: 0; transform: translateY(0); }
+}
+
+@keyframes vc-voicebox-sweep-drop {
+    0% { opacity: 0; transform: translateY(-60%); }
+    30% { opacity: 1; transform: translateY(0); }
+    80% { opacity: 1; }
+    100% { opacity: 0; transform: translateY(0); }
+}
+
+@keyframes vc-voicebox-move-wrap {
+    0% { opacity: 0; transform: rotate(-35deg) scale(0.4); }
+    35% { opacity: 1; transform: rotate(8deg) scale(1.1); }
+    50% { transform: rotate(0) scale(1); }
+    85% { opacity: 1; }
+    100% { opacity: 0; transform: rotate(0) scale(1); }
+}
+
+@keyframes vc-voicebox-sweep-wrap {
+    0% { opacity: 1; transform: translateX(-100%); }
+    50% { opacity: 1; transform: translateX(0); }
+    100% { opacity: 0; transform: translateX(100%); }
+}
+
+@keyframes vc-voicebox-move-clasp {
+    0% { opacity: 0; transform: scale(2.2); }
+    22% { opacity: 1; transform: scale(0.9); }
+    30% { transform: translate(-8px, 3px) scale(1); }
+    38% { transform: translate(7px, -3px); }
+    46% { transform: translate(-4px, 2px); }
+    54% { transform: translate(0, 0); }
+    85% { opacity: 1; }
+    100% { opacity: 0; transform: scale(1); }
+}
+
+@keyframes vc-voicebox-sweep-flash {
+    0% { opacity: 0; }
+    22% { opacity: 1; }
+    60% { opacity: 0; }
+    100% { opacity: 0; }
+}
+
+@keyframes vc-voicebox-move-cover {
+    0% { opacity: 0; transform: translateY(-70vh) scale(1.4); }
+    35% { opacity: 1; transform: translateY(0) scale(1); }
+    45% { transform: scale(1.04, 0.94); }
+    55% { transform: scale(1); }
+    85% { opacity: 1; }
+    100% { opacity: 0; transform: scale(1); }
+}
+
+@keyframes vc-voicebox-sweep-cover {
+    0% { opacity: 0; }
+    35% { opacity: 1; }
+    75% { opacity: 1; }
+    100% { opacity: 0; }
+}
+
+@keyframes vc-voicebox-move-buckle {
+    0% { opacity: 0; transform: rotate(-28deg) scale(1.6); }
+    28% { opacity: 1; transform: rotate(4deg) scale(0.95); }
+    38% { transform: rotate(0) scale(1.02); }
+    48% { transform: scale(1); }
+    85% { opacity: 1; }
+    100% { opacity: 0; transform: scale(1); }
+}
+
+/* coming off: it lifts and fades; a failed struggle: it shakes */
+.vc-voicebox-move-release { animation-name: vc-voicebox-move-release; animation-duration: 1.2s; }
+.vc-voicebox-move-shake { animation-name: vc-voicebox-move-shake; animation-duration: 0.9s; }
+.vc-voicebox-sweep-release, .vc-voicebox-sweep-shake { display: none; }
+
+@keyframes vc-voicebox-move-release {
+    0% { opacity: 1; transform: scale(1); }
+    35% { opacity: 1; transform: scale(1.1) rotate(-5deg); }
+    100% { opacity: 0; transform: scale(1.6) rotate(10deg) translateY(-30px); }
+}
+
+@keyframes vc-voicebox-move-shake {
+    0% { opacity: 0; transform: scale(0.9); }
+    10% { opacity: 1; transform: scale(1); }
+    22% { transform: translateX(-16px) rotate(-4deg); }
+    36% { transform: translateX(16px) rotate(4deg); }
+    50% { transform: translateX(-11px) rotate(-3deg); }
+    64% { transform: translateX(9px) rotate(2deg); }
+    80% { transform: translateX(-4px); opacity: 1; }
+    100% { opacity: 0; transform: translateX(0); }
+}
+
+/* worn: a sack's coarse weave over everything, and the straps of a jacket or a binder at the edges of the window */
+.vc-voicebox-sack::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 997;
+    pointer-events: none;
+    background:
+        repeating-linear-gradient(45deg, rgb(110 80 40 / 14%) 0 2px, transparent 2px 6px),
+        repeating-linear-gradient(-45deg, rgb(110 80 40 / 14%) 0 2px, transparent 2px 6px),
+        radial-gradient(circle at center, transparent 45%, rgb(30 20 8 / 55%));
+}
+
+.vc-voicebox-straitjacket::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 997;
+    pointer-events: none;
+    background:
+        linear-gradient(90deg, rgb(232 228 218 / 70%) 0 8px, transparent 8px calc(100% - 8px), rgb(232 228 218 / 70%) calc(100% - 8px)),
+        repeating-linear-gradient(180deg, transparent 0 140px, rgb(212 160 23 / 75%) 140px 148px);
+    -webkit-mask: linear-gradient(90deg, #000 0 14px, transparent 14px calc(100% - 14px), #000 calc(100% - 14px));
+    mask: linear-gradient(90deg, #000 0 14px, transparent 14px calc(100% - 14px), #000 calc(100% - 14px));
+}
+
+.vc-voicebox-armbinder::after {
+    content: "";
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 997;
+    height: 10px;
+    pointer-events: none;
+    background: linear-gradient(90deg, #7a2238, #a33052 50%, #7a2238);
+}
+
+@keyframes vc-voicebox-piece-fade {
+    0% { opacity: 0; }
+    20% { opacity: 1; }
+    80% { opacity: 1; }
+    100% { opacity: 0; }
+}
+
+/* nothing moves for somebody who asked for that: the drawing only fades in and out */
+@media (prefers-reduced-motion: reduce) {
+    .vc-voicebox-piece { animation-name: vc-voicebox-piece-fade !important; }
+    .vc-voicebox-sweep { display: none; }
+}
+
+.vc-voicebox-banner {
+    position: fixed;
+    z-index: 1000;
+    padding: 8px 14px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
+    background: var(--background-floating, #111214);
+    color: var(--text-default, #dbdee1);
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+    pointer-events: none;
+}
+
+.vc-voicebox-banner-corner {
+    top: 56px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-variant-numeric: tabular-nums;
+}
+
+.vc-voicebox-banner-praise {
+    top: 108px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 18px;
+}
+
+.vc-voicebox-banner-badge {
+    top: 56px;
+    right: 16px;
+    max-width: 260px;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    opacity: 0.9;
+}
+
+.vc-voicebox-banner-call {
+    top: 160px;
+    left: 50%;
+    transform: translateX(-50%);
+    border: 2px solid #d4a017;
+    font-size: 16px;
+    text-align: center;
+}
+
+.vc-voicebox-banner-orders {
+    right: 16px;
+    bottom: 96px;
+    max-width: 280px;
+}
+
+.vc-voicebox-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 16px;
+}
+
+.vc-voicebox-wheel {
+    width: 200px;
+    height: 200px;
+    margin: 0 auto;
+    border: 4px solid var(--border-subtle);
+    border-radius: 50%;
+    transition: transform 3s cubic-bezier(0.1, 0.7, 0.1, 1);
+}
+
+.vc-voicebox-pointer {
+    text-align: center;
+    color: var(--text-default);
+}
+
+.vc-voicebox-earmuffs [data-is-self="false"] [id^="message-content-"] {
+    display: none;
+}
+
+.vc-voicebox-earmuffed {
+    color: var(--text-default);
+}
+
+.vc-voicebox-mark {
+    display: inline-flex;
+    margin-left: 4px;
+    vertical-align: middle;
+    color: var(--text-muted);
+}
+
+.vc-voicebox-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.vc-voicebox-countdown {
+    color: var(--text-default);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+}
+
+.vc-voicebox-number {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+}
+
+.vc-voicebox-number input,
+.vc-voicebox-line {
+    padding: 6px 8px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 6px;
+    background: var(--input-background-default);
+    color: var(--text-default);
+}
+
+.vc-voicebox-number input {
+    width: 90px;
+}
+
+.vc-voicebox-section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 20px;
+}
+
+.vc-voicebox-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.vc-voicebox-list {
+    padding-left: 18px;
+    list-style: disc;
+}
+
+.vc-voicebox-preview {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}

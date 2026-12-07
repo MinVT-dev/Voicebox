@@ -1,0 +1,38 @@
+/*
+ * Vencord, a Discord client mod
+ * Copyright (c) 2026 Vendicated and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+// What changed in this version, as one card: shown once after an update, and any time with !whatsnew. !whatsnew all adds
+// every version before. Pure.
+
+import { bullets, small } from "./format";
+import { VERSION } from "./types";
+
+const NEW: string[] = [
+    "Scenes: `!scene office 30m` (tavern, vet, crew, keep), `!sayings`, a closing card with aftercare",
+    "`!rank` from Novice to Favourite; `!plead` and `!ask` open as you climb",
+    "`!checkup` inspections, `!confess` with a `!verdict`, `!pact` contracts, `!morning` and `!evening` streaks",
+    "`!auction` and `!bid`, `!d20`, `!aftercare`",
+    "Renamed to Voicebox; your settings and saved data carry over",
+    "`!whatsnew all` shows every version"
+];
+
+const OLDER: [version: string, lines: string[]][] = [
+    ["9.9", ["Two owners: `!owners` (week, log), `!ownerrole`, and a task they both have to `!approve` (one yes pays half)", "A joint anniversary at 30 days, and a log of who named whom", "`!pin` a line on their status, `!snooze` waiting commands, `!howareyou`, and `!remind` on your own screen", "`!flip`, `!diceduel` and `!rps` for minutes; a `!praisejar` that opens on Sundays; a `!treats` jar", "`!shop` and `!buy` with coins from stickers, `!walk` streaks, a `!diary`, a `!toybox` and a `!licence`", "`!quiz`, `!quests`, `!kind`, `!petshow`, `!level`, 40 `!badges` and a monthly `!season`", "`!theme` worlds (maid cafe, detective, space, keep, garden, cat cafe, coven, ninja, cabin), `!memory` cards and `!party`", "An OpenShock addon (vibrate and sound by default, shock only when you switch it on), and Intiface now sits on the Addons tab"]],
+    ["9.8", ["Deer and raccoon pets, a pet bed, `!dash`, `!double`, `!capture`", "A drawn padlock, bubbles and a taskbar bar; two collar owners with `!coowner`"]],
+    ["9.7", ["Care, tricks, stickers, naming days and jingles"]],
+    ["9.6", ["The gag wheel, fog, leash trail, Home tab and new accessories"]],
+    ["9.5", ["Cards, help and a new look on every message"]],
+    ["9.4", ["Addons: Home Assistant, ntfy, Intiface, Chaster and more"]],
+    ["9", ["Put-on animations, phone reactions, scenes and conduct strikes"]],
+    ["8", ["Alerts to your phone, `!rude`, `!sass`, `!tax`, `!chaos`, `!curse` and dares"]],
+    ["7", ["Toys, the blindfold with its torch, and the sensory set"]]
+];
+
+export const whatsNewCard = (all = false): string => [
+    `**What's new in V${VERSION}**`, ...bullets(NEW),
+    ...all ? ["**Before that**", ...OLDER.flatMap(([version, lines]) => [`V${version}`, ...bullets(lines)])] : [],
+    small("`!help` shows your commands; `!whatsnew` shows this again, `!whatsnew all` every version.")
+].join("\n");

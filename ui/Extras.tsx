@@ -1,0 +1,227 @@
+/*
+ * Vencord, a Discord client mod
+ * Copyright (c) 2026 Vendicated and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+// Lock templates, the wheel, penalty profiles, the safeword switch and the keyholder's dashboard.
+
+import { Button } from "@components/Button";
+import { FormSwitch } from "@components/FormSwitch";
+import { Paragraph } from "@components/Paragraph";
+import { ChannelStore, IconUtils, TextInput, useEffect, UserStore, useState } from "@webpack/common";
+
+import { Outcome } from "../core/actions";
+import { randomGags } from "../core/events";
+import { isWearing } from "../core/lock";
+import { parseLadder } from "../core/penalties";
+import { BUILT_IN_TEMPLATES, LockTemplate, PENALTY_PROFILES } from "../core/templates";
+import { GagState, MINUTE, PUNISHMENTS, RESTRAINTS, WHEEL_MINUTES } from "../core/types";
+import { notify, safewordAvailable, setSafeword } from "../engine";
+import { subscribeReplies, wearerReplies } from "../remote";
+import { saveTemplates, saveWearers, settings } from "../settings";
+import { playSound } from "../sound";
+import { getState } from "../state";
+import { useCollarDecoration } from "./collar";
+import { Section } from "./controls";
+import { QUICK, sendQuick } from "./quick";
+import { openRemote } from "./Remote";
+
+type Ask = (request: NonNullable<Outcome["confirm"]>) => void;
+
+const fromTemplate = (t: LockTemplate): NonNullable<Outcome["confirm"]> => ({
+    level: t.level, padlock: t.padlock, durationMs: t.minutes * MINUTE, styles: t.layers, restraints: t.restraints
+});
+
+const wornNow = () => RESTRAINTS.filter(key => getState().restraints[key]);
+
+/** One click opens the confirmation, filled in. Nothing locks you without that screen. */
+export function TemplateSection({ locked, ask }: { locked: boolean; ask: Ask; }) {
+    const { lockTemplates } = settings.use(["lockTemplates"]);
+    const [name, setName] = useState("");
+    const [minutes, setMinutes] = useState("30");
+    const all = { ...BUILT_IN_TEMPLATES, ...lockTemplates };
+
+    return (
+        <Section title="Lock templates">
+            <div className="vc-voicebox-row">
+                {Object.entries(all).map(([key, template]) => (
+                    <Button key={key} variant="dangerSecondary" disabled={locked} onClick={() => ask(fromTemplate(template))}>{key}</Button>
+                ))}
+            </div>
+            <Paragraph>Save your own, using your default gag and the restraints you have on now:</Paragraph>
+            <TextInput value={name} onChange={setName} placeholder="Template name" />
+            <TextInput value={minutes} onChange={setMinutes} placeholder="Minutes" />
+            <div className="vc-voicebox-row">
+                {(["strict", "helpless"] as const).map(level => (
+                    <Button key={level} variant="secondary" disabled={!name.trim() || !Number(minutes)} onClick={() => {
+                        saveTemplates({
+                            ...settings.store.lockTemplates,
+                            [name.trim()]: { level, padlock: "timer", minutes: Number(minutes), layers: [settings.store.defaultGagType ?? "muffled"], restraints: wornNow() }
+                        });
+                        setName("");
+                    }}>Save as {level}</Button>
+                ))}
+                {Object.keys(lockTemplates).map(key => (
+                    <Button key={key} size="xs" variant="secondary" onClick={() => {
+                        const { [key]: _, ...rest } = settings.store.lockTemplates;
+                        saveTemplates(rest);
+                    }}>Delete {key}</Button>
+                ))}
+            </div>
+        </Section>
+    );
+}
+
+const SLICES = ["#5865f2", "#eb459e", "#57f287", "#fee75c", "#ed4245", "#9b59b6"];
+const wheelFace = `conic-gradient(${SLICES.map((c, i) => `${c} ${i * 60}deg ${(i + 1) * 60}deg`).join(", ")})`;
+
+export function WheelSection({ locked, ask }: { locked: boolean; ask: Ask; }) {
+    const [turn, setTurn] = useState(0);
+    const [result, setResult] = useState<NonNullable<Outcome["confirm"]> | null>(null);
+    const [spinning, setSpinning] = useState(false);
+
+    const spin = () => {
+        const slice = Math.floor(Math.random() * WHEEL_MINUTES.length);
+        // several full turns, ending with the chosen slice under the pointer at the top
+        setTurn(Math.ceil(turn / 360) * 360 + 5 * 360 - (slice * 60 + 30));
+        setSpinning(true);
+        setResult(null);
+        setTimeout(() => {
+            setSpinning(false);
+            setResult({
+                level: Math.random() < 0.5 ? "strict" : "helpless",
+                padlock: "timer",
+                durationMs: WHEEL_MINUTES[slice] * MINUTE,
+                styles: randomGags(1, Math.random)
+            });
+        }, 3000);
+    };
+
+    return (
+        <Section title="Spin the wheel">
+            <div className="vc-voicebox-pointer">▼</div>
+            <div className="vc-voicebox-wheel" style={{ background: wheelFace, transform: `rotate(${turn}deg)` }} />
+            <Button variant="dangerSecondary" disabled={locked || spinning} onClick={spin}>Spin</Button>
+            {result && (
+                <>
+                    <Paragraph>{result.durationMs! / MINUTE} minutes, {result.level}, {result.styles[0]}.</Paragraph>
+                    <Button variant="dangerPrimary" disabled={locked} onClick={() => ask(result)}>Accept it</Button>
+                </>
+            )}
+        </Section>
+    );
+}
+
+export function ProfileSection({ locked }: { locked: boolean; }) {
+    const { penaltyLadder } = settings.use(["penaltyLadder"]);
+    const bad = parseLadder(penaltyLadder).errors;
+    return (
+        <Section title="Penalty profiles and ladder">
+            <div className="vc-voicebox-row">
+                {Object.entries(PENALTY_PROFILES).map(([name, profile]) => (
+                    <Button key={name} variant="secondary" disabled={locked} onClick={() => {
+                        Object.assign(settings.store, profile);
+                        notify(`${name} penalties set.`, "success");
+                    }}>{name}</Button>
+                ))}
+            </div>
+            <Paragraph>Ladder: "strike: punishments". They stack, and the last step repeats. Choose from {PUNISHMENTS.join(", ")}.</Paragraph>
+            <TextInput value={penaltyLadder} disabled={locked} onChange={(v: string) => { settings.store.penaltyLadder = v; }} />
+            {!!bad.length && <Paragraph>Not understood: {bad.join("; ")}</Paragraph>}
+        </Section>
+    );
+}
+
+export function SafetySection({ state }: { state: GagState; }) {
+    const [asking, setAsking] = useState(false);
+    const { tellOnSafeword, reactionControls, soundEffects } = settings.use(["tellOnSafeword", "reactionControls", "soundEffects"]);
+    const wearing = isWearing(state, Date.now());
+    const change = (on: boolean) => {
+        const problem = setSafeword(on);
+        if (problem) notify(problem, "critical");
+        setAsking(false);
+    };
+
+    return (
+        <Section title="Safeword and controls">
+            <Paragraph>
+                Safeword: {state.safewordOff ? "switched OFF" : "on"}{state.safewordOff && safewordAvailable() ? " (working again because something broke)" : ""}.
+                {wearing ? " It can only be switched when you aren't gagged, restrained or collared." : ""}
+            </Paragraph>
+            {state.safewordOff
+                ? <Button variant="positive" disabled={wearing} onClick={() => change(true)}>Switch the safeword on</Button>
+                : !asking && <Button variant="dangerSecondary" disabled={wearing} onClick={() => setAsking(true)}>Switch the safeword off…</Button>}
+            {asking && (
+                <>
+                    <Paragraph>
+                        With it off, /safeword, !safeword and every safeword button do nothing during your next gags and locks, including
+                        locks your keyholders start. A lock then ends only by its timer, a keyholder, or the hard release
+                        ({settings.store.hardReleaseHours} hours). Outside this app you can still use your phone or browser, or remove Vencord.
+                        It comes back by itself if Voicebox breaks.
+                    </Paragraph>
+                    <div className="vc-voicebox-row">
+                        <Button variant="dangerPrimary" disabled={wearing} onClick={() => change(false)}>I understand, switch it off</Button>
+                        <Button variant="secondary" onClick={() => setAsking(false)}>Keep it on</Button>
+                    </div>
+                </>
+            )}
+            <FormSwitch title="Tell my keyholders when I use my safeword" value={tellOnSafeword} hideBorder
+                onChange={v => { settings.store.tellOnSafeword = v; }} />
+            <FormSwitch title="Keyholders can control me by reacting: 🤐 🔓 🔒 ⏱️ 🙈 🔇 ⬆️ ⬇️ ⚡ ❓ ⛓️ 👂 🧤 👁️ 🎭 🧥 💪 📵 🌑 🐕 🙋 📖 🤫, toys (🪄 🪶 🏓 🧊 🕯️ 🛑, with the Toys permission), and the board" value={reactionControls} hideBorder
+                disabled={!!state.lock} onChange={v => { settings.store.reactionControls = v; }} />
+            <FormSwitch title="Sound effects" value={soundEffects} hideBorder onChange={v => {
+                settings.store.soundEffects = v;
+                playSound("gag");
+            }} />
+        </Section>
+    );
+}
+
+/** One wearer: their picture with your collar on it, what you know of it, and what they last said. */
+function WearerCard({ id }: { id: string; }) {
+    const { heldCollars } = settings.use(["heldCollars"]);
+    const dm = ChannelStore.getDMFromUserId(id);
+    const user = UserStore.getUser(id);
+    const last = wearerReplies.get(id);
+    const collar = useCollarDecoration({ id });
+    const held = collar ? heldCollars[id] : undefined;
+
+    return (
+        <div className="vc-voicebox-section vc-voicebox-card">
+            <div className="vc-voicebox-face">
+                {user && <img className="vc-voicebox-avatar" src={IconUtils.getUserAvatarURL(user, false, 80)} alt="" />}
+                {collar && <img className="vc-voicebox-worn" src={collar.asset} alt="Your collar" />}
+            </div>
+            <div>
+                <Paragraph><b>{user?.username ?? id}</b></Paragraph>
+                {held && <Paragraph>Your collar: {held.level}{held.style ? `, ${held.style}` : ""}, until {new Date(held.until).toLocaleString()}.</Paragraph>}
+                <Paragraph>{last ? `${new Date(last.at).toLocaleTimeString()}: ${last.text}` : "No reply yet."}</Paragraph>
+                <div className="vc-voicebox-row">
+                    {QUICK.map(([label, command]) => (
+                        <Button key={label} size="small" variant="secondary" disabled={!dm} onClick={() => sendQuick(dm!, id, command)}>{label}</Button>
+                    ))}
+                    {user && <Button size="small" onClick={() => openRemote(user)}>More…</Button>}
+                    <Button size="small" variant="dangerSecondary" onClick={() => {
+                        const { [id]: _, ...rest } = settings.store.wearers;
+                        saveWearers(rest);
+                    }}>Remove</Button>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+/** For the keyholder: everyone whose key you've used, with quick commands sent to their DM. */
+export function Dashboard() {
+    const { wearers } = settings.use(["wearers"]);
+    const [, redraw] = useState(0);
+    useEffect(() => subscribeReplies(() => redraw(n => n + 1)), []);
+
+    return (
+        <Section title="Keys I hold">
+            {!Object.keys(wearers).length && <Paragraph>Nobody yet. Right-click someone and choose "Send Voicebox command".</Paragraph>}
+            {Object.keys(wearers).map(id => <WearerCard key={id} id={id} />)}
+        </Section>
+    );
+}
