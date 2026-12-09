@@ -9581,6 +9581,27 @@ await test("only the holder lets the air out under their collar, and long limits
     for (const key of ["helplessDefaultMinutes", "mysteryMaxMinutes"]) assert.equal(ownSettings.holderMaySet(key), true, key);
     assert.equal(ownSettings.holderMaySet("penaltyCapMinutes"), true);
 });
+await test("!config explains what a keyholder can change", () => {
+    globalThis.store.penaltyCapMinutes = 60;
+    const send = (line, perms = { settings: true }) => engine.runCommand(commands.parseCommand(line).command, { kind: "keyholder", id: "7", perms: { ...types.DEFAULT_PERMISSIONS, ...perms } }, here);
+    state.setState({ ...types.emptyState() });
+    const start = send("!config").reply;
+    for (const word of ["gags", "lock", "rules", "penalties", "!config find", "Punish", "safeword"]) assert.ok(start.includes(word), word);
+    const group = send("!config penalties").reply;
+    assert.match(group, /penaltyCapMinutes.*60.*Most penalty minutes per lock/);
+    assert.ok(fmt.splitCard(group).every(part => part.length <= 1900));
+    const lock = send("!config lock").reply;
+    assert.ok(lock.includes("helplessDefaultMinutes") && !lock.includes("hardReleaseHours") && !lock.includes("collarMaxDays"));
+    assert.ok(!send("!config rules").reply.includes("forbiddenWords"), "never their own words");
+    assert.match(send("!config find penaltycap").reply, /penaltyCapMinutes/);
+    const one = send("!config penaltyCapMinutes").reply;
+    assert.match(one, /Most penalty minutes per lock/);
+    assert.match(one, /at least 0/);
+    assert.match(send("!config safeword").reply, /safeword.*on/);
+    assert.ok(send("!config phone").refused);
+    assert.ok(send("!config", {}).refused);
+    assert.ok(help.keyholderHelp(types.PERMISSION_NAMES.reduce((p, k) => ({ ...p, [k]: true }), {}), "rules") !== undefined);
+});
 plugin.stop();
 
 console.log(`${passed} passed, ${failures.length} failed`);

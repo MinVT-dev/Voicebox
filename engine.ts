@@ -35,7 +35,7 @@ import { dueReminders, jointAnniversary } from "./core/life";
 import { dueScene } from "./core/scenes";
 import { activeGag, addEvent, cornered, createLock, isWearing, listsPlace, LockRequest, mirrorCall, putSoftGag, releaseEverything, safewordWorks, tickState } from "./core/lock";
 import { Decision, OutgoingConfig, OutgoingMessage, processOutgoing } from "./core/outgoing";
-import { holderMaySet, OWN_SETTINGS, SAFEWORD, showValue } from "./core/ownSettings";
+import { holderMaySet, OWN_SETTINGS, SAFEWORD, searchSettings, showValue } from "./core/ownSettings";
 import { addPenalty, workOff } from "./core/penalties";
 import { mysteryBreak, mysteryBroken, PET_KINDS } from "./core/pets";
 import { chooseAnimation, newPieces, pieceImage, pieceOf, removedPieces, SOUND_OF } from "./core/pieces";
@@ -490,17 +490,52 @@ function runQueued(waiting: Queued) {
 const THEIR_PERMISSION: Partial<Record<string, keyof Permissions>> = { gags: "adjust", lock: "lock", rules: "rules", penalties: "punish" };
 
 /** "!config": a keyholder changes one of your settings, if you let them. */
+const GROUP_ABOUT: Record<string, string> = { gags: "which gag and how strong", lock: "locks, timers and keys", rules: "what they must or must not type", penalties: "what breaking a rule costs" };
+const PERMISSION_LABEL: Partial<Record<string, string>> = { adjust: "Adjust", lock: "Lock", rules: "Rules", punish: "Punish" };
+const theirKeys = (group: string) => Object.keys(OWN_SETTINGS).filter(k => OWN_SETTINGS[k].group === group && holderMaySet(k));
+const aboutSetting = (key: string): string => (settings as any).def?.[key]?.description ?? "";
+const settingRow = (key: string) => `- \`${key}\` **${showValue(key, (settings.store as any)[key], false)}** · ${aboutSetting(key)}`;
+
+/** "!config", "!config rules" and "!config find x": what there is to change, in words. */
+function configList(command: Command, state: GagState): string | null {
+    if (command.find) {
+        const found = searchSettings(command.find).filter(holderMaySet).slice(0, 20);
+        return found.length ? [`**Settings with "${command.find}"**`, ...found.map(settingRow)].join("\n") : `Nothing you can change has "${command.find}" in its name.`;
+    }
+    if (command.group) {
+        if (!THEIR_PERMISSION[command.group]) return null;
+        return [`**${command.group}**: ${GROUP_ABOUT[command.group]} (needs ${PERMISSION_LABEL[THEIR_PERMISSION[command.group]!]})`, ...theirKeys(command.group).map(settingRow),
+            "-# `!config <name>` shows what one takes, `!config <name> <value>` changes it"].join("\n");
+    }
+    return [
+        "**What you can change**",
+        ...Object.keys(THEIR_PERMISSION).map(g => `- \`!config ${g}\`: ${GROUP_ABOUT[g]} (${theirKeys(g).length} settings, needs ${PERMISSION_LABEL[THEIR_PERMISSION[g]!]})`),
+        `- \`!config safeword on|off\`: their safeword, now ${safewordWorks(state) ? "on" : "off"}; only while they are free (needs Lock)`,
+        "- `!config find penalty` searches the names",
+        "-# While they are locked or collared, only whoever holds it can make things easier"
+    ].join("\n");
+}
+
 function configByHolder(command: Command, actor: Extract<Actor, { kind: "keyholder"; }>): Outcome {
     const state = getState();
     const refuse = (reply: string): Outcome => ({ state, reply, refused: true });
     if (!actor.perms.settings) return refuse("You don't have the \"settings\" permission.");
     const key = command.setting;
-    if (!key) return refuse("!config takes safeword, or a setting from gags, lock, rules or penalties, then its value.");
+    if (!key) {
+        const card = configList(command, state);
+        return card ? { state, reply: card } : refuse("!config takes gags, lock, rules or penalties.");
+    }
     if (!holderMaySet(key)) return refuse(`\`${key}\` is theirs alone to change.`);
     const value = command.settingValue;
     const now = (key === SAFEWORD ? safewordWorks(state) : (settings.store as any)[key]);
     const show = (v: any) => key === SAFEWORD ? (v ? "on" : "off") : showValue(key, v, false);
-    if (value === undefined) return { state, reply: `\`${key}\` is ${show(now)}.` };
+    if (value === undefined) {
+        if (key === SAFEWORD) return { state, reply: `\`safeword\` is ${show(now)}: on lets them release everything with !safeword. Only changed while they are free.` };
+        const spec = OWN_SETTINGS[key];
+        const takes = spec.kind === "switch" ? "on or off" : spec.kind === "choice" ? spec.options.join(", ")
+            : spec.kind === "number" ? spec.max === undefined ? `a whole number of at least ${spec.min}` : `${spec.min} to ${spec.max}` : "text";
+        return { state, reply: `\`${key}\` is **${show(now)}**. ${aboutSetting(key)}\nTakes ${takes}. Needs ${PERMISSION_LABEL[THEIR_PERMISSION[spec.group]!]}.` };
+    }
     // a setting also needs the permission its group goes with
     const needed = THEIR_PERMISSION[key === SAFEWORD ? "lock" : OWN_SETTINGS[key].group]!;
     if (!actor.perms[needed]) return refuse(`You don't have the "${needed}" permission.`);

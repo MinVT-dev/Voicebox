@@ -78,7 +78,7 @@ const TOPICS: Record<HelpTopic, { title: string; blurb: string; lines: Line[]; }
             [any("gag"), "`!gagrule r=w l=w` makes your own gag, worn with `!gag built`"],
             [any("adjust"), "`!keep Mommy` words every gag leaves readable (or off)"],
             [any("adjust"), "`!tighten` `!loosen` `!shuffle 5m` change how hard it is"],
-            [any("settings"), "`!config penaltyCapMinutes 90` changes a setting of theirs; `!config safeword off` while they are free"],
+            [any("settings"), "`!config` what you can change; `!config rules` explains each, then `!config penaltyCapMinutes 90`; `!config safeword off` while they are free"],
             [any("release"), "`!ungag` take it off"],
             [any("gag", "lock", "helpless"), `Up to ${MAX_LAYERS} styles at once: ${[...GAG_IDS].join(", ")}`]
         ]
