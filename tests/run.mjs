@@ -9573,6 +9573,14 @@ await test("forbidden words with punctuation in them can't stall the pattern", (
     assert.ok(text.usedWord("i dont", ["don't"]));
     assert.ok(text.usedWord("a b", ["a b"]));
 });
+await test("only the holder lets the air out under their collar, and long limits aren't for !config", () => {
+    const base = { ...types.emptyState(), collar: "8", collarLevel: "steel", soft: [{ layers: ["inflatable"], intensity: 1, scope: { kind: "channel", id: here.channelId } }], sent: Array.from({ length: 12 }, (_, i) => NOW - 12000 + i * 1000) };
+    assert.ok(run(base, "!loosen", holder()).refused);
+    assert.ok(!run(base, "!loosen", { ...holder(), id: "8" }).refused);
+    for (const key of ["collarMaxDays", "sharedCapMinutes"]) assert.equal(ownSettings.holderMaySet(key), false, key);
+    for (const key of ["helplessDefaultMinutes", "mysteryMaxMinutes"]) assert.equal(ownSettings.holderMaySet(key), true, key);
+    assert.equal(ownSettings.holderMaySet("penaltyCapMinutes"), true);
+});
 plugin.stop();
 
 console.log(`${passed} passed, ${failures.length} failed`);

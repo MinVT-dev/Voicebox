@@ -262,7 +262,9 @@ function eases(before: GagState, after: GagState): boolean {
     // something temporary may be replaced by a longer one, never dropped or cut short
     const cut = (before.timed ?? []).some(e => e.type !== "speak" && !timed.some(o => o.type === e.type && o.until >= e.until
         && (e.type !== "restraint" || (o.type === "restraint" && o.restraint === e.restraint))));
-    return cut || loosens(before, after) || rulesEased(before, after) || (!!after.pass && !before.pass);
+    return cut || loosens(before, after) || rulesEased(before, after) || (!!after.pass && !before.pass)
+        // letting the air out of an inflatable gag eases it, whatever its number says
+        || (after.ventedAt ?? -1) > (before.ventedAt ?? -1);
 }
 
 type Check = (state: GagState, command: Command, now: number) => boolean;
@@ -491,7 +493,8 @@ function act(ctx: CommandContext): Outcome {
         const price = (next: GagState) => name === "loosen" && next.predicament ? tighten(next, "mitts", now) : next;
         if (!lock && !soft) return refuse("Not gagged here.");
         // loosening lets the air out of an inflatable gag too, or its swelling would hide the change
-        const from = name === "loosen" ? { ...state, ventedAt: now } : state;
+        const worn = lock?.gag ?? soft!;
+        const from = name === "loosen" && wornGag(state, worn, !!lock, now).layers.includes("inflatable") ? { ...state, ventedAt: now } : state;
         // what they really have on, with whatever swells it
         const say = (next: GagState, gag: GagSetup) => done(price(next), `Intensity is now ${wornGag(next, gag, !!lock, now).intensity}.`);
         if (lock) {

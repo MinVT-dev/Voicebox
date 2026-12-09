@@ -256,7 +256,9 @@ export const SAFEWORD = "safeword";
 
 const THEIR_GROUPS: SettingGroup[] = ["gags", "lock", "rules", "penalties"];
 /** what stays yours alone: the hard release, who may do what, and the switches with rules of their own */
-const YOURS_ALONE = new Set(["hardReleaseHours", "ownCommands", "collarHolderOnly", "twoKeys", "threeKeys", "proofSteel", "collarLock"]);
+const YOURS_ALONE = new Set(["hardReleaseHours", "ownCommands", "collarHolderOnly", "twoKeys", "threeKeys", "proofSteel", "collarLock",
+    // how long anything may hold them is theirs to bound
+    "collarMaxDays", "sharedCapMinutes"]);
 
 /** What a keyholder with the "settings" permission may change with "!config". Never your own words. */
 export function holderMaySet(key: string): boolean {
