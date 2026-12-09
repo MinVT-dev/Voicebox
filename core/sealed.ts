@@ -6,10 +6,11 @@
 
 // Sealed switches: while you're locked or collared, your own settings may only get tighter.
 
+import { splitList } from "./text";
 import { SettingValue } from "./ownSettings";
 
 /** which way a setting gets stricter: switched on or off, or a bigger or smaller number */
-type Tighter = "on" | "off" | "more" | "less";
+type Tighter = "on" | "off" | "more" | "less" | "grow";
 
 /** how it looks and sounds, the hard release and your toy switches, which are never sealed */
 const FREE = new Set([
@@ -44,6 +45,7 @@ const TIGHTER: Record<string, Tighter> = Object.fromEntries([
         + " penaltyUngagMinutes penaltyDeviceMinutes penaltySwitchOffMinutes penaltyForbiddenMinutes penaltyBlockedMinutes"
         + " penaltyRuleMinutes penaltyUnmuteMinutes penaltyConfinementMinutes penaltyCapMinutes penaltyEffectMinutes workLines"
         + " surpriseDurationMinutes lateSeconds strikeFadeMinutes"),
+    ...each("grow", "petNameServers"),
     // here nothing at all is the loosest: a limit of zero is no limit
     ...each("less", "wordLimit messageRation letterRation")
 ]);
@@ -52,6 +54,11 @@ const TIGHTER: Record<string, Tighter> = Object.fromEntries([
 export function changeAllowed(key: string, before: SettingValue, after: SettingValue): boolean {
     if (before === after || FREE.has(key)) return true;
     switch (TIGHTER[key]) {
+        // a list that may be added to, never taken from
+        case "grow": {
+            const kept = splitList(String(after));
+            return splitList(String(before)).every(id => kept.includes(id));
+        }
         case "on": return after === true;
         case "off": return after === false;
         case "more": return Number(after) >= Number(before);

@@ -71,7 +71,8 @@ function placeToggle(setting: ListSetting, id: string, label: string) {
             key={`vc-voicebox-${setting}`}
             label={label}
             checked={checked}
-            disabled={!!getState().lock}
+            // a pet name server may still be added under a lock
+            disabled={!!getState().lock && (setting !== "petNameServers" || checked)}
             action={() => {
                 settings.store[setting] = (checked ? list.filter(x => x !== id) : [...list, id]).join(", ");
             }}

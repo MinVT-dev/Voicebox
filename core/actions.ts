@@ -14,7 +14,7 @@ import { Command, CommandName, parseCommand } from "./commands";
 import { addOutfit, careLines, die, guessShare, hiloResult, isPose, mineCard, newCare, outfitCard, passportCard, plainLine, plaqueCard, topUp } from "./companion";
 import { chaos as rollDice,goodMark, reportDare, reroll, rude as rudeStrike, startCurse, strike, takeDare } from "./conduct";
 import { blindfolded, blindfoldEnds, claimDark, DARK_KEPT, isBlindfoldEffect, keptDark, lighterThanHeavy } from "./dark";
-import { armsBound, effectiveRestraints, holderOnlyCollar, holdsCollar, pairedOwner, parseSchedule, pinnedTo, randomGags, wornGag, worksBound } from "./events";
+import { armsBound, effectiveRestraints, holderOnlyCollar, holdsCollar, pairedOwner, parseSchedule, pinnedTo, randomGags, tightenGag, wornGag, worksBound } from "./events";
 import { BED, CAPTURE_PIECES, dashCard, ESCAPE_CHANCE, ESCAPE_TRIES, isCaptured } from "./extras";
 import { plural } from "./format";
 import { GAG_IDS, getGag, resolveLayers } from "./gags";
@@ -250,7 +250,7 @@ function eases(before: GagState, after: GagState): boolean {
     if (a) {
         if (!b || b.id !== a.id) return true;
         if ((b.remainingMs ?? Infinity) < (a.remainingMs ?? Infinity) || b.strikes < a.strikes || b.effects.length < a.effects.length) return true;
-        if (b.gag.intensity < a.gag.intensity || a.gag.layers.some(layer => !b.gag.layers.includes(layer))) return true;
+        if (b.gag.intensity < a.gag.intensity || (b.gag.slack ?? 0) > (a.gag.slack ?? 0) || a.gag.layers.some(layer => !b.gag.layers.includes(layer))) return true;
         // turning a key starts a release
         if (b.turns?.some(turn => !a.turns?.some(old => old.by === turn.by && old.at === turn.at))) return true;
         if (a.releaseLine && !b.releaseLine) return true;
@@ -262,9 +262,7 @@ function eases(before: GagState, after: GagState): boolean {
     // something temporary may be replaced by a longer one, never dropped or cut short
     const cut = (before.timed ?? []).some(e => e.type !== "speak" && !timed.some(o => o.type === e.type && o.until >= e.until
         && (e.type !== "restraint" || (o.type === "restraint" && o.restraint === e.restraint))));
-    return cut || loosens(before, after) || rulesEased(before, after) || (!!after.pass && !before.pass)
-        // letting the air out of an inflatable gag eases it, whatever its number says
-        || (after.ventedAt ?? -1) > (before.ventedAt ?? -1);
+    return cut || loosens(before, after) || rulesEased(before, after) || (!!after.pass && !before.pass);
 }
 
 type Check = (state: GagState, command: Command, now: number) => boolean;
@@ -485,24 +483,29 @@ function act(ctx: CommandContext): Outcome {
     };
 
     const intensityStep = () => (command.amount ?? 1) * (name === "tighten" ? 1 : -1);
-    const stepIntensity = (value: number) => Math.min(MAX_INTENSITY, Math.max(1, value + intensityStep()));
 
     const retune = (): Outcome => {
         const soft = softGagFor(state.soft, place, now);
         // under a predicament, loosening the gag puts something else on
         const price = (next: GagState) => name === "loosen" && next.predicament ? tighten(next, "mitts", now) : next;
         if (!lock && !soft) return refuse("Not gagged here.");
-        // loosening lets the air out of an inflatable gag too, or its swelling would hide the change
-        const worn = lock?.gag ?? soft!;
-        const from = name === "loosen" && wornGag(state, worn, !!lock, now).layers.includes("inflatable") ? { ...state, ventedAt: now } : state;
-        // what they really have on, with whatever swells it
+        // a level is a level of what they really have on: loosening gives slack, which tightening takes up first
+        const adjust = <G extends GagSetup>(gag: G): G => {
+            const step = intensityStep();
+            const slack = gag.slack ?? 0;
+            if (step < 0) {
+                const now_ = wornGag(state, gag, !!lock, now).intensity;
+                return { ...gag, slack: slack + Math.min(-step, now_ - 1) };
+            }
+            return tightenGag(gag, step);
+        };
         const say = (next: GagState, gag: GagSetup) => done(price(next), `Intensity is now ${wornGag(next, gag, !!lock, now).intensity}.`);
         if (lock) {
-            const gag = { ...lock.gag, intensity: stepIntensity(lock.gag.intensity) };
-            return say({ ...from, lock: { ...lock, gag } }, gag);
+            const gag = adjust(lock.gag);
+            return say({ ...state, lock: { ...lock, gag } }, gag);
         }
-        const gag = { ...soft!, intensity: stepIntensity(soft!.intensity) };
-        return say(putSoftGag(from, gag), gag);
+        const gag = adjust(soft!);
+        return say(putSoftGag(state, gag), gag);
     };
 
     const apply = (keys: Restraint[]): Outcome => {
@@ -622,10 +625,9 @@ function act(ctx: CommandContext): Outcome {
         const tried = { ...allowed, at: now };
         if (ctx.rng() < STRUGGLE_ODDS)
             return done({ ...loose.value, struggle: tried }, `You wriggled out of the ${RESTRAINT_NAMES[piece]}.`);
-        const tighter = (value: number) => Math.min(MAX_INTENSITY, value + 1);
         const soft = softGagFor(state.soft, place, now);
-        const next = lock ? { ...state, lock: { ...lock, gag: { ...lock.gag, intensity: tighter(lock.gag.intensity) } } }
-            : soft ? putSoftGag(state, { ...soft, intensity: tighter(soft.intensity) }) : state;
+        const next = lock ? { ...state, lock: { ...lock, gag: tightenGag(lock.gag, 1) } }
+            : soft ? putSoftGag(state, tightenGag(soft, 1)) : state;
         return { ...done({ ...next, struggle: tried }, "No luck, and now your gag is tighter."), struggled: piece };
     };
 

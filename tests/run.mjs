@@ -9514,16 +9514,25 @@ await test("V10 recap, timeline and export are private and built in", () => {
     for (const line of ["!recap", "!timeline", "!export diary"]) assert.ok(run(base, line, H).refused, line);
     assert.match(run(types.emptyState(), "!export diary").private, /empty/);
 });
-await test("!loosen lets the air out of an inflatable gag, and says the strength you really have", () => {
-    const base = { ...types.emptyState(), soft: [{ layers: ["inflatable"], intensity: 3, scope: { kind: "channel", id: here.channelId } }], sent: Array.from({ length: 12 }, (_, i) => NOW - 12000 + i * 1000) };
+await test("!loosen takes one level off the strength you really have, whatever swells it", () => {
+    const sent = Array.from({ length: 12 }, (_, i) => NOW - 12000 + i * 1000);
     const worn = s => events.wornGag(s, s.soft[0], false, NOW).intensity;
-    assert.equal(worn(base), 10);
-    const out = run(base, "!loosen", holder());
-    assert.equal(worn(out.state), 2);
-    assert.match(out.reply, /Intensity is now 2./);
-    // it swells again from there
-    const more = { ...out.state, sent: [...out.state.sent, NOW + 1] };
-    assert.equal(events.wornGag(more, more.soft[0], false, NOW + 2).intensity, 3);
+    const cases = [
+        { layers: ["inflatable"], intensity: 3, extra: { sent } },
+        { layers: ["dildo"], intensity: 10, extra: { timed: [{ type: "intensity", amount: 5, until: NOW + 60000, source: "system" }] } },
+        { layers: ["dildo"], intensity: 6, extra: {} }
+    ];
+    for (const { layers, intensity, extra } of cases) {
+        let s = { ...types.emptyState(), ...extra, soft: [{ layers, intensity, scope: { kind: "channel", id: here.channelId } }] };
+        const start = worn(s);
+        for (let step = 1; step <= 2; step++) {
+            const out = run(s, "!loosen", holder());
+            s = out.state;
+            assert.equal(worn(s), start - step, layers[0]);
+            assert.ok(out.reply.includes("Intensity is now " + (start - step) + "."), out.reply);
+        }
+        assert.equal(worn(run(s, "!tighten", holder()).state), start - 1, "tighten gives one back");
+    }
 });
 await test("!config: a keyholder changes your settings only when you allow it", () => {
     const send = (line, perms) => engine.runCommand(commands.parseCommand(line).command, { kind: "keyholder", id: "7", perms: { ...types.DEFAULT_PERMISSIONS, ...perms } }, here);
@@ -9601,6 +9610,31 @@ await test("!config explains what a keyholder can change", () => {
     assert.ok(send("!config phone").refused);
     assert.ok(send("!config", {}).refused);
     assert.ok(help.keyholderHelp(types.PERMISSION_NAMES.reduce((p, k) => ({ ...p, [k]: true }), {}), "rules") !== undefined);
+});
+await test("sealed switches let a pet name server be added, never removed", async () => {
+    const send = async line => { dm(line); await wait(); };
+    globalThis.store.sealedSwitches = true;
+    globalThis.store.petNameServers = "111111111111111111";
+    state.setState({ ...types.emptyState(), collar: "8", collarStart: NOW, sealed: {} });
+    await send("!set petNameServers 222222222222222222");
+    assert.equal(globalThis.store.petNameServers, "111111111111111111, 222222222222222222");
+    await send("!set petNameServers off");
+    await send("!petserver off 111111111111111111");
+    assert.equal(globalThis.store.petNameServers, "111111111111111111, 222222222222222222");
+    await send("!petserver on 333333333333333333");
+    assert.ok(globalThis.store.petNameServers.endsWith("333333333333333333"));
+    state.setState({ ...types.emptyState() });
+    await send("!petserver off 111111111111111111");
+    assert.ok(!globalThis.store.petNameServers.includes("111111111111111111"));
+    globalThis.store.sealedSwitches = false;
+    globalThis.store.petNameServers = "";
+});
+await test("a lost struggle tightens a loosened gag too, even at the top strength", () => {
+    const self = { kind: "self" };
+    const base = { ...types.emptyState(), restraints: wearingAll("hood"), struggle: { allowed: true, by: "7" }, soft: [{ layers: ["dildo"], intensity: 10, slack: 2, scope: { kind: "channel", id: here.channelId } }] };
+    const worn = s => events.wornGag(s, s.soft[0], false, NOW).intensity;
+    const lost = run(base, "!struggle hood", self, { rng: () => 0.9 });
+    assert.equal(worn(lost.state), worn(base) + 1, lost.reply);
 });
 plugin.stop();
 

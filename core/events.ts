@@ -46,6 +46,13 @@ export function effectiveGag(gag: GagSetup, effects: Effect[] | undefined, now: 
     return { ...gag, layers, intensity };
 }
 
+/** Levels on or off a gag: what loosening took off is given back before its own strength rises. */
+export function tightenGag<G extends GagSetup>(gag: G, steps: number): G {
+    const slack = gag.slack ?? 0;
+    const taken = Math.min(slack, steps);
+    return { ...gag, slack: slack - taken, intensity: Math.min(MAX_INTENSITY, gag.intensity + steps - taken) };
+}
+
 /** How swollen an inflatable gag is: one step a message, one back for each long enough silence. */
 export function pressure(sent: number[] | undefined, now: number, easeMs = INFLATE_EASE_MS): number {
     const eased = (level: number, from: number, to: number) => Math.max(0, level - Math.floor((to - from) / easeMs));
@@ -63,8 +70,10 @@ export function wornGag(state: GagState, gag: GagSetup, locked: boolean, now: nu
     const worn = effectiveGag(gag, [...locked ? state.lock?.effects ?? [] : [], ...state.timed ?? []], now);
     // a strike muffle gags a step harder for each strike, an inflatable one for each recent message
     const muffle = locked && effectiveRestraints(state, now).strikemuffle ? state.lock?.strikes ?? 0 : 0;
-    const swell = worn.layers.includes("inflatable") ? pressure(state.sent?.filter(at => at > (state.ventedAt ?? -1)), now) : 0;
-    return muffle || swell ? { ...worn, intensity: Math.min(MAX_INTENSITY, worn.intensity + muffle + swell) } : worn;
+    const swell = worn.layers.includes("inflatable") ? pressure(state.sent, now) : 0;
+    const full = Math.min(MAX_INTENSITY, worn.intensity + muffle + swell);
+    const intensity = Math.max(1, full - (gag.slack ?? 0));
+    return intensity === worn.intensity ? worn : { ...worn, intensity };
 }
 
 export const isSteel = (state: GagState) => !!state.collar && state.collarLevel === "steel";

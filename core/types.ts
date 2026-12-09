@@ -35,6 +35,8 @@ export interface GagSetup {
     intensity: number;
     /** mystery gag: the layers are real, the UI just does not name them */
     hidden?: boolean;
+    /** levels taken off by loosening: counted off what is really worn, however it got that strong */
+    slack?: number;
     /** a creeping gag starts light and gains one intensity step every everyMs */
     creep?: { since: number; everyMs: number; };
 }
@@ -683,8 +685,6 @@ export interface GagState {
     timed?: Effect[];
     /** when gagged messages went out in the last hour */
     sent?: number[];
-    /** when an inflatable gag last had its air let out: messages before it no longer swell it */
-    ventedAt?: number;
     /** extra messages a keyholder allowed beyond the ration */
     granted?: number;
     /** restraints in the order they went on, outermost last */

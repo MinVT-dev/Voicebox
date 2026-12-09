@@ -108,6 +108,7 @@ function petServer({ command, guildId, answer, mutter }: Context) {
     const usage = "`!petserver on` or `off` in a server, or with its ID: `!petserver on <server id>`.";
     if (command.toggle === undefined) return mutter(`Pet name servers: ${servers.length}${id && servers.includes(id) ? ", this one included" : ""}.\n${usage}`);
     if (!id) return mutter(usage);
+    if (!command.toggle && sealedNow() && servers.includes(id)) return mutter("Sealed switches: while you're locked or collared, pet name servers can only be added.");
 
     const next = command.toggle ? [...new Set([...servers, id])] : servers.filter(s => s !== id);
     settings.store.petNameServers = next.join(", ");
@@ -186,7 +187,7 @@ function set(context: Context) {
     const { command, answer, mutter, here } = context;
     const key = command.setting;
     if (!key) return listSettings(context);
-    const value = command.settingValue;
+    let value = command.settingValue;
     if (key === SAFEWORD) return safewordSwitch(value as boolean | undefined, context);
     if (key === PROOF_STEEL) return proofSwitch(value as boolean | undefined, context);
     if (key === COLLAR_LOCK) return collarLockSwitch(value as boolean | undefined, context);
@@ -202,6 +203,13 @@ function set(context: Context) {
     // like the safeword switch: widening what your own commands undo waits until you're free
     if (key === "ownCommands" && value && isWearing(getState(), Date.now()))
         return mutter("Your own commands can only be switched on again when you aren't gagged, restrained or collared.");
+
+    // while sealed, naming a server adds it to the list; nothing is ever taken off
+    if (key === "petNameServers" && value && sealedNow()) {
+        const have = splitList(settings.store.petNameServers);
+        value = [...new Set([...have, ...splitList(String(value))])].join(", ");
+        if (value === have.join(", ")) return mutter("Sealed switches: while you're locked or collared, pet name servers can only be added.");
+    }
 
     if (sealedNow() && !changeAllowed(key, (settings.store as any)[key], value))
         return mutter("Sealed switches: while you're locked or collared, your settings can only get tighter.");
