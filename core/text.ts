@@ -179,10 +179,35 @@ export function wordPattern(word: string, flags = "u"): RegExp {
     return new RegExp(`(?<![\\p{L}\\d])${needle}(?![\\p{L}\\d])`, flags);
 }
 
-/** The first of these words the message uses, if any. */
+/** what can be slipped between the letters of a word without it reading as another */
+const GAPS = "[\\s.,\\-_*~|`'’]*";
+
+/** A word however it is stretched or spaced out: "hmph" also catches "hmphhh" and "h.m.p.h". */
+function stretchedPattern(word: string): RegExp {
+    const typed = [...antiCheat(word).toLowerCase()];
+    // what can be a gap is never also matched as a letter, or the pattern could try every split between the two
+    const gapped = new RegExp(`^${GAPS.slice(0, -1)}$`, "u");
+    const bare = typed.filter(c => !gapped.test(c));
+    const letters = bare.length ? bare : typed;
+    // short words aren't spaced out: too much ordinary text would read as them
+    const gap = !bare.length || typed.length < 3 ? "" : GAPS;
+    const runs = letters.reduce<[string, number][]>((all, c) => {
+        const last = all[all.length - 1];
+        if (last?.[0] === c) last[1]++;
+        else all.push([c, 1]);
+        return all;
+    }, []);
+    const parts = runs.map(([c, n]) => {
+        const one = c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        return `${one}(?:${gap}${one}){${n - 1},}`;
+    });
+    return new RegExp(`(?<![\\p{L}\\d])${parts.join(gap)}(?![\\p{L}\\d])`, "u");
+}
+
+/** The first of these words the message uses, if any. Code and spoilers count; links, mentions and emoji names don't. */
 export function usedWord(content: string, words: string[]): string | undefined {
-    const plain = readable(content);
-    return words.find(word => wordPattern(word).test(plain));
+    const plain = antiCheat(content.replace(/<[^<>\s]*>|https?:\/\/\S+/g, " ")).toLowerCase();
+    return words.find(word => !!word && stretchedPattern(word).test(plain));
 }
 
 export function isVowel(ch: string): boolean {

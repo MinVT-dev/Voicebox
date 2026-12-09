@@ -9514,6 +9514,65 @@ await test("V10 recap, timeline and export are private and built in", () => {
     for (const line of ["!recap", "!timeline", "!export diary"]) assert.ok(run(base, line, H).refused, line);
     assert.match(run(types.emptyState(), "!export diary").private, /empty/);
 });
+await test("!loosen lets the air out of an inflatable gag, and says the strength you really have", () => {
+    const base = { ...types.emptyState(), soft: [{ layers: ["inflatable"], intensity: 3, scope: { kind: "channel", id: here.channelId } }], sent: Array.from({ length: 12 }, (_, i) => NOW - 12000 + i * 1000) };
+    const worn = s => events.wornGag(s, s.soft[0], false, NOW).intensity;
+    assert.equal(worn(base), 10);
+    const out = run(base, "!loosen", holder());
+    assert.equal(worn(out.state), 2);
+    assert.match(out.reply, /Intensity is now 2./);
+    // it swells again from there
+    const more = { ...out.state, sent: [...out.state.sent, NOW + 1] };
+    assert.equal(events.wornGag(more, more.soft[0], false, NOW + 2).intensity, 3);
+});
+await test("!config: a keyholder changes your settings only when you allow it", () => {
+    const send = (line, perms) => engine.runCommand(commands.parseCommand(line).command, { kind: "keyholder", id: "7", perms: { ...types.DEFAULT_PERMISSIONS, ...perms } }, here);
+    state.setState({ ...types.emptyState() });
+    globalThis.store.penaltyCapMinutes = 60;
+    assert.equal(types.DEFAULT_PERMISSIONS.settings, false);
+    assert.ok(send("!config penaltyCapMinutes 90", {}).refused);
+    assert.equal(globalThis.store.penaltyCapMinutes, 60);
+    assert.match(send("!config penaltyCapMinutes 90", { settings: true, adjust: true, lock: true, rules: true, punish: true }).reply, /90/);
+    assert.equal(globalThis.store.penaltyCapMinutes, 90);
+    assert.match(send("!config penaltyCapMinutes", { settings: true, adjust: true, lock: true, rules: true, punish: true }).reply, /90/);
+    for (const line of ["!config hardReleaseHours 999", "!config ownCommands off", "!config vocabulary hi"]) assert.ok(send(line, { settings: true, adjust: true, lock: true, rules: true, punish: true }).refused, line);
+    // the safeword switch, under the same rule as yours: only while you're free
+    assert.match(send("!config safeword off", { settings: true, adjust: true, lock: true, rules: true, punish: true }).reply, /Safeword off/);
+    assert.equal(state.getState().safewordOff, true);
+    send("!config safeword on", { settings: true, adjust: true, lock: true, rules: true, punish: true });
+    assert.equal(state.getState().safewordOff, false);
+    state.setState({ ...state.getState(), restraints: { mitts: true } });
+    assert.ok(send("!config safeword off", { settings: true, adjust: true, lock: true, rules: true, punish: true }).refused);
+    state.setState({ ...types.emptyState() });
+});
+await test("forbidden words: stretched, spaced and hidden spellings still count", () => {
+    const words = ["hmph", "yes"];
+    for (const line of ["hmphhhh", "HMPHHH!", "h m p h", "h.m.p.h", "*h*m*p*h*", "hmmmpphh", "`hmph`", "||hmph||", "yesss", "y e s"])
+        assert.ok(text.usedWord(line, words), line);
+    for (const line of ["hello there", "shmphy", "eyes", "yesterday", "https://x.io/hmph", "<:hmph:123456789012345678>"])
+        assert.equal(text.usedWord(line, words), undefined, line);
+    assert.equal(text.usedWord("god", ["good"]), undefined);
+});
+await test("!config: needs the matching permission, and nothing eases under another's lock", () => {
+    const send = (line, perms, id = "7") => engine.runCommand(commands.parseCommand(line).command, { kind: "keyholder", id, perms: { ...types.DEFAULT_PERMISSIONS, ...perms } }, here);
+    state.setState({ ...types.emptyState() });
+    globalThis.store.penaltyCapMinutes = 60;
+    assert.ok(send("!config penaltyCapMinutes 90", { settings: true }).refused, "penalties need punish");
+    const full = { settings: true, adjust: true, lock: true, rules: true, punish: true };
+    state.setState({ ...types.emptyState(), lock: { ...liveFull().lock, startedBy: "8" } });
+    assert.ok(send("!config penaltyCapMinutes 30", full).refused, "easing under another's lock");
+    assert.ok(!send("!config penaltyCapMinutes 90", full).refused, "tighter is fine");
+    assert.ok(!send("!config penaltyCapMinutes 30", full, "8").refused, "their own lock");
+    state.setState({ ...types.emptyState() });
+});
+await test("forbidden words with punctuation in them can't stall the pattern", () => {
+    const evil = "a" + "-a".repeat(14);
+    const started = Date.now();
+    assert.equal(text.usedWord("a" + "-".repeat(40) + "a-".repeat(40) + "b", [evil + "c", "..!--.."]), undefined);
+    assert.ok(Date.now() - started < 500);
+    assert.ok(text.usedWord("i dont", ["don't"]));
+    assert.ok(text.usedWord("a b", ["a b"]));
+});
 plugin.stop();
 
 console.log(`${passed} passed, ${failures.length} failed`);

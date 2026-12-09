@@ -253,6 +253,17 @@ export const LIVE_SETTINGS = new Set([
 
 /** The safeword isn't a stored setting, but is switched the same way. */
 export const SAFEWORD = "safeword";
+
+const THEIR_GROUPS: SettingGroup[] = ["gags", "lock", "rules", "penalties"];
+/** what stays yours alone: the hard release, who may do what, and the switches with rules of their own */
+const YOURS_ALONE = new Set(["hardReleaseHours", "ownCommands", "collarHolderOnly", "twoKeys", "threeKeys", "proofSteel", "collarLock"]);
+
+/** What a keyholder with the "settings" permission may change with "!config". Never your own words. */
+export function holderMaySet(key: string): boolean {
+    if (key === SAFEWORD) return true;
+    const spec = OWN_SETTINGS[key];
+    return !!spec && !YOURS_ALONE.has(key) && spec.kind !== "words" && THEIR_GROUPS.includes(spec.group);
+}
 /** Neither is whether a steel collar outlasts it, nor whether your own commands may take a collar off. */
 export const PROOF_STEEL = "proofSteel";
 export const COLLAR_LOCK = "collarLock";

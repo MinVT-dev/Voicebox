@@ -167,6 +167,7 @@ const GRAMMAR = {
     keyholder: ["action"],
     petserver: ["toggle", "server"],
     set: [],
+    config: [],
     health: ["action"],
     backup: ["action"],
     opening: ["text", "toggle"],
@@ -845,6 +846,11 @@ export function parseCommand(content: string): Parsed | null {
 
     // a setting's value is whatever follows its name, so it is read on its own
     if (name === "set") return parseSet(args);
+    // a keyholder's own "!set", under a name of its own so theirs is never taken for yours
+    if (name === "config") {
+        const read = parseSet(args);
+        return read.ok ? { ok: true, command: { ...read.command, name } } : { ...read, name, reason: read.reason.replace("!set", "!config") };
+    }
     if (name === "macro") return parseMacro(args);
     if (name === "toy") return parseToy(args);
     if (name === "addon") return parseAddon(args);

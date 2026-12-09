@@ -109,7 +109,7 @@ const RESTRAINT_LABELS: Record<Restraint, string> = {
 
 const PERMISSION_LABELS: Record<keyof Permissions, string> = {
     gag: "Gag", adjust: "Adjust", release: "Release", lock: "Strict lock", helpless: "Helpless lock",
-    punish: "Punish", rules: "Rules", restrain: "Restraints", rename: "Rename", toys: "Toys"
+    punish: "Punish", rules: "Rules", restrain: "Restraints", rename: "Rename", toys: "Toys", settings: "Settings"
 };
 
 const NO_RULES: Rules = { forbidden: [], forbiddenAction: "block", ending: "", slowSeconds: 0, wordLimit: 0 };

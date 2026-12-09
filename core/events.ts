@@ -63,7 +63,7 @@ export function wornGag(state: GagState, gag: GagSetup, locked: boolean, now: nu
     const worn = effectiveGag(gag, [...locked ? state.lock?.effects ?? [] : [], ...state.timed ?? []], now);
     // a strike muffle gags a step harder for each strike, an inflatable one for each recent message
     const muffle = locked && effectiveRestraints(state, now).strikemuffle ? state.lock?.strikes ?? 0 : 0;
-    const swell = worn.layers.includes("inflatable") ? pressure(state.sent, now) : 0;
+    const swell = worn.layers.includes("inflatable") ? pressure(state.sent?.filter(at => at > (state.ventedAt ?? -1)), now) : 0;
     return muffle || swell ? { ...worn, intensity: Math.min(MAX_INTENSITY, worn.intensity + muffle + swell) } : worn;
 }
 

@@ -615,10 +615,12 @@ export interface Permissions {
     rename: boolean;
     /** use toys on you */
     toys: boolean;
+    /** change some of your settings with !config */
+    settings: boolean;
 }
 export const DEFAULT_PERMISSIONS: Permissions = {
     gag: true, adjust: true, release: true, lock: false, helpless: false, punish: false, rules: false, restrain: false,
-    rename: false, toys: false
+    rename: false, toys: false, settings: false
 };
 export const PERMISSION_NAMES = Object.keys(DEFAULT_PERMISSIONS) as (keyof Permissions)[];
 
@@ -681,6 +683,8 @@ export interface GagState {
     timed?: Effect[];
     /** when gagged messages went out in the last hour */
     sent?: number[];
+    /** when an inflatable gag last had its air let out: messages before it no longer swell it */
+    ventedAt?: number;
     /** extra messages a keyholder allowed beyond the ration */
     granted?: number;
     /** restraints in the order they went on, outermost last */

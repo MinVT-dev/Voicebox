@@ -26,7 +26,7 @@ import { tickStickers, tidyCompanions } from "./core/companion";
 import { tickConduct } from "./core/conduct";
 import { DARK_KEPT, keptDark } from "./core/dark";
 import { tickDare, tickDrills, tickObedience, wrapUp } from "./core/drills";
-import { effectiveRestraints, effectiveRules, tickEvents, tickSchedule } from "./core/events";
+import { effectiveRestraints, effectiveRules, holdsCollar, tickEvents, tickSchedule } from "./core/events";
 import { tickAnniversary } from "./core/extras";
 import { dress, setIconTheme, splitCard } from "./core/format";
 import { getGag, resolveLayers } from "./core/gags";
@@ -35,7 +35,7 @@ import { dueReminders, jointAnniversary } from "./core/life";
 import { dueScene } from "./core/scenes";
 import { activeGag, addEvent, cornered, createLock, isWearing, listsPlace, LockRequest, mirrorCall, putSoftGag, releaseEverything, safewordWorks, tickState } from "./core/lock";
 import { Decision, OutgoingConfig, OutgoingMessage, processOutgoing } from "./core/outgoing";
-import { OWN_SETTINGS } from "./core/ownSettings";
+import { holderMaySet, OWN_SETTINGS, SAFEWORD, showValue } from "./core/ownSettings";
 import { addPenalty, workOff } from "./core/penalties";
 import { mysteryBreak, mysteryBroken, PET_KINDS } from "./core/pets";
 import { chooseAnimation, newPieces, pieceImage, pieceOf, removedPieces, SOUND_OF } from "./core/pieces";
@@ -47,7 +47,8 @@ import { expireExcludes, noteStrikes, startWeek, weeklyCard, weeklyDue } from ".
 import { collarLine, formatDuration, splitList } from "./core/text";
 import {
     BLOCKERS, CustomGag, DAY, GagSetup, GagState, GEAR_PIECES, GearPiece, HOUR, LockLevel, MINUTE, noCollar, noRestraints, Padlock, PenaltyEffect, PenaltyKind, PERMISSION_NAMES, Place,
-PROTOCOLS, Queued, Restraint, RESTRAINTS, REVIEW_LIMIT, REVIEW_MS, Rules, Scope, ScopeKind, SURPRISES, VERSION
+PROTOCOLS, Queued, Restraint, RESTRAINTS, REVIEW_LIMIT, REVIEW_MS, Rules, Scope, ScopeKind, SURPRISES, VERSION,
+    Permissions
 } from "./core/types";
 import { whatsNewCard } from "./core/whatsnew";
 import { ensureGuard, installGuard, internalMarks, internalRequest, isGuardAttached, marks, uninstallGuard } from "./guard";
@@ -486,6 +487,41 @@ function runQueued(waiting: Queued) {
     alertUser(`${nameOf(waiting.by)}'s !${parsed.command.name} ran`, outcome.reply);
 }
 
+const THEIR_PERMISSION: Partial<Record<string, keyof Permissions>> = { gags: "adjust", lock: "lock", rules: "rules", penalties: "punish" };
+
+/** "!config": a keyholder changes one of your settings, if you let them. */
+function configByHolder(command: Command, actor: Extract<Actor, { kind: "keyholder"; }>): Outcome {
+    const state = getState();
+    const refuse = (reply: string): Outcome => ({ state, reply, refused: true });
+    if (!actor.perms.settings) return refuse("You don't have the \"settings\" permission.");
+    const key = command.setting;
+    if (!key) return refuse("!config takes safeword, or a setting from gags, lock, rules or penalties, then its value.");
+    if (!holderMaySet(key)) return refuse(`\`${key}\` is theirs alone to change.`);
+    const value = command.settingValue;
+    const now = (key === SAFEWORD ? safewordWorks(state) : (settings.store as any)[key]);
+    const show = (v: any) => key === SAFEWORD ? (v ? "on" : "off") : showValue(key, v, false);
+    if (value === undefined) return { state, reply: `\`${key}\` is ${show(now)}.` };
+    // a setting also needs the permission its group goes with
+    const needed = THEIR_PERMISSION[key === SAFEWORD ? "lock" : OWN_SETTINGS[key].group]!;
+    if (!actor.perms[needed]) return refuse(`You don't have the "${needed}" permission.`);
+    // while a lock or collar is on, only whoever holds it makes things easier
+    const held = !!state.lock || !!state.collar;
+    const theirs = state.collar ? holdsCollar(state, actor.id) : state.lock?.startedBy === actor.id;
+    if (held && !theirs && !changeAllowed(key, now, value)) return refuse("Only whoever holds their lock or collar may ease that.");
+    if (key === SAFEWORD) {
+        // the same rule as yours: only while completely free
+        const problem = setSafeword(value as boolean);
+        if (problem) return refuse(problem);
+    } else {
+        (settings.store as any)[key] = value;
+        syncRestraints();
+        syncIdentity();
+    }
+    alertUser("Settings", key === SAFEWORD ? `A keyholder switched your safeword ${show(value)}.` : `A keyholder changed \`${key}\`.`);
+    const done = key === SAFEWORD ? `Safeword ${show(value)}.` : `\`${key}\` is now ${show(value)}.`;
+    return { state: getState(), reply: done };
+}
+
 export function runCommand(command: Command, actor: Actor, place: Place, picture?: string, skipGate = false): Outcome {
     session.commands++;
     // one road for the safeword, so the toggle and the keyholder notice always apply
@@ -498,6 +534,7 @@ export function runCommand(command: Command, actor: Actor, place: Place, picture
         if (held) return held;
     }
     if (actor.kind === "keyholder") noteHolder(actor.id);
+    if (command.name === "config" && actor.kind === "keyholder") return configByHolder(command, actor);
     if (command.name === "alerts") syncAlertLog();
     if (actor.kind === "self" && actor.typed) countUse(command.name);
     const before = getState();

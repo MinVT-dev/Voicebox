@@ -37,7 +37,7 @@ type Allow = ((p: Permissions) => boolean) & { needs?: (keyof Permissions)[]; };
 type Line = [allowed: Allow, text: string];
 
 const any = (...keys: (keyof Permissions)[]): Allow => Object.assign((p: Permissions) => keys.some(k => p[k]), { needs: keys });
-const PERMISSION_TITLES: Record<string, string> = { gag: "Gag", adjust: "Adjust", release: "Release", lock: "Lock", helpless: "Helpless", punish: "Punish", rules: "Rules", restrain: "Restrain", rename: "Rename", toys: "Toys" };
+const PERMISSION_TITLES: Record<string, string> = { gag: "Gag", adjust: "Adjust", release: "Release", lock: "Lock", helpless: "Helpless", punish: "Punish", rules: "Rules", restrain: "Restrain", rename: "Rename", toys: "Toys", settings: "Settings" };
 const needsNote = (allow: Allow) => allow.needs?.length ? `needs ${allow.needs.map(k => PERMISSION_TITLES[k] ?? k).join(" or ")}` : "";
 const group = (...keys: Restraint[]) => keys.join(", ");
 
@@ -78,6 +78,7 @@ const TOPICS: Record<HelpTopic, { title: string; blurb: string; lines: Line[]; }
             [any("gag"), "`!gagrule r=w l=w` makes your own gag, worn with `!gag built`"],
             [any("adjust"), "`!keep Mommy` words every gag leaves readable (or off)"],
             [any("adjust"), "`!tighten` `!loosen` `!shuffle 5m` change how hard it is"],
+            [any("settings"), "`!config penaltyCapMinutes 90` changes a setting of theirs; `!config safeword off` while they are free"],
             [any("release"), "`!ungag` take it off"],
             [any("gag", "lock", "helpless"), `Up to ${MAX_LAYERS} styles at once: ${[...GAG_IDS].join(", ")}`]
         ]

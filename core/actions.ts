@@ -14,7 +14,7 @@ import { Command, CommandName, parseCommand } from "./commands";
 import { addOutfit, careLines, die, guessShare, hiloResult, isPose, mineCard, newCare, outfitCard, passportCard, plainLine, plaqueCard, topUp } from "./companion";
 import { chaos as rollDice,goodMark, reportDare, reroll, rude as rudeStrike, startCurse, strike, takeDare } from "./conduct";
 import { blindfolded, blindfoldEnds, claimDark, DARK_KEPT, isBlindfoldEffect, keptDark, lighterThanHeavy } from "./dark";
-import { armsBound, effectiveRestraints, holderOnlyCollar, holdsCollar, pairedOwner, parseSchedule, pinnedTo, randomGags, worksBound } from "./events";
+import { armsBound, effectiveRestraints, holderOnlyCollar, holdsCollar, pairedOwner, parseSchedule, pinnedTo, randomGags, wornGag, worksBound } from "./events";
 import { BED, CAPTURE_PIECES, dashCard, ESCAPE_CHANCE, ESCAPE_TRIES, isCaptured } from "./extras";
 import { plural } from "./format";
 import { GAG_IDS, getGag, resolveLayers } from "./gags";
@@ -38,7 +38,7 @@ import { formatDuration } from "./text";
 import { customToy, describeToys, handedBy, isRunningToy, knownToy, startToy, stopAllToys, stopToys, toyLabel } from "./toys";
 import {
     BellTone, CALL_MAX_MS, CALL_MS, CLICK_MS, CODE_COOLDOWN_MS, CODE_TRIES, COLLAR_DEFAULT_MS, CollarLevel,
-    CONDUCT_FADE_MS, CORNER_MAX_MS, CURSE_DEFAULT_MS, CURSE_MAX_MS, CUSTOM_TOY_LIMIT, DARE_LIMIT, DarkSound, DarkTimer, EARNED_STYLES, Effect, GagState, HARD_MAX_MS, HEEL_MAX_MS, KENNEL_MAX_MS, KeyRules,
+    CONDUCT_FADE_MS, CORNER_MAX_MS, CURSE_DEFAULT_MS, CURSE_MAX_MS, CUSTOM_TOY_LIMIT, DARE_LIMIT, DarkSound, DarkTimer, EARNED_STYLES, Effect, GagSetup, GagState, HARD_MAX_MS, HEEL_MAX_MS, KENNEL_MAX_MS, KeyRules,
     KNEEL_MAX_MS, LEASH_MS, LockLevel, LONGEST_MS, MAX_INTENSITY, MINUTE, MUFFLE_DEFAULT, noCollar, NOISE_NAMES, noRestraints, ORDER_LIMIT, Outfit, Padlock,
     PAIR_LIMIT, Permissions, Place, PROGRAM_LIMIT, QUEUE_MAX_MS, RENEW_MS, Restraint, RESTRAINT_NAMES, RESTRAINTS, RUNNING_TOYS, SASS_DRAIN_MS, SHOW_MAX_MS,
     SHOW_MS, SPEAK_MAX_MS, STRUGGLE_GAP_MS, STRUGGLE_ODDS, SURPRISE_MIN_MS, SWAP_LIMIT, TALK_DEFAULT_MIN, TORCH_DEFAULT_SIZE, TOTAL_OUTFIT,
@@ -489,13 +489,17 @@ function act(ctx: CommandContext): Outcome {
         const soft = softGagFor(state.soft, place, now);
         // under a predicament, loosening the gag puts something else on
         const price = (next: GagState) => name === "loosen" && next.predicament ? tighten(next, "mitts", now) : next;
+        if (!lock && !soft) return refuse("Not gagged here.");
+        // loosening lets the air out of an inflatable gag too, or its swelling would hide the change
+        const from = name === "loosen" ? { ...state, ventedAt: now } : state;
+        // what they really have on, with whatever swells it
+        const say = (next: GagState, gag: GagSetup) => done(price(next), `Intensity is now ${wornGag(next, gag, !!lock, now).intensity}.`);
         if (lock) {
-            const intensity = stepIntensity(lock.gag.intensity);
-            return done(price({ ...state, lock: { ...lock, gag: { ...lock.gag, intensity } } }), `Intensity is now ${intensity}.`);
+            const gag = { ...lock.gag, intensity: stepIntensity(lock.gag.intensity) };
+            return say({ ...from, lock: { ...lock, gag } }, gag);
         }
-        if (!soft) return refuse("Not gagged here.");
-        const intensity = stepIntensity(soft.intensity);
-        return done(price(putSoftGag(state, { ...soft, intensity })), `Intensity is now ${intensity}.`);
+        const gag = { ...soft!, intensity: stepIntensity(soft!.intensity) };
+        return say(putSoftGag(from, gag), gag);
     };
 
     const apply = (keys: Restraint[]): Outcome => {
@@ -1128,6 +1132,7 @@ function act(ctx: CommandContext): Outcome {
         case "revoke":
         case "keyholder":
         case "petserver":
+        case "config": return refuse("!config is for your keyholders; yours is !set.");
         case "set":
         case "health":
         case "backup":
