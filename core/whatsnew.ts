@@ -11,6 +11,15 @@ import { bullets, small } from "./format";
 import { VERSION } from "./types";
 
 const NEW: string[] = [
+    "Gags: yawning, robot stutter and sing-song; a silly word pack",
+    "`!whisper 5`: a keyholder grants clear words each hour, written ~like this",
+    "`!month` wraps up your month; lock and collar time show as bars",
+    "Mistyped settings and commands get a \"did you mean\", and `!config` reads about them, not about \"I\"",
+    "A getting-started card on the Home tab, and a Health tab for your add-ons",
+    "A group chat can't be a pet name server, and you're told why"
+];
+
+const V100: string[] = [
     "Scenes: `!scene office 30m` (tavern, vet, crew, keep), `!sayings`, a closing card with aftercare",
     "`!rank` from Novice to Favourite; `!plead` and `!ask` open as you climb",
     "`!checkup` inspections, `!confess` with a `!verdict`, `!pact` contracts, `!morning` and `!evening` streaks",
@@ -20,6 +29,7 @@ const NEW: string[] = [
 ];
 
 const OLDER: [version: string, lines: string[]][] = [
+    ["10.0", V100],
     ["9.9", ["Two owners: `!owners` (week, log), `!ownerrole`, and a task they both have to `!approve` (one yes pays half)", "A joint anniversary at 30 days, and a log of who named whom", "`!pin` a line on their status, `!snooze` waiting commands, `!howareyou`, and `!remind` on your own screen", "`!flip`, `!diceduel` and `!rps` for minutes; a `!praisejar` that opens on Sundays; a `!treats` jar", "`!shop` and `!buy` with coins from stickers, `!walk` streaks, a `!diary`, a `!toybox` and a `!licence`", "`!quiz`, `!quests`, `!kind`, `!petshow`, `!level`, 40 `!badges` and a monthly `!season`", "`!theme` worlds (maid cafe, detective, space, keep, garden, cat cafe, coven, ninja, cabin), `!memory` cards and `!party`", "An OpenShock addon (vibrate and sound by default, shock only when you switch it on), and Intiface now sits on the Addons tab"]],
     ["9.8", ["Deer and raccoon pets, a pet bed, `!dash`, `!double`, `!capture`", "A drawn padlock, bubbles and a taskbar bar; two collar owners with `!coowner`"]],
     ["9.7", ["Care, tricks, stickers, naming days and jingles"]],

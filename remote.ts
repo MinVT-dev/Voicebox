@@ -256,6 +256,7 @@ function onOwnMessage(message: RawMessage) {
     // some posts made here carry no nonce, but their words are ones gagged or written on this client
     const fromHere = viaGuard || fromPlugin || gagMade || (!!nonce && localNonces.has(nonce));
     const parsed = parseCommand(content);
+    if (!parsed && fromHere) explainOwnTypo(channelId, content);
     // an exact command with no words of its own is not talking, wherever it was typed
     const isCommand = !!parsed?.ok && !parsed.command.text;
     const isOwners = !!parsed && isOwnerName(parsed.ok ? parsed.command.name : parsed.name);
@@ -467,6 +468,13 @@ function onKeyholderMessage(message: RawMessage, userId: string) {
 
 /** questions: answered in words even when quiet, and no alert */
 const ASKS = new Set(["status", "help", "log", "board", "today", "menu", "dash"]);
+
+/** Your own mistyped command, pointed out on your screen only. */
+function explainOwnTypo(channelId: string, content: string) {
+    const [head = ""] = content.trim().split(/\s+/);
+    const meant = /^!\p{L}{2,20}$/u.test(head) ? closestCommand(head, true) : undefined;
+    if (meant) sendBotMessage(channelId, { content: `That isn't a command. Did you mean \`!${meant}\`?` });
+}
 
 /** A word that is nearly a command gets the one it was probably meant to be. */
 function explainTypo(message: RawMessage) {

@@ -114,7 +114,7 @@ const PERMISSION_LABELS: Record<keyof Permissions, string> = {
 
 const NO_RULES: Rules = { forbidden: [], forbiddenAction: "block", ending: "", slowSeconds: 0, wordLimit: 0 };
 
-const TABS = [["home", "Home"], ["gag", "Gag"],["locks", "Locks"], ["collar", "My collar"], ["toys", "Toys"], ["penalties", "Penalties"], ["rules", "Rules"], ["side", "My side"], ["phone", "Phone & looks"], ["addons", "Addons"], ["keys", "Keys"], ["safety", "Safety"], ["log", "Log"]] as const;
+const TABS = [["home", "Home"], ["gag", "Gag"],["locks", "Locks"], ["collar", "My collar"], ["toys", "Toys"], ["penalties", "Penalties"], ["rules", "Rules"], ["side", "My side"], ["phone", "Phone & looks"], ["addons", "Addons"], ["keys", "Keys"], ["safety", "Safety"], ["health", "Health"], ["log", "Log"]] as const;
 type Tab = typeof TABS[number][0];
 
 /** A length nobody sees, somewhere between the two ends. */
@@ -446,8 +446,8 @@ function Panel({ modal, channelId }: { modal: RenderModalProps; channelId: strin
 
             </>}
             {tab === "safety" && <BackupSection locked={locked} />}
+            {tab === "health" && <HealthSection />}
             {tab === "log" && <>
-            <HealthSection />
             <Section title="Wear log">
                 <Paragraph>
                     Time worn: {formatDuration(state.log.gaggedMs)}. Messages gagged: {state.log.messages}. Penalties: {state.log.penalties}.

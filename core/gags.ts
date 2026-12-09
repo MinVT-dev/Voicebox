@@ -297,6 +297,25 @@ export const GAGS: Gag[] = [
         }
     },
     {
+        id: "yawn", label: "Yawning", description: "Long vowels and big yawns",
+        apply: (text, ctx) => interject(text.replace(/[aeiou](?=\p{L}?(?!\p{L}))/giu, ch => ctx.hit() ? ch + ch.toLowerCase().repeat(2) : ch),
+            ctx, ["*yaaawn*"], 0.25),
+        finish: text => `${text} *yaaawn*`
+    },
+    {
+        id: "robot", label: "Robot stutter", description: "Loud, glitching, with a buzz",
+        apply: (text, ctx) => interject(words(text, ctx, word => {
+            const loud = word.toUpperCase();
+            return ctx.rng() < 0.45 ? `${loud.slice(0, 2)}-${loud.slice(0, 2)}-${loud}` : loud;
+        }), ctx, ["*bzzt*"], 0.2),
+        finish: text => `${text} *beep*`
+    },
+    {
+        id: "singsong", label: "Sing-song", description: "Everything comes out as a little tune",
+        apply: (text, ctx) => words(text, ctx, word => ctx.rng() < 0.5 ? `${word}~` : `${word}${word.slice(-1).toLowerCase()}`),
+        finish: text => `♪ ${text} ♪`
+    },
+    {
         id: "custom", label: "Custom", description: "Your own swaps and filler sounds",
         apply: (text, ctx) => {
             // with nothing set up this would gag nothing at all
@@ -367,7 +386,12 @@ export interface GarbleOptions {
     letterRules?: [from: string, to: string][];
     /** words left readable */
     keep?: string[];
+    /** how many words marked "~like" this may come out clearly */
+    clear?: number;
 }
+
+/** a word the wearer marks to say clearly: on its own, "~" in front, and short */
+export const CLEAR_WORD = /(?<!\S)~(\p{L}[\p{L}'’]{0,19})(?![\p{L}\p{M}'’~])/gu;
 
 /** the restraints that change the text itself */
 export const textRestraints = ({ mitts, corset, meek, blankface }: Restraints) =>
@@ -437,6 +461,13 @@ export function garble(input: string, options: GarbleOptions): string {
         const kept = new RegExp(`((?<!\\p{L})(?:${keep.join("|")})(?!\\p{L}))`, "giu");
         segments = segments.flatMap(s => s.protected ? [s] : s.text.split(kept).map((text, i) => ({ ...s, text, protected: i % 2 === 1 })));
     }
+
+    // marked words are set aside the same way, one at a time, so the same word elsewhere is still gagged
+    let { clear } = options;
+    if (clear !== undefined) segments = segments.flatMap(s => s.protected ? [s] : s.text.split(CLEAR_WORD).map((text, i) => {
+        const marked = i % 2 === 1;
+        return { ...s, text, protected: marked && clear!-- > 0 };
+    }));
 
     for (const gag of layers) {
         segments = segments.map(s => s.protected ? s : { ...s, text: gag.apply(s.text, ctx) });

@@ -33,7 +33,7 @@ import { DEFAULT_PERMISSIONS, RESTRAINT_NAMES, TRY_MS, VERSION } from "./core/ty
 import { alertUser, countUse, dropOrphanCollar, engineHooks,lockKeys, nameOf, notify, reply, sealedNow, session, setCollarLock, setProofSteel, setSafeword } from "./engine";
 import { guardRequestCount } from "./guard";
 import { runSelfCheck, watchdogLine } from "./health";
-import { syncIdentity } from "./identity";
+import { notAServer, syncIdentity } from "./identity";
 import { syncRestraints } from "./restraints";
 import { saveKeyholders, saveModes, saveNicknames, savePresets, saveTemplates, saveWearers, settings } from "./settings";
 import { getState, setState } from "./state";
@@ -54,6 +54,8 @@ interface Context {
     answer(text: string): void;
     /** a listing, a refusal or usage: other bots share these words, so servers hear nothing */
     mutter(text: string): void;
+    /** a refusal: as quiet as mutter, and marked as one */
+    deny(text: string): void;
     /** typed on this computer, where the answer is only shown to you */
     here: boolean;
 }
@@ -102,13 +104,17 @@ function keyholder({ command, holder, answer, mutter }: Context) {
     answer([`<@${holder}> is no longer your keyholder.`, collar, releaseWarning(getState(), settings.store.keyholders)].filter(Boolean).join("\n"));
 }
 
-function petServer({ command, guildId, answer, mutter }: Context) {
+function petServer({ command, channelId, guildId, answer, mutter, deny }: Context) {
     const servers = splitList(settings.store.petNameServers);
     const id = command.serverId ?? guildId;
     const usage = "`!petserver on` or `off` in a server, or with its ID: `!petserver on <server id>`.";
     if (command.toggle === undefined) return mutter(`Pet name servers: ${servers.length}${id && servers.includes(id) ? ", this one included" : ""}.\n${usage}`);
-    if (!id) return mutter(usage);
-    if (!command.toggle && sealedNow() && servers.includes(id)) return mutter("Sealed switches: while you're locked or collared, pet name servers can only be added.");
+    // typed in a group chat with no ID given, it's that chat they mean
+    if (!id) return notAServer(channelId) ? deny(notAServer(channelId)!) : mutter(usage);
+    const wrong = notAServer(id);
+    if (command.toggle && wrong) return deny(wrong);
+    // an ID that was never a server can always be taken back off
+    if (!command.toggle && !wrong && sealedNow() && servers.includes(id)) return deny("Sealed switches: while you're locked or collared, pet name servers can only be added.");
 
     const next = command.toggle ? [...new Set([...servers, id])] : servers.filter(s => s !== id);
     settings.store.petNameServers = next.join(", ");
@@ -117,21 +123,21 @@ function petServer({ command, guildId, answer, mutter }: Context) {
     answer(`Your pet name ${command.toggle ? "now applies" : "no longer applies"} ${command.serverId ? "in that server" : "here"}. Servers: ${next.length}.`);
 }
 
-function safewordSwitch(value: boolean | undefined, { answer, mutter }: Context) {
+function safewordSwitch(value: boolean | undefined, { answer, mutter, deny }: Context) {
     if (value === undefined) return mutter(`\`safeword\`: ${safewordWorks(getState()) ? "on" : "off"}`);
     // the same rule as in the panel: only while completely free
     const problem = setSafeword(value);
-    if (problem) return mutter(problem);
+    if (problem) return deny(problem);
 
     log(`Safeword switched ${value ? "on" : "off"}.`);
     notify(`Safeword ${value ? "on" : "off"}.`);
     answer(value ? "Safeword on. `!safeword` releases everything." : "Safeword off.");
 }
 
-function proofSwitch(value: boolean | undefined, { answer, mutter }: Context) {
+function proofSwitch(value: boolean | undefined, { answer, mutter, deny }: Context) {
     if (value === undefined) return mutter(`\`proofSteel\`: ${getState().proofSteel !== false ? "on" : "off"}`);
     const problem = setProofSteel(value);
-    if (problem) return mutter(problem);
+    if (problem) return deny(problem);
 
     log(`A steel collar ${value ? "now stays through" : "no longer outlasts"} the safeword.`);
     notify(`Safeword-proof steel ${value ? "on" : "off"}.`);
@@ -140,10 +146,10 @@ function proofSwitch(value: boolean | undefined, { answer, mutter }: Context) {
         : "Safeword-proof steel off.");
 }
 
-function collarLockSwitch(value: boolean | undefined, { answer, mutter }: Context) {
+function collarLockSwitch(value: boolean | undefined, { answer, mutter, deny }: Context) {
     if (value === undefined) return mutter(`\`collarLock\`: ${getState().collarUnlocked ? "off" : "on"}`);
     const problem = setCollarLock(value);
-    if (problem) return mutter(problem);
+    if (problem) return deny(problem);
 
     log(`The collar's lock was switched ${value ? "on" : "off"}.`);
     notify(`Collar lock ${value ? "on" : "off"}.`);
@@ -184,7 +190,7 @@ function describeSetting(key: string, here: boolean): string {
 }
 
 function set(context: Context) {
-    const { command, answer, mutter, here } = context;
+    const { command, answer, mutter, deny, here } = context;
     const key = command.setting;
     if (!key) return listSettings(context);
     let value = command.settingValue;
@@ -196,23 +202,28 @@ function set(context: Context) {
     const { lock } = getState();
     const needed = key === "threeKeys" ? 3 : 2;
     if ((key === "twoKeys" || key === "threeKeys") && value && lock && Object.values(settings.store.keyholders).filter(p => p.release).length < needed)
-        return mutter(`${needed === 3 ? "Three" : "Two"} keys needs ${needed} keyholders who may release you.`);
+        return deny(`${needed === 3 ? "Three" : "Two"} keys needs ${needed} keyholders who may release you.`);
     if ((key === "twoKeys" || key === "threeKeys") && value && keysWouldOpen(getState(), settings.store.collarHolderOnly))
-        return mutter("Keys can't be added to a running lock while only your collar's holder may loosen. Choose them before the lock starts.");
+        return deny("Keys can't be added to a running lock while only your collar's holder may loosen. Choose them before the lock starts.");
 
     // like the safeword switch: widening what your own commands undo waits until you're free
     if (key === "ownCommands" && value && isWearing(getState(), Date.now()))
-        return mutter("Your own commands can only be switched on again when you aren't gagged, restrained or collared.");
+        return deny("Your own commands can only be switched on again when you aren't gagged, restrained or collared.");
 
+    if (key === "petNameServers" && value) {
+        const have = splitList(settings.store.petNameServers);
+        const wrong = splitList(String(value)).filter(id => !have.includes(id)).map(notAServer).find(Boolean);
+        if (wrong) return deny(wrong);
+    }
     // while sealed, naming a server adds it to the list; nothing is ever taken off
     if (key === "petNameServers" && value && sealedNow()) {
         const have = splitList(settings.store.petNameServers);
         value = [...new Set([...have, ...splitList(String(value))])].join(", ");
-        if (value === have.join(", ")) return mutter("Sealed switches: while you're locked or collared, pet name servers can only be added.");
+        if (value === have.join(", ")) return deny("Sealed switches: while you're locked or collared, pet name servers can only be added.");
     }
 
     if (sealedNow() && !changeAllowed(key, (settings.store as any)[key], value))
-        return mutter("Sealed switches: while you're locked or collared, your settings can only get tighter.");
+        return deny("Sealed switches: while you're locked or collared, your settings can only get tighter.");
 
     applySetting(key, value);
     log(`Setting changed: ${key}.`);
@@ -420,25 +431,26 @@ export function runOwner(parsed: Parsed, message: OwnMessage, away: boolean) {
     const { channel_id: channelId, id } = message;
     const channel = ChannelStore.getChannel(channelId);
     const inDm = channel?.type === ChannelType.DM;
-    const answer = (text: string) => {
+    const answer = (text: string, refused?: boolean) => {
         if (!away) return void sendBotMessage(channelId, { content: text });
-        reply(channelId, text, { id, guildId: message.guild_id });
+        reply(channelId, text, { id, guildId: message.guild_id, refused });
     };
     const mutter = (text: string) => void ((!away || inDm) && answer(text));
+    const deny = (text: string) => void ((!away || inDm) && answer(text, true));
 
     if (!parsed.ok) {
         // fixed wording only, so a mistyped command can't be used to say something clearly
         const { name } = parsed;
-        return mutter(name === "permit" || name === "revoke" ? PERMIT_USAGE
+        return deny(name === "permit" || name === "revoke" ? PERMIT_USAGE
             : name === "set" ? `${parsed.reason}.` : `I couldn't read that \`!${name}\`. Send \`!help\` for your commands.`);
     }
 
     const { command } = parsed;
     const holder = command.target ?? (inDm ? channel.recipients?.[0] : undefined);
-    const context: Context = { command, channelId, guildId: message.guild_id ?? channel?.guild_id, holder, answer, mutter, here: !away };
+    const context: Context = { command, channelId, guildId: message.guild_id ?? channel?.guild_id, holder, answer, mutter, deny, here: !away };
     // a setting that would let your words past what holds you waits until you're free
     const gap = pastYourGag(getState(), command, Date.now());
-    if (gap) return mutter(gap);
+    if (gap) return deny(gap);
     countUse(command.name);
     Promise.resolve(HANDLERS[command.name](context)).catch(error => {
         logger.error(`!${command.name} failed`, error);

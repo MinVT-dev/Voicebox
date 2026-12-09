@@ -162,6 +162,7 @@ export function tidyCompanions(state: GagState, keyholders: string[], now: numbe
     if (over(nap)) next.nap = undefined;
     if (over(statue)) next.statue = undefined;
     if (gone(care)) next.care = undefined;
+    if (gone(state.clearWords)) next.clearWords = undefined;
     if (gone(naming)) next.naming = undefined;
     if (hilo && (!lock || gone(hilo))) next.hilo = undefined;
     if (guess && (!lock || gone(guess))) {

@@ -9,7 +9,7 @@
 
 import { getUserSettingLazy } from "@api/UserSettings";
 import { Logger } from "@utils/Logger";
-import { GuildMemberStore, RestAPI, UserStore } from "@webpack/common";
+import { ChannelStore, GuildMemberStore, RestAPI, UserStore } from "@webpack/common";
 
 import { effectiveBlockers } from "./core/events";
 import { boardText } from "./core/help";
@@ -115,6 +115,15 @@ function setNick(guildId: string, nick: string) {
     return true;
 }
 
+/** why an ID can't be a pet name server: only a server has a nickname of your own to change */
+export function notAServer(id: string): string | undefined {
+    const channel = ChannelStore.getChannel(id);
+    if (!channel) return;
+    return channel.guild_id
+        ? `That's a channel in a server, not the server itself. Use the server's ID: \`${channel.guild_id}\`.`
+        : "That's a group chat or a direct chat. Only servers have a nickname of your own to change (Discord lets a group chat nickname be set only as someone is added), so it can't be a pet name server.";
+}
+
 function syncName() {
     nameTimer = undefined;
     try {
@@ -122,7 +131,7 @@ function syncName() {
         const me = UserStore.getCurrentUser()?.id;
         if (!me) return;
 
-        const servers = splitList(settings.store.petNameServers);
+        const servers = splitList(settings.store.petNameServers).filter(id => !notAServer(id));
         // a server taken off the list gets its old nickname back
         const dropped = state.petName && Object.keys(state.nickBefore ?? {}).find(guildId => !servers.includes(guildId));
         if (dropped) {

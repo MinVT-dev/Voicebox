@@ -50,6 +50,7 @@ export const PACKS: Record<SpeechPack, Swap[]> = {
     fox: [["yes", "yip yes"], ["no", "nuh *tail flick*"], ["hello", "*ears perk* yip"], ["hi", "yip"], ["please", "pwease *big eyes*"], ["thanks", "*happy yips*"]],
     wolf: [["yes", "awoo yes"], ["no", "grr no"], ["hello", "*sniffs* woof"], ["hi", "awoo"], ["please", "*soft whine* please"], ["thanks", "awooo, thanks"]],
     deer: [["yes", "mm-hm *ear flick*"], ["no", "*stamps* nuh"], ["hello", "*lifts head* hi"], ["hi", "*blinks* hi"], ["please", "*big doe eyes* please"], ["thanks", "*soft nuzzle* thanks"]],
+    silly: [["yes", "yes, oh mighty one"], ["no", "nopety-nope"], ["hello", "howdy-doo"], ["hi", "hiya-ho"], ["please", "pretty please with sprinkles"], ["thanks", "thankity-thank"], ["okay", "okie-dokie"], ["ok", "okie-dokie"], ["bye", "toodle-oo"]],
     raccoon: [["yes", "chrr yes"], ["no", "*hisses* nuh"], ["hello", "*rubs paws* chrr"], ["hi", "chrr"], ["please", "*grabby paws* please"], ["thanks", "*happy chitter*"]]
 };
 

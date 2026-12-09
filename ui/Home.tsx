@@ -15,12 +15,15 @@ import { Command } from "../core/commands";
 import { badgeImage, badgeOf } from "../core/companion";
 import { effectiveRestraints } from "../core/events";
 import { scrapbookPage } from "../core/extras";
+import { GAGS } from "../core/gags";
 import { statusCard } from "../core/help";
+import { setupSteps, showSetup } from "../core/setup";
 import { addMood, badgesOf, calendarLine, upcoming } from "../core/stats";
 import { GagState, MINUTE, Place } from "../core/types";
 import { cardLooks, notify, runCommand } from "../engine";
+import { settings } from "../settings";
 import { setState } from "../state";
-import { Section } from "./controls";
+import { Pick, Section } from "./controls";
 import { Preview } from "./Preview";
 
 /** your badge drawn to a PNG at twice its size, and offered as a file */
@@ -45,7 +48,7 @@ function saveScrapbook(state: GagState, name: string) {
     saveFile(new File([page], "voicebox-scrapbook.html", { type: "text/html" }));
 }
 
-export function HomeTab({ state, now, place, open }: { state: GagState; now: number; place: Place; open(tab: "side" | "addons" | "safety"): void; }) {
+export function HomeTab({ state, now, place, open }: { state: GagState; now: number; place: Place; open(tab: "side" | "addons" | "keys" | "health"): void; }) {
     const name = state.petName || UserStore.getCurrentUser()?.username || "You";
     const badge = badgeImage(badgeOf(
         state, now, name,
@@ -59,8 +62,33 @@ export function HomeTab({ state, now, place, open }: { state: GagState; now: num
         if (outcome.reply) notify(outcome.reply.split("\n")[0], outcome.refused ? "critical" : "success");
     };
 
+    const { keyholders, defaultGagType } = settings.use(["keyholders", "defaultGagType"]);
+    const steps = setupSteps(state, { gagType: defaultGagType ?? "muffled", keyholders });
+    const mark = (done: NonNullable<GagState["setup"]>) => setState({ ...state, setup: { ...state.setup, ...done } });
+
     return (
         <>
+            {showSetup(state, steps) && <Section title="Getting started">
+                {steps.map(step => (
+                    <div key={step.id}>
+                        <Paragraph>{step.done ? "✔" : "○"} {step.label}</Paragraph>
+                        {!step.done && <div className="vc-voicebox-row">
+                            {step.id === "gag" && <>
+                                <Pick value={defaultGagType ?? "muffled"} onChange={v => { settings.store.defaultGagType = v; mark({ gag: true }); }}
+                                    options={GAGS.map(gag => [gag.id, gag.label] as [string, string])} />
+                                <Button size="small" variant="secondary" onClick={() => mark({ gag: true })}>Keep it</Button>
+                            </>}
+                            {(step.id === "keyholder" || step.id === "permissions") && <Button size="small" variant="secondary" onClick={() => open("keys")}>Open Keys</Button>}
+                            {step.id === "permissions" && Object.keys(keyholders).length > 0 && <Button size="small" variant="secondary" onClick={() => mark({ permissions: true })}>It's right as it is</Button>}
+                            {step.id === "try" && <Button size="small" variant="secondary" onClick={() => send({ name: "gag", durationMs: MINUTE })}>Gag me for a minute</Button>}
+                        </div>}
+                    </div>
+                ))}
+                <Paragraph>Your way out is always /safeword (or !safeword), unless you switch it off yourself.</Paragraph>
+                <div className="vc-voicebox-row">
+                    <Button size="small" variant="secondary" onClick={() => mark({ hidden: true })}>Put this away</Button>
+                </div>
+            </Section>}
             <Section title="Right now">
                 <Preview text={statusCard(state, place, now, undefined, "short", false, cardLooks())} now={now} />
             </Section>
@@ -80,7 +108,7 @@ export function HomeTab({ state, now, place, open }: { state: GagState; now: num
                     <Button size="small" variant="secondary" onClick={() => send({ name: "ungag" })}>Take my gag off</Button>
                     <Button size="small" variant="secondary" onClick={() => open("side")}>My side</Button>
                     <Button size="small" variant="secondary" onClick={() => open("addons")}>Addons</Button>
-                    <Button size="small" variant="secondary" onClick={() => open("safety")}>Health</Button>
+                    <Button size="small" variant="secondary" onClick={() => open("health")}>Health</Button>
                 </div>
                 <Paragraph>How do you feel?</Paragraph>
                 <div className="vc-voicebox-row">

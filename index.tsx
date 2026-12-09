@@ -42,7 +42,7 @@ const resync = () => void setTimeout(syncRestraints, 300);
 
 const plugin = definePlugin({
     name: "Voicebox",
-    description: "Voicebox V10.0. Gag roleplay: outgoing messages are garbled, with locks, keyholders, tasks, restraints and toys.",
+    description: "Voicebox V10.1. Gag roleplay: outgoing messages are garbled, with locks, keyholders, tasks, restraints and toys.",
     // Discord's own profile of each ID is shown; the name is only the fallback
     authors: [{ name: "MinVT", id: 1478089601351417917n }],
     // ThemeAttributes marks messages as your own or not, which the blindfold and earmuffs need.

@@ -6,8 +6,8 @@
 
 // Sealed switches: while you're locked or collared, your own settings may only get tighter.
 
-import { splitList } from "./text";
 import { SettingValue } from "./ownSettings";
+import { splitList } from "./text";
 
 /** which way a setting gets stricter: switched on or off, or a bigger or smaller number */
 type Tighter = "on" | "off" | "more" | "less" | "grow";

@@ -9,9 +9,9 @@ import { JINGLES, TRICKS } from "./companion";
 import { BED } from "./extras";
 import { GAG_IDS } from "./gags";
 import { isLife, LIFE_COUNTED, LIFE_TEXT, LIFE_TIMED, LifeName } from "./life";
-import { findSetting, readValue, SETTING_GROUPS, SettingGroup, SettingValue, specOf } from "./ownSettings";
+import { closestSetting, findSetting, readValue, SETTING_GROUPS, SettingGroup, SettingValue, specOf } from "./ownSettings";
 import { cleanNickname } from "./stats";
-import { parseDuration } from "./text";
+import { editDistance, parseDuration } from "./text";
 import {
     ACCESSORIES, Accessory, BELL_TONES, BellTone, BUDGET_KINDS, BudgetKind, COLLAR_LEVELS, COLLAR_MODES, COLLAR_STYLES, CollarLevel,
     CollarMode, CollarStyle, COLOURS, CONDUCT_FADE_MAX_MS, CURSE_MAX_MS, Cursor, CURSORS, DARK_SOUNDS, GEAR_PIECES, GearPiece, HELP_TOPICS, HelpTopic, HOUR, JAR_MAX, MAX_LAYERS, MUFFLE_FLOOR,
@@ -119,6 +119,7 @@ const GRAMMAR = {
     mytitle: ["text", "toggle"],
     titles: ["text", "toggle"],
     pack: ["pack", "toggle"],
+    whisper: ["value", "toggle"],
     sounds: ["text", "toggle"],
     show: ["duration"],
     cursor: ["cursor", "toggle"],
@@ -222,6 +223,7 @@ const GRAMMAR = {
     profile: [],
     contract: [],
     whatsnew: ["action"],
+    month: ["action"],
     usage: [],
     // companions: care meters, pet names and tricks, naps and poses, your outfit, two games and what you've set
     care: ["toggle"],
@@ -308,7 +310,7 @@ export const isOwnerName = (name: string) => OWNER_COMMANDS.has(name);
 const ACTIONS: Partial<Record<string, readonly string[]>> = {
     keyholder: ["add", "remove"], backup: ["save", "restore"], jar: ["empty"], renew: ["accept"], teasemeter: ["stop"],
     darktimer: ["real", "troll"], darksound: DARK_SOUNDS, sass: ["chaos"], tax: ["cap"], dares: ["add", "clear"], conduct: ["fade"],
-    status: ["short", "full"], whatsnew: ["all"], exclude: ["here", "off", "list"], health: ["live"]
+    status: ["short", "full"], whatsnew: ["all"], month: ["last"], exclude: ["here", "off", "list"], health: ["live"]
 };
 
 /** the commands that put something on with an optional time and an optional line of words */
@@ -569,7 +571,11 @@ function parseSet(args: string[]): Parsed {
     if (first.toLowerCase() === "find" && rest.length === 1 && /^\p{L}{2,20}$/u.test(rest[0])) return { ok: true, command: { ...command, find: rest[0].toLowerCase() } };
 
     const setting = findSetting(first);
-    if (!setting) return fail("!set needs a setting's name; send !set to see them");
+    if (!setting) {
+        // only a name of our own is ever said back, never what was typed
+        const near = closestSetting(first);
+        return fail(near ? `!set doesn't know that name; did you mean ${near}, or send !set to see them all` : "!set needs a setting's name; send !set to see them");
+    }
     command.setting = setting;
     if (!rest.length) return { ok: true, command };
 
@@ -636,31 +642,17 @@ function parseMacro(args: string[]): Parsed {
     };
 }
 
-/** The command a mistyped one was probably meant to be, if one is close. The wearer's own are never offered. */
-export function closestCommand(typed: string): CommandName | undefined {
+/** The command a mistyped one was probably meant to be, if one is close. The wearer's own are offered to the wearer only. */
+export function closestCommand(typed: string, own = false): CommandName | undefined {
     const word = typed.toLowerCase().replace(/^!/, "");
     const limit = word.length <= 4 ? 1 : 2;
     let best: { name: CommandName; distance: number; } | undefined;
     for (const name of Object.keys(GRAMMAR) as CommandName[]) {
-        if (OWNER_COMMANDS.has(name) || Math.abs(name.length - word.length) > limit) continue;
+        if (!own && OWNER_COMMANDS.has(name) || Math.abs(name.length - word.length) > limit) continue;
         const distance = editDistance(word, name);
         if (distance <= limit && (!best || distance < best.distance)) best = { name, distance };
     }
     return best?.name;
-}
-
-/** how many letters must be added, dropped, changed or swapped with a neighbour */
-function editDistance(a: string, b: string): number {
-    const rows = [Array.from({ length: b.length + 1 }, (_, j) => j)];
-    for (let i = 1; i <= a.length; i++) {
-        rows.push([i]);
-        for (let j = 1; j <= b.length; j++) {
-            let cost = Math.min(rows[i - 1][j] + 1, rows[i][j - 1] + 1, rows[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-            if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) cost = Math.min(cost, rows[i - 2][j - 2] + 1);
-            rows[i].push(cost);
-        }
-    }
-    return rows[a.length][b.length];
 }
 
 /**
@@ -759,7 +751,7 @@ export interface Command {
     permissions?: (keyof Permissions)[];
     /** add or remove for !keyholder, save or restore for !backup, and what !macro or !toy does */
     action?: "add" | "remove" | "save" | "restore" | "delete" | "run" | "list" | "empty" | "accept" | "stop" | "mystery" | "surprise" | "reward" | "jar"
-        | "all" | "real" | "troll" | "heartbeat" | "rain" | "clock" | "chaos" | "cap" | "clear" | "fade" | "short" | "full" | "here" | "copy" | "off" | "live";
+        | "all" | "real" | "troll" | "heartbeat" | "rain" | "clock" | "chaos" | "cap" | "clear" | "fade" | "short" | "full" | "here" | "copy" | "off" | "live" | "last";
     toyName?: string;
     /** what !riddle asks and what answers it */
     riddle?: { question: string; answer: string; };
@@ -849,7 +841,7 @@ export function parseCommand(content: string): Parsed | null {
     // a keyholder's own "!set", under a name of its own so theirs is never taken for yours
     if (name === "config") {
         const read = parseSet(args);
-        return read.ok ? { ok: true, command: { ...read.command, name } } : { ...read, name, reason: read.reason.replace("!set", "!config") };
+        return read.ok ? { ok: true, command: { ...read.command, name } } : { ...read, name, reason: read.reason.replace(/!set/g, "!config") };
     }
     if (name === "macro") return parseMacro(args);
     if (name === "toy") return parseToy(args);
@@ -986,6 +978,7 @@ export function parseCommand(content: string): Parsed | null {
     if (!reason && name === "style" && !command.style && command.toggle !== false) reason = `!style needs ${COLLAR_STYLES.join(", ")} or off`;
     if (!reason && name === "gagrule" && !command.pairs && command.toggle !== false) reason = "!gagrule needs letter rules like r=w, or off";
     if (!reason && name === "emoji" && !command.emoji && command.toggle !== false) reason = "!emoji needs one emoji, or off";
+    if (!reason && name === "whisper" && !command.value && command.toggle !== false) reason = "!whisper needs how many words an hour, or off";
     if (!reason && name === "pack" && !command.pack && command.toggle !== false) reason = `!pack needs ${SPEECH_PACKS.join(", ")} or off`;
     if (!reason && name === "cursor" && !command.cursor && command.toggle !== false) reason = `!cursor needs ${CURSORS.join(", ")} or off`;
     if (!reason && name === "pair" && command.toggle !== false && command.restraints?.length !== 2) reason = "!pair needs two pieces, or off";

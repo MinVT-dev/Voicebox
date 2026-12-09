@@ -14,12 +14,11 @@ import { Command, CommandName, parseCommand } from "./commands";
 import { addOutfit, careLines, die, guessShare, hiloResult, isPose, mineCard, newCare, outfitCard, passportCard, plainLine, plaqueCard, topUp } from "./companion";
 import { chaos as rollDice,goodMark, reportDare, reroll, rude as rudeStrike, startCurse, strike, takeDare } from "./conduct";
 import { blindfolded, blindfoldEnds, claimDark, DARK_KEPT, isBlindfoldEffect, keptDark, lighterThanHeavy } from "./dark";
-import { armsBound, effectiveRestraints, holderOnlyCollar, holdsCollar, pairedOwner, parseSchedule, pinnedTo, randomGags, tightenGag, wornGag, worksBound } from "./events";
+import { armsBound, effectiveRestraints, holderOnlyCollar, holdsCollar, pairedOwner, parseSchedule, pinnedTo, randomGags, tightenGag, worksBound,wornGag } from "./events";
 import { BED, CAPTURE_PIECES, dashCard, ESCAPE_CHANCE, ESCAPE_TRIES, isCaptured } from "./extras";
 import { plural } from "./format";
 import { GAG_IDS, getGag, resolveLayers } from "./gags";
 import { collarSummary, commandHelp, contractCard, ContractTerms, EVERY_PERMISSION, keyholderHelp, logCard, menuCard, menuFor, oneLine, ownershipCard, profileSummary, rulesCard, statusCard, todayCard } from "./help";
-import { sceneLine } from "./scenes";
 import { castVote, isLife, lifeAct, logOwner, noteTally, pinLine } from "./life";
 import {
     activeGag, adjustTime, casualGags, cornered, countCollar, createLock, describeState, hashCode, LockRequest, proofHolds,
@@ -32,14 +31,15 @@ import { fed, meterLevel, newMystery, PET_KINDS } from "./pets";
 import { inspectCard, roulette, startRace } from "./play";
 import { TestResult } from "./profile";
 import { clearQueued, describeQueued, enqueue, nextAt } from "./queue";
+import { sceneLine } from "./scenes";
 import { plainPhrase } from "./speech";
-import { cleanNickname, strikesOf } from "./stats";
+import { cleanNickname, monthCard, strikesOf } from "./stats";
 import { formatDuration } from "./text";
 import { customToy, describeToys, handedBy, isRunningToy, knownToy, startToy, stopAllToys, stopToys, toyLabel } from "./toys";
 import {
     BellTone, CALL_MAX_MS, CALL_MS, CLICK_MS, CODE_COOLDOWN_MS, CODE_TRIES, COLLAR_DEFAULT_MS, CollarLevel,
     CONDUCT_FADE_MS, CORNER_MAX_MS, CURSE_DEFAULT_MS, CURSE_MAX_MS, CUSTOM_TOY_LIMIT, DARE_LIMIT, DarkSound, DarkTimer, EARNED_STYLES, Effect, GagSetup, GagState, HARD_MAX_MS, HEEL_MAX_MS, KENNEL_MAX_MS, KeyRules,
-    KNEEL_MAX_MS, LEASH_MS, LockLevel, LONGEST_MS, MAX_INTENSITY, MINUTE, MUFFLE_DEFAULT, noCollar, NOISE_NAMES, noRestraints, ORDER_LIMIT, Outfit, Padlock,
+    KNEEL_MAX_MS, LEASH_MS, LockLevel, LONGEST_MS, MINUTE, MUFFLE_DEFAULT, noCollar, NOISE_NAMES, noRestraints, ORDER_LIMIT, Outfit, Padlock,
     PAIR_LIMIT, Permissions, Place, PROGRAM_LIMIT, QUEUE_MAX_MS, RENEW_MS, Restraint, RESTRAINT_NAMES, RESTRAINTS, RUNNING_TOYS, SASS_DRAIN_MS, SHOW_MAX_MS,
     SHOW_MS, SPEAK_MAX_MS, STRUGGLE_GAP_MS, STRUGGLE_ODDS, SURPRISE_MIN_MS, SWAP_LIMIT, TALK_DEFAULT_MIN, TORCH_DEFAULT_SIZE, TOTAL_OUTFIT,
 TOY_LIMIT, TWO_KEYS_MS, VOW_MS, WHEEL_MINUTES, WHEEL_PUNISH_MS
@@ -262,7 +262,8 @@ function eases(before: GagState, after: GagState): boolean {
     // something temporary may be replaced by a longer one, never dropped or cut short
     const cut = (before.timed ?? []).some(e => e.type !== "speak" && !timed.some(o => o.type === e.type && o.until >= e.until
         && (e.type !== "restraint" || (o.type === "restraint" && o.restraint === e.restraint))));
-    return cut || loosens(before, after) || rulesEased(before, after) || (!!after.pass && !before.pass);
+    return cut || loosens(before, after) || rulesEased(before, after) || (!!after.pass && !before.pass)
+        || (after.clearWords?.perHour ?? 0) > (before.clearWords?.perHour ?? 0);
 }
 
 type Check = (state: GagState, command: Command, now: number) => boolean;
@@ -284,7 +285,7 @@ const stricter = (key: "slowSeconds" | "wordLimit" | "ration" | "letters", highe
  */
 const ADD_ONLY: Partial<Record<CommandName, Check>> = {
     zap: always, status: always, rules: always, emoji: state => !state.keyRules?.emoji, signoff: state => !state.keyRules?.signoff,
-    help: always, log: always, board: always, tug: always, pet: always, scold: always, today: always, menu: always,
+    help: always, log: always, month: always, board: always, tug: always, pet: always, scold: always, today: always, menu: always,
     // these only ever hold them longer or harder
     extend: always, hidetimer: (_, { toggle }) => toggle !== false, overtime: (_, { toggle }) => toggle !== false,
     // looks and vows take nothing off; a colour is only given where there isn't one yet
@@ -441,6 +442,7 @@ function act(ctx: CommandContext): Outcome {
     // test scores are your own words, so they stay home while anything holds your words
     if (name === "profile") return done(state, profileSummary(state, now, wordsHeld(state, now) ? [] : config.profileTests ?? [], looks));
     if (name === "whatsnew") return done(state, whatsNewCard(command.action === "all"));
+    if (name === "month") return done(state, monthCard(state, now, command.action === "last"));
     const shownName = looks.petName && state.petName ? cleanNickname(state.petName) : "";
     if (name === "passport") return done(state, passportCard(state, shownName, plainLine(config.petTreat ?? "")));
     if (name === "plaque") return done(state, plaqueCard(state, now, effectiveRestraints(state, now), shownName));
@@ -1497,6 +1499,14 @@ function act(ctx: CommandContext): Outcome {
             if (denied) return denied;
             const titlePool = command.toggle === false ? undefined : command.text!.split(",").map(t => t.trim()).filter(Boolean);
             return done({ ...state, titlePool, dayTitle: undefined }, titlePool ? "A title is drawn from those each morning." : "No more daily titles.");
+        }
+        case "whisper": {
+            const denied = need("rules");
+            if (denied) return denied;
+            if (command.toggle === false) return done({ ...state, clearWords: undefined }, "No more clear words.");
+            const perHour = command.value!;
+            return done({ ...state, clearWords: { perHour, by: id, used: state.clearWords?.used } },
+                `They may say ${plural(perHour, "word")} an hour clearly, by putting ~ in front of each.`);
         }
         case "pack": {
             const denied = need("rules");

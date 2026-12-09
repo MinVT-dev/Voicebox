@@ -515,6 +515,23 @@ export function addonLine(id: ConnectorId): string {
     }
 }
 
+/** One row for each add-on, for the Health tab: whether it is on, and what it last had to say. No keys or addresses. */
+export function addonHealth(now = Date.now()): { name: string; on: boolean; ok: boolean; line: string; }[] {
+    const s = settings.store;
+    const known: Record<ConnectorId, [on: boolean, set: boolean]> = {
+        ntfy: [s.addonNtfy, !!s.addonNtfyTopic],
+        emlalock: [s.addonEmla, !!s.addonEmlaUser && !!s.addonEmlaKey],
+        chaster: [s.addonChaster, !!s.addonChasterToken],
+        homeassistant: [s.addonHa, access?.value === "admin"],
+        openshock: [s.addonOpenShock, !!s.addonOpenShockToken && !!s.addonOpenShockShocker]
+    };
+    return (Object.keys(known) as ConnectorId[]).map(id => {
+        const [on, set] = known[id];
+        const may = mayCall(guards, id, now);
+        return { name: LABELS[id], on, ok: on && set && may.ok, line: !on ? "Off." : may.ok ? addonLine(id) : guardLine(id, now) };
+    });
+}
+
 export const haAccessNow = (): HaAccess | undefined => access?.value;
 export const recentCalls = (now = Date.now()): string[] => callLines(callLog, now);
 export const guardLine = (id: ConnectorId, now = Date.now()): string => {

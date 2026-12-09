@@ -222,3 +222,17 @@ export function matchCase(replacement: string, source: string): string {
     const allCaps = source.length > 1 && source === source.toUpperCase();
     return allCaps ? replacement.toUpperCase() : replacement.charAt(0).toUpperCase() + replacement.slice(1);
 }
+
+/** how many letters must be added, dropped, changed or swapped with a neighbour */
+export function editDistance(a: string, b: string): number {
+    const rows = [Array.from({ length: b.length + 1 }, (_, j) => j)];
+    for (let i = 1; i <= a.length; i++) {
+        rows.push([i]);
+        for (let j = 1; j <= b.length; j++) {
+            let cost = Math.min(rows[i - 1][j] + 1, rows[i][j - 1] + 1, rows[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+            if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) cost = Math.min(cost, rows[i - 2][j - 2] + 1);
+            rows[i].push(cost);
+        }
+    }
+    return rows[a.length][b.length];
+}

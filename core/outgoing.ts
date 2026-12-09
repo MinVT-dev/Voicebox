@@ -9,10 +9,10 @@ import { parseCommand } from "./commands";
 import { careTail, napTail } from "./companion";
 import { nextNumber } from "./drills";
 import { chokerLevel, effectiveBlockers, effectiveRestraints, effectiveRules, holdOn, sentLastHour, speaksFreely, wornGag } from "./events";
-import { garble, textRestraints } from "./gags";
+import { CLEAR_WORD, garble, getGag, textRestraints } from "./gags";
 import { activeGag, listsPlace } from "./lock";
 import { tailFor } from "./pets";
-import { speechVerdict, spendsSpeech } from "./speech";
+import { clearLeft, speechVerdict, spendsSpeech } from "./speech";
 import { containsEmoji, containsGifLink, containsLink, formatDuration, readable, underline, usedWord, withoutSeal, wordPattern } from "./text";
 import { buzzSpeech, clickDue, liveToys, TOY_LOOKS } from "./toys";
 import { Blocker, CHOKER_LIMITS, CustomGag, GagState, HOUR, PenaltyKind, Place, Protocol, Rules } from "./types";
@@ -70,7 +70,7 @@ export type Decision =
     /** counted: it spends an allowance although the text goes out unchanged */
     | { action: "pass"; content: string; counted?: boolean; }
     /** tagOnly: nothing was gagged, something was only added to the end. counted: it spends an allowance */
-    | { action: "gag"; content: string; forbidden?: boolean; tagOnly?: boolean; counted?: boolean; }
+    | { action: "gag"; content: string; forbidden?: boolean; tagOnly?: boolean; counted?: boolean; clearUsed?: number; }
     /** waits for a keyholder to approve it */
     | { action: "hold"; content: string; }
     | { action: "block"; reason: string; penalty?: PenaltyKind; };
@@ -296,6 +296,10 @@ export function processOutgoing(state: GagState, message: OutgoingMessage, confi
     }
 
     const worn = wornGag(state, active.gag, locked, now);
+    // words they marked may come out clearly, as far as a keyholder's budget goes. Never on an edit, and a drone has none.
+    const drone = worn.layers.some(id => !!getGag(id)?.lines);
+    const clear = state.clearWords && !drone ? (message.isEdit || message.isTitle ? 0 : clearLeft(state, now)) : undefined;
+    const clearUsed = clear ? Math.min(clear, body.match(CLEAR_WORD)?.length ?? 0) : 0;
     let gagged = body && (garble(applySwaps(body, swaps), {
         layers: worn.layers,
         intensity: worn.intensity,
@@ -304,6 +308,7 @@ export function processOutgoing(state: GagState, message: OutgoingMessage, confi
         droneLines: state.droneLines,
         letterRules: state.gagRules,
         keep: [...config.keep ?? [], ...state.keep ?? []],
+        clear,
         custom: active.lock?.custom ?? config.custom,
         vocabulary: active.lock?.vocabulary ?? config.vocabulary
         // a message made of nothing but letter emoji leaves nothing behind
@@ -318,5 +323,5 @@ export function processOutgoing(state: GagState, message: OutgoingMessage, confi
     if (gagged.length > config.limit && content.length <= config.limit)
         return { action: "block", reason: `Too long once gagged (${gagged.length} of ${config.limit} characters). Shorten it.` };
 
-    return { action: "gag", content: underline(gagged, config.limit, restraints.waxseal, config.tag), forbidden };
+    return { action: "gag", content: underline(gagged, config.limit, restraints.waxseal, config.tag), forbidden, ...clearUsed ? { clearUsed } : {} };
 }

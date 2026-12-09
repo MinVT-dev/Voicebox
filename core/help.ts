@@ -19,7 +19,7 @@ import { cleanTitle } from "./looks";
 import { meterLevel, MYSTERY_RULES } from "./pets";
 import { TestResult } from "./profile";
 import { describeQueued } from "./queue";
-import { kneeling } from "./speech";
+import { clearLeft, kneeling } from "./speech";
 import { badgesOf, cleanNickname, statusExtras, streakDays } from "./stats";
 import { formatDuration } from "./text";
 import { describeToys, liveToys } from "./toys";
@@ -77,6 +77,7 @@ const TOPICS: Record<HelpTopic, { title: string; blurb: string; lines: Line[]; }
             [any("gag"), "`!gagwheel ball cat 20m` a wheel picks one of those (any gag if you name none) and it goes on"],
             [any("gag"), "`!gagrule r=w l=w` makes your own gag, worn with `!gag built`"],
             [any("adjust"), "`!keep Mommy` words every gag leaves readable (or off)"],
+            [any("rules"), "`!whisper 5` they may say five words an hour clearly, written ~like this (or off)"],
             [any("adjust"), "`!tighten` `!loosen` `!shuffle 5m` change how hard it is"],
             [any("settings"), "`!config` what you can change; `!config rules` explains each, then `!config penaltyCapMinutes 90`; `!config safeword off` while they are free"],
             [any("release"), "`!ungag` take it off"],
@@ -179,7 +180,7 @@ const TOPICS: Record<HelpTopic, { title: string; blurb: string; lines: Line[]; }
         lines: [
             [any("rules"), "`!forbid word` `!unforbid word` `!ending sir` `!title Sir`"],
             [any("rules"), "`!mytitle Sir` in your DM; `!titles Sir, Master` a new one each morning"],
-            [any("rules"), "`!emoji 🐾`, `!signoff m`, `!pack kitten` (puppy, butler); each takes off"],
+            [any("rules"), "`!emoji 🐾`, `!signoff m`, `!pack kitten` (puppy, butler, silly); each takes off"],
             [any("rules"), "`!opening Yes Sir` every message starts with it (or off)"],
             [any("rules"), "`!slow 30` `!wordlimit 10` `!ration 10` `!grant 3`"],
             [any("rules"), "`!letters 500` an hour; `!curfew 23:00-07:00` (or off)"],
@@ -289,7 +290,7 @@ const TOPICS: Record<HelpTopic, { title: string; blurb: string; lines: Line[]; }
             [() => true, "`!mine` the kinds of things you have set on them"],
             [() => true, "`!dash` everything now, with numbered actions; `!bed plushie` decorates their pet bed (or off)"],
             [() => true, "`!jingle trill` (up, down, knock, doorbell, purr) plays when you message them (or off)"],
-            [() => true, "`!profile` their collar, badges and any scores they share; `!contract` both sides of a collar; `!whatsnew`"],
+            [() => true, "`!profile` their collar, badges and any scores they share; `!contract` both sides of a collar; `!month` their month in numbers; `!whatsnew`"],
             [() => true, "`!macro save bed !slow 30 ; !restrain hood on`, then `!macro bed` (`!macro delete bed`)"],
             [() => true, "`!quiet on` I react to your commands instead of replying (or off)"]
         ]
@@ -368,7 +369,7 @@ export function ownHelp(topic?: HelpTopic, page = 1, usage: Record<string, numbe
         "`!struggle hood` if a keyholder allows it; `!solve word` answers a riddle",
         "`!toy stop` stops every toy, whatever else holds you",
         "`!dodare` takes a dare to halve a punishment, `!dared` when done; `!reroll` swaps the dice once a day; `!alerts` your last alerts",
-        "`!usage` the commands you use most; `!whatsnew` what changed",
+        "`!usage` the commands you use most; `!month` your month in numbers (`last` for the one before); `!whatsnew` what changed",
         "`!uniform` `!uniform tick 2` `!book` (your own list and book); `!treat` `!walk` `!shop` `!diary a line` `!quiz` `!quests` `!kind` `!remind 1h stretch` `!petshow` `!level` `!badges`: see `!help life`",
         "`!ootd black hoodie` logs your outfit; `!passport` your pet passport; `!higher` `!lower` `!guess 1h` `!double` `!escape` answer a game"
     ];
@@ -619,7 +620,12 @@ export function statusCard(state: GagState, place: Place, now: number, base: Rul
     if (state.tax) add("fun", `**Tax** ${formatDuration(state.tax.ms)} per rude strike${state.tax.capMs ? `, up to ${formatDuration(state.tax.capMs)} a day` : ""}`);
     if (state.curse) add("fun", `**Curse** ${formatDuration(Math.max(0, state.curse.until - now))} left`);
     if (state.wager) add("fun", `**Dare** report !dared within ${formatDuration(Math.max(0, state.wager.endsAt - now))}`);
+    if (state.clearWords) add("rules", `**Clear words** ${clearLeft(state, now)} of ${state.clearWords.perHour} left this hour (~word)`);
     if (state.collar) add("collar", collarSummary(state));
+    if (state.collar && state.collarStart && state.collarUntil && state.collarUntil > state.collarStart) {
+        const share = Math.min(1, Math.max(0, now - state.collarStart) / (state.collarUntil - state.collarStart));
+        add("collar", `**Collar time** ${meter(Math.round(100 * share))}`);
+    }
     const days = daysWorn(state);
     if (days) add("collar", `**In this collar** ${plural(days, "day")} in all`);
     const safeword = `**Safeword** ${safewordWorks(state) ? "on" : "off"}`;

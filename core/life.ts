@@ -8,9 +8,9 @@
 // the stickers and the timer, and a keyholder's own words are never echoed back to them.
 
 import { BED } from "./extras";
-import { isSceneName, SCENE_COUNTED, SCENE_NAMES, SCENE_TIMED, sceneAct } from "./scenes";
 import { bullets, small } from "./format";
 import { adjustTime, sharedAdd } from "./lock";
+import { isSceneName, SCENE_COUNTED, SCENE_NAMES, SCENE_TIMED, sceneAct } from "./scenes";
 import { formatDuration } from "./text";
 import { DAY, GagState, HOUR, MINUTE, Permissions, QUEUE_MAX_MS } from "./types";
 

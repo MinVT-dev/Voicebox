@@ -10,7 +10,7 @@ import { allowanceNow, outOf } from "./budget";
 import { allEffects, effectiveRestraints, pressure } from "./events";
 import { listsPlace } from "./lock";
 import { formatDuration, readable, usedWord } from "./text";
-import { DEFAULT_LETTER, Effect, GagState, Place, SHRINK } from "./types";
+import { DEFAULT_LETTER, Effect, GagState, HOUR, Place, SHRINK } from "./types";
 
 export interface SpeechConfig {
     excluded?: string[];
@@ -84,6 +84,18 @@ export function speechVerdict(state: GagState, content: string, place: Place, no
         return phrases.includes(plainPhrase(content)) ? { verdict: "asIs" } : block("Phrasebook: only an approved phrase, as a whole message.");
     }
     return null;
+}
+
+/** How many marked words they may still say clearly this hour. */
+export function clearLeft(state: GagState, now: number): number {
+    const grant = state.clearWords;
+    if (!grant) return 0;
+    return Math.max(0, grant.perHour - (grant.used ?? []).reduce((sum, [at, n]) => now - at < HOUR ? sum + n : sum, 0));
+}
+
+export function spendClear(state: GagState, n: number, now: number): GagState {
+    const grant = state.clearWords;
+    return !grant || !n ? state : { ...state, clearWords: { ...grant, used: [...(grant.used ?? []).filter(([at]) => now - at < HOUR), [now, n]] } };
 }
 
 /** Whether each message uses something up, so every one has to be counted, gagged or not. */

@@ -143,6 +143,7 @@ export * as alerts from "${plugdir}/core/alerts.ts";
 export * as bp from "${plugdir}/core/buttplug.ts";
 export * as pat from "${plugdir}/core/patterns.ts";
 export * as addonCore from "${plugdir}/core/addons.ts";
+export * as setup from "${plugdir}/core/setup.ts";
 export * as fmt from "${plugdir}/core/format.ts";
 export * as stats from "${plugdir}/core/stats.ts";
 export * as queue from "${plugdir}/core/queue.ts";
@@ -255,7 +256,7 @@ Object.assign(globalThis, {
 });
 
 const m = await import("data:text/javascript;base64," + Buffer.from(bundle.outputFiles[0].text).toString("base64"));
-const { life, scenes, extras, text, gags, commands,lock, actions, outgoing, network, types, penalties, events, templates, binding, phone, help, ownSettings, words, lag, calls, wardrobe, sealed, selfcheck, permits, pets, toys, toyTick, pastGag, dark, conduct, pieces, play, alerts, bp, pat, addonCore, fmt, stats, queue, bundles, packs, preview, looks, companion, testPictures, liveCards, watchdogLine, conn, prof, addonRt, nativeSide, saveKeyholders, device,ToysTab, applyBackup, takeBackup, screenRules, runSelfCheck, drills, budget, collarArt, phoneActions, restraintsSync, extraCss, thinking, state, engine, plugin } = m;
+const { life, scenes, extras, text, gags, commands,lock, actions, outgoing, network, types, penalties, events, templates, binding, phone, help, ownSettings, words, lag, calls, wardrobe, sealed, selfcheck, permits, pets, toys, toyTick, pastGag, dark, conduct, pieces, play, alerts, bp, pat, addonCore, setup, fmt, stats, queue, bundles, packs, preview, looks, companion, testPictures, liveCards, watchdogLine, conn, prof, addonRt, nativeSide, saveKeyholders, device,ToysTab, applyBackup, takeBackup, screenRules, runSelfCheck, drills, budget, collarArt, phoneActions, restraintsSync, extraCss, thinking, state, engine, plugin } = m;
 
 let passed = 0;
 const failures = [];
@@ -3954,7 +3955,7 @@ await test("every new command is in the help, and every page still fits one mess
     assert.match(allOwnHelp(), /!struggle/);
     for (const page of [...pages, help.ownHelp(), ...types.HELP_TOPICS.map(topic => help.ownHelp(topic))])
         assert.ok(fmt.splitCard(page).every(part => part.length <= 2000), `${page.length}: ${page.slice(0, 60)}`);
-    assert.equal(types.VERSION, "10.0");
+    assert.equal(types.VERSION, "10.1");
     assert.ok(plugin.description.includes(`V${types.VERSION}.`), "the plugin list says the same version");
 });
 // ---- V5 batch F: self-check, log file and phone reactions ----
@@ -5147,7 +5148,7 @@ await test("v7: the panel's Toys page stops everything and takes a made toy away
     assert.equal(state.getState().customToys, undefined);
 });
 await test("v7: version, help page and your own help name the toys", () => {
-    assert.equal(types.VERSION, "10.0");
+    assert.equal(types.VERSION, "10.1");
     const page = help.ownHelp("toys");
     assert.ok(page.length < 2000, String(page.length));
     assert.match(page, /!toy stop/);
@@ -8420,9 +8421,9 @@ await test("v96: the watchdog's last restart and how to start it are known", () 
     assert.equal(t(undefined, NOW).hint, undefined);
 });
 await test("v97: the version is 9.7 everywhere it shows", () => {
-    assert.equal(types.VERSION, "10.0");
-    assert.ok(help.keyholderHelp(types.DEFAULT_PERMISSIONS).startsWith("**Voicebox V10.0**"));
-    assert.ok(plugin.description.includes("V10.0."));
+    assert.equal(types.VERSION, "10.1");
+    assert.ok(help.keyholderHelp(types.DEFAULT_PERMISSIONS).startsWith("**Voicebox V10.1**"));
+    assert.ok(plugin.description.includes("V10.1."));
 });
 await test("v96: counts read as 1 day and 2 days, with no (s) anywhere", () => {
     assert.deepEqual([fmt.plural(1, "day"), fmt.plural(2, "day"), fmt.plural(0, "day"), fmt.plural(1, "key", "keys")], ["1 day", "2 days", "0 days", "1 key"]);
@@ -8432,7 +8433,7 @@ await test("v96: counts read as 1 day and 2 days, with no (s) anywhere", () => {
 });
 await test("v96: your help comes in three pages, most used first, topics one per line", () => {
     const one = help.ownHelp();
-    assert.match(one, /^\*\*Voicebox V10.0\*\* · your commands/);
+    assert.match(one, /^\*\*Voicebox V10\.1\*\* · your commands/);
     assert.equal(one.split("\n").filter(l => l.startsWith("- ")).length, 8);
     assert.match(one, /-# Page 1 of 3 · `!help 2`/);
     const two = help.ownHelp(undefined, 2);
@@ -8557,7 +8558,7 @@ await test("v96: a mystery box draws common or rare pieces, and says which only 
 });
 await test("v96: what's new is a card anyone may ask for", () => {
     const out = run(types.emptyState(), "!whatsnew", holder());
-    assert.match(out.reply, /^\*\*What's new in V10.0\*\*\n- /);
+    assert.match(out.reply, /^\*\*What's new in V10.1\*\*\n- /);
 });
 await test("v96: your pet accessories are yours to choose per pet", () => {
     assert.deepEqual(looks.petAccessoriesFor("kitten=ears,bell; puppy=tail", "kitten"), ["ears", "bell"]);
@@ -8980,12 +8981,12 @@ const paired = () => run(run(locked(), "!collar steel 2d", A, cfg).state, "!coow
 const seq = values => { let i = 0; return () => values[i++ % values.length]; };
 const SUN = NOW + ((7 - new Date(NOW).getDay()) % 7) * types.DAY;
 await test("v10: the version and the whatsnew card", () => {
-    assert.equal(types.VERSION, "10.0");
+    assert.equal(types.VERSION, "10.1");
     const card = run(types.emptyState(), "!whatsnew").reply;
-    assert.match(card, /V10\.0/);
-    for (const word of ["!scene", "!rank", "!checkup", "!pact", "!auction", "!d20"]) assert.ok(card.includes(word), word);
+    assert.match(card, /V10.1/);
+    for (const word of ["!whisper", "!month", "!config", "Health"]) assert.ok(card.includes(word), word);
     const all = run(types.emptyState(), "!whatsnew all").reply;
-    assert.ok(all.includes("V9.9") && all.includes("V7") && all.length > card.length);
+    assert.ok(all.includes("V10.0") && all.includes("!scene") && all.includes("V9.9") && all.includes("V7") && all.length > card.length);
     assert.ok(fmt.splitCard(all).every(part => part.length <= 1900));
 });
 await test("owners: the card, labels, week and log", () => {
@@ -9635,6 +9636,193 @@ await test("a lost struggle tightens a loosened gag too, even at the top strengt
     const worn = s => events.wornGag(s, s.soft[0], false, NOW).intensity;
     const lost = run(base, "!struggle hood", self, { rng: () => 0.9 });
     assert.equal(worn(lost.state), worn(base) + 1, lost.reply);
+});
+await test("v101: yawning, robot and sing-song gags", () => {
+    for (const id of ["yawn", "robot", "singsong"]) {
+        assert.ok(gags.getGag(id), id);
+        const line = g("I would really like to go outside today please <@123>", [id]);
+        assert.notEqual(line, "I would really like to go outside today please <@123>", id);
+        assert.ok(line.includes("<@123>"), id);
+    }
+    assert.match(g("hello there friend", ["singsong"]), /^♪ .* ♪$/);
+    assert.match(g("hello there friend", ["yawn"]), /yaaawn/);
+});
+await test("v101: a keyholder's silly word pack", () => {
+    const on = run(gagged(), "!pack silly", holder({ rules: true }));
+    assert.equal(on.state.pack, "silly", on.reply);
+});
+await test("v101: a whisper budget lets marked words through, and no more", () => {
+    assert.ok(run(gagged(), "!whisper 2").refused, "never theirs to grant");
+    assert.ok(run(gagged(), "!whisper 2", holder()).refused, "needs rules");
+    const given = run(gagged(), "!whisper 2", holder({ rules: true }));
+    assert.equal(given.state.clearWords.perHour, 2, given.reply);
+    const said = out(given.state, "~please let ~me ~out");
+    assert.match(said.content, /^please \S+ me \S+$/);
+    assert.equal(said.clearUsed, 2);
+    assert.ok(!said.content.includes("~"));
+    // a word typed twice is only clear where it was marked
+    assert.equal(out(given.state, "~please please").content.split(" ").filter(w => w === "please").length, 1);
+    // spent, edited, glued together or with no budget at all: nothing gets through
+    const spent = { ...given.state, clearWords: { perHour: 2, by: "7", used: [[NOW - 1000, 2]] } };
+    assert.ok(!out(spent, "~please").content.includes("please"));
+    assert.ok(!out({ ...given.state, clearWords: { perHour: 2, by: "7", used: [[NOW - 2 * HOUR, 2]] } }, "~please").content.includes("~"));
+    assert.ok(!out(given.state, "~please", { isEdit: true, previousContent: "x" }).content.includes("please"));
+    assert.ok(!out(given.state, "~please~let~me").content.includes("let"));
+    assert.ok(!out(gagged(), "~please").content.includes("please"));
+    assert.equal(run(given.state, "!whisper off", holder({ rules: true })).state.clearWords, undefined);
+});
+await test("v101: only the holder gives clear words under their collar", () => {
+    const worn = { ...gagged(), collar: "8", collarLevel: "steel" };
+    assert.ok(run(worn, "!whisper 5", holder({ rules: true })).refused);
+    assert.ok(!run(worn, "!whisper 5", { ...holder({ rules: true }), id: "8" }).refused);
+});
+await test("v101: a sent message spends the whisper budget", () => {
+    state.setState({ ...gagged(), clearWords: { perHour: 3, by: "7" } });
+    engine.processMessage({ place: here, content: "~hello there", now: Date.now() });
+    assert.equal(state.getState().clearWords.used.reduce((sum, [, n]) => sum + n, 0), 1);
+    state.setState(types.emptyState());
+});
+await test("v101: the month counts messages, the favourite gag, time and the longest lock", () => {
+    const june = new Date(2026, 5, 10, 12).getTime(), july = new Date(2026, 6, 2, 12).getTime();
+    let s = stats.rollMonth({ ...types.emptyState() }, june);
+    s = stats.noteMonth(s, { layers: ["ball"], intensity: 3 }, june);
+    s = stats.noteMonth(s, { layers: ["ball", "uwu"], intensity: 3 }, june);
+    s = stats.noteMonth(s, { layers: ["dog"], intensity: 3, hidden: true }, june);
+    s = { ...s, log: { ...s.log, gaggedMs: 3 * HOUR, penalties: 2 }, lock: { startedAt: june - 5 * HOUR } };
+    s = stats.noteLockLength(s, june);
+    const card = stats.monthCard(s, june);
+    for (const bit of [/Messages gagged: 3/, /Ball gag/, /Time gagged: 3h/, /Longest lock: 5h/, /Penalties: 2/]) assert.match(card, bit);
+    assert.ok(!card.includes("Dog"), "a mystery gag is never named");
+    // the next month starts from nothing and keeps the one before
+    s = stats.rollMonth({ ...s, lock: undefined }, july);
+    assert.match(stats.monthCard(s, july), /Messages gagged: 0/);
+    assert.match(stats.monthCard(s, july, true), /Messages gagged: 3[\s\S]*|Ball gag/);
+    assert.match(stats.monthCard(types.emptyState(), july, true), /No earlier month/);
+});
+await test("v101: !month is there for you and a keyholder, also under a collar", () => {
+    assert.match(run(types.emptyState(), "!month").reply, /Your month|Their month|This month/);
+    assert.ok(!run({ ...types.emptyState(), collar: "8", collarLevel: "steel" }, "!month", holder()).refused);
+    assert.match(run(types.emptyState(), "!month last").reply, /No earlier month/);
+});
+await test("v101: a collar shows how far along it is", () => {
+    const s = { ...types.emptyState(), collar: "8", collarStart: NOW - 3 * HOUR, collarUntil: NOW + HOUR };
+    assert.match(help.statusCard(s, here, NOW), /\*\*Collar time\*\* ▰+▱* 75%/);
+});
+await test("v101: a mistyped setting name says which one was probably meant", () => {
+    for (const line of ["!set petNameServer 5", "!config petNameServer"]) {
+        const parsed = commands.parseCommand(line);
+        assert.equal(parsed.ok, false);
+        assert.match(parsed.reason, /did you mean petNameServers/, line);
+    }
+    assert.ok(!commands.parseCommand("!config petNameServer").reason.includes("!set"));
+    // nothing close: no guess, and never what was typed
+    const far = commands.parseCommand("!set letmeoutnow 1");
+    assert.ok(!/did you mean|letmeout/i.test(far.reason), far.reason);
+});
+await test("v101: your own mistyped command is suggested to you only", () => {
+    assert.equal(commands.closestCommand("!petserve"), undefined);
+    assert.equal(commands.closestCommand("!petserve", true), "petserver");
+});
+let clockSkip = 0;
+/** one command from the phone, past the reply limiter, and everything it sent */
+const fromAway = async line => {
+    const real = Date.now, skip = (clockSkip += 2 * MINUTE);
+    Date.now = () => real() + skip;
+    sent.length = 0;
+    try {
+        dm(line);
+        await new Promise(r => setTimeout(r, 20));
+    } finally {
+        Date.now = real;
+    }
+    return JSON.stringify(sent);
+};
+await test("v101: a command that couldn't be read is marked as refused, not as done", async () => {
+    state.setState(types.emptyState());
+    const out = await fromAway("!set petNameServer 5");
+    assert.ok(out.includes("did you mean petNameServers"), out);
+    assert.ok(!out.includes("✅"), out);
+});
+await test("v101: a keyholder reads settings written about them, not as I and my", () => {
+    state.setState(types.emptyState());
+    const actor = holder(Object.fromEntries(Object.keys(types.DEFAULT_PERMISSIONS).map(k => [k, true])));
+    const read = line => engine.runCommand(commands.parseCommand(line).command, actor, here).reply;
+    const mine = /\b(I|I'm|[Mm]y|me|mine)\b/;
+    for (const key of Object.keys(ownSettings.OWN_SETTINGS).filter(ownSettings.holderMaySet)) {
+        const card = read(`!config ${key}`);
+        assert.ok(!mine.test(card), card);
+    }
+    assert.ok(!mine.test(read("!config find sound")));
+    assert.equal(ownSettings.asTheirs("My cuffs: what I wear and tell me (only I am told)"), "Their cuffs: what they wear and tell them (only they are told)");
+});
+await test("v101: your own mistyped command gets a hint on your screen only", async () => {
+    const mine = { id: String(++id), channel_id: "100", content: "!petserve on", type: 0, nonce: "own-typo", author: { id: "1" } };
+    plugin.flux.MESSAGE_CREATE({ message: mine, optimistic: true });
+    globalThis.local.length = 0;
+    sent.length = 0;
+    plugin.flux.MESSAGE_CREATE({ message: mine });
+    assert.match(globalThis.local.join("\n"), /Did you mean `!petserver`/);
+    assert.equal(sent.length, 0, "nothing is sent for you");
+});
+await test("v101: a group chat or channel can't be a pet name server, and says why", async () => {
+    state.setState(types.emptyState());
+    Object.assign(globalThis.store, { petNameServers: "", keyholders: keyholder() });
+    globalThis.channels["777000000000000001"] = { id: "777000000000000001", type: 3 };
+    globalThis.channels["777000000000000002"] = { id: "777000000000000002", type: 0, guild_id: "555000000000000001" };
+    for (const [line, want] of [["!petserver on 777000000000000001", /group chat/], ["!set petNameServers 777000000000000002", /channel.*555000000000000001/s]]) {
+        assert.match(await fromAway(line), want, line);
+        assert.equal(globalThis.store.petNameServers, "", line);
+    }
+    // one that got in before can be taken off, even with the switches sealed
+    globalThis.store.petNameServers = "777000000000000001, 555000000000000001";
+    state.setState({ ...types.emptyState(), sealed: {} });
+    dm("!petserver off 777000000000000001");
+    await new Promise(r => setTimeout(r, 50));
+    assert.equal(globalThis.store.petNameServers, "555000000000000001");
+    delete globalThis.channels["777000000000000001"];
+    delete globalThis.channels["777000000000000002"];
+    globalThis.store.petNameServers = "";
+    state.setState(types.emptyState());
+});
+await test("v101: the first-run guide ticks what is done and can be put away", () => {
+    const fresh = setup.setupSteps(types.emptyState(), { gagType: "muffled", keyholders: {} });
+    assert.deepEqual(fresh.map(s => [s.id, s.done]), [["gag", false], ["keyholder", false], ["permissions", false], ["try", false]]);
+    assert.ok(setup.showSetup(types.emptyState(), fresh));
+    const done = setup.setupSteps(
+        { ...types.emptyState(), log: { ...types.emptyState().log, messages: 2 } },
+        { gagType: "ball", keyholders: { 7: { ...types.DEFAULT_PERMISSIONS, lock: true } } });
+    assert.ok(done.every(s => s.done), JSON.stringify(done));
+    assert.ok(!setup.showSetup(types.emptyState(), done));
+    // keeping the gag you start with, or the usual permissions, counts once you say so
+    const kept = setup.setupSteps({ ...types.emptyState(), setup: { gag: true, permissions: true } }, { gagType: "muffled", keyholders: { 7: types.DEFAULT_PERMISSIONS } });
+    assert.deepEqual(kept.map(s => s.done), [true, true, true, false]);
+    assert.ok(!setup.showSetup({ ...types.emptyState(), setup: { hidden: true } }, fresh));
+});
+await test("v101: the Health tab says which add-ons are on and ready, and no keys", async () => {
+    await addonRoom({ addonNtfy: true, addonNtfyTopic: "secret-topic-1234", addonChaster: true });
+    const rows = addonRt.addonHealth();
+    const by = name => rows.find(r => r.name === name);
+    assert.deepEqual([by("ntfy").on, by("ntfy").ok], [true, true]);
+    assert.deepEqual([by("Chaster").on, by("Chaster").ok], [true, false]);
+    assert.deepEqual([by("EmlaLock").on, by("EmlaLock").line], [false, "Off."]);
+    assert.equal(rows.length, 5);
+    assert.ok(!JSON.stringify(rows).includes("secret-topic"));
+    Object.assign(globalThis.store, ADDON_OFF);
+});
+await test("v101: an approved message spends the whisper budget too", async () => {
+    await unattended();
+    state.setState({ ...gagged(), held: [{ n: 1, channelId: "100", content: "~hello there", at: Date.now() }], restraints: { ...types.noRestraints(), review: true }, clearWords: { perHour: 3, by: "7" } });
+    assert.match(engine.decideReview(1, true), /sent/);
+    assert.equal(state.getState().clearWords.used.reduce((sum, [, n]) => sum + n, 0), 1);
+    await wait();
+    globalThis.loaded = null;
+    state.setState(types.emptyState());
+});
+await test("v101: clear words end with a release and with whoever gave them", () => {
+    const given = { ...types.emptyState(), clearWords: { perHour: 3, by: "7" } };
+    assert.equal(lock.releaseEverything(given, NOW).clearWords, undefined);
+    assert.equal(companion.tidyCompanions(given, [], NOW).clearWords, undefined);
+    assert.equal(companion.tidyCompanions(given, ["7"], NOW), given);
 });
 plugin.stop();
 

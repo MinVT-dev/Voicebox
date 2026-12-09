@@ -10,8 +10,9 @@
 
 import { mastered } from "./companion";
 import { bar, bullets, day, ICON, section, small } from "./format";
+import { getGag, MYSTERY } from "./gags";
 import { formatDuration } from "./text";
-import { DAY, GagState, HOUR } from "./types";
+import { DAY, GagSetup, GagState, HOUR, MonthTally } from "./types";
 
 export const NOTE_LIMIT = 30;
 export const NOTE_CHARS = 300;
@@ -119,6 +120,60 @@ export function weeklyCard(state: GagState, now: number): string {
         ...section(ICON.badge, "Good", [days ? `${days} day${days === 1 ? "" : "s"} without a strike` : "A strike this week", badges.length ? badges.join(", ") : ""]),
         ...section(ICON.mood, "Mood", mood === null ? [] : [`${mood.toFixed(1)} of 5 on average ${bar(Math.round(mood), 5)}`]),
         small("Only you see this, unless you chose to share your mood.")
+    ].join("\n");
+}
+
+// ---- the month ----
+
+/** the month by your own clock, like 2026-07 */
+const monthKey = (now: number) => `${new Date(now).getFullYear()}-${String(new Date(now).getMonth() + 1).padStart(2, "0")}`;
+
+const since = (state: GagState, month: MonthTally): MonthTally => ({
+    ...month,
+    penalties: Math.max(0, state.log.penalties - month.penalties),
+    gaggedMs: Math.max(0, state.log.gaggedMs - month.gaggedMs)
+});
+
+/** Starts a new month's count when the month has turned, keeping what the last one came to. */
+export function rollMonth(state: GagState, now: number): GagState {
+    const key = monthKey(now);
+    if (state.month?.key === key) return state;
+    return {
+        ...state,
+        lastMonth: state.month ? since(state, state.month) : state.lastMonth,
+        month: { key, messages: 0, penalties: state.log.penalties, gaggedMs: state.log.gaggedMs, gags: {}, longestLockMs: 0 }
+    };
+}
+
+/** one gagged message, and what was worn for it */
+export function noteMonth(state: GagState, gag: GagSetup, now: number): GagState {
+    const next = rollMonth(state, now);
+    const month = next.month!;
+    const gags = { ...month.gags };
+    for (const id of gag.hidden ? [MYSTERY] : gag.layers) gags[id] = (gags[id] ?? 0) + 1;
+    return { ...next, month: { ...month, messages: month.messages + 1, gags } };
+}
+
+export function noteLockLength(state: GagState, now: number): GagState {
+    const next = rollMonth(state, now);
+    const length = next.lock ? now - next.lock.startedAt : 0;
+    return length > next.month!.longestLockMs ? { ...next, month: { ...next.month!, longestLockMs: length } } : next;
+}
+
+/** the month's numbers, never anybody's words */
+export function monthCard(state: GagState, now: number, last = false): string {
+    const current = rollMonth(state, now);
+    const month = last ? current.lastMonth : since(current, current.month!);
+    if (!month) return "No earlier month has been counted yet.";
+    const [favourite] = Object.entries(month.gags).sort((a, b) => b[1] - a[1])[0] ?? [];
+    const label = favourite === MYSTERY ? "A mystery gag" : favourite && (getGag(favourite)?.label ?? favourite);
+    return [
+        `**${last ? "The month before" : "This month"}** · ${month.key}`,
+        ...section("📊", "Numbers", [
+            `Time gagged: ${formatDuration(month.gaggedMs)}`, `Messages gagged: ${month.messages}`, `Penalties: ${month.penalties}`,
+            month.longestLockMs ? `Longest lock: ${formatDuration(month.longestLockMs)}` : "No lock",
+            label ? `Favourite gag: ${label}` : ""
+        ])
     ].join("\n");
 }
 

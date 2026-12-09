@@ -11,6 +11,7 @@ import { Paragraph } from "@components/Paragraph";
 import { chooseFile, saveFile } from "@utils/web";
 import { TextInput, useEffect, useState } from "@webpack/common";
 
+import { addonHealth } from "../addons";
 import { writeLine } from "../core/drills";
 import { parseSchedule } from "../core/events";
 import { logText } from "../core/help";
@@ -23,6 +24,7 @@ import { Check, runHealthChecks, runSelfCheck, watchdogForPanel } from "../healt
 import { applyBackup, BACKUP_KEY, takeBackup } from "../owner";
 import { settings } from "../settings";
 import { getState, setState } from "../state";
+import { deviceStatus } from "../toyDevice";
 import { Pick, Section } from "./controls";
 
 type TextKey =
@@ -315,13 +317,24 @@ export function BackupSection({ locked }: { locked: boolean; }) {
     );
 }
 
+/** which add-ons are on, and what each last had to say */
+function ConnectionsSection() {
+    const rows = addonHealth();
+    return (
+        <Section title="Add-ons">
+            {rows.map(row => <Paragraph key={row.name}>{!row.on ? "–" : row.ok ? "✔" : "✖"} {row.name}: {row.line}</Paragraph>)}
+            <Paragraph>Device (Intiface): {deviceStatus()}</Paragraph>
+        </Section>
+    );
+}
+
 export function HealthSection() {
     const [full, setFull] = useState<Check[] | null>(null);
     const [watchdog, setWatchdog] = useState<{ line: string; lastRestart?: string; hint?: string; }>({ line: "Looking…" });
     // looked at when this opens, and again when the self-check is run
     const look = () => void watchdogForPanel().then(setWatchdog);
     useEffect(look, []);
-    return (
+    return (<>
         <Section title="Health">
             {(full ?? runHealthChecks()).map(check => (
                 <Paragraph key={check.name}>{check.ok ? "✔" : "✖"} {check.name}: {check.detail}</Paragraph>
@@ -341,5 +354,6 @@ export function HealthSection() {
                 </Button>
             </div>
         </Section>
-    );
+        <ConnectionsSection />
+    </>);
 }

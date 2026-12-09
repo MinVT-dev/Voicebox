@@ -9,6 +9,7 @@
 
 import { HEAVY_PERCENT } from "./dark";
 import { GAGS, MYSTERY } from "./gags";
+import { editDistance } from "./text";
 import { MAX_INTENSITY, NOISES, PUNISHMENTS, THEMES } from "./types";
 
 export const SETTING_GROUPS = ["gags", "lock", "rules", "penalties", "surprises", "phone", "looks", "toys"] as const;
@@ -275,6 +276,28 @@ export function findSetting(name: string): string | undefined {
     const wanted = name.toLowerCase();
     return [...SWITCHES, ...Object.keys(OWN_SETTINGS)].find(key => key.toLowerCase() === wanted);
 }
+
+/** the setting a mistyped name was probably meant to be, if one is close */
+export function closestSetting(name: string): string | undefined {
+    const wanted = name.toLowerCase();
+    const limit = wanted.length <= 4 ? 1 : wanted.length <= 10 ? 2 : 3;
+    let best: { key: string; distance: number; } | undefined;
+    for (const key of [...SWITCHES, ...Object.keys(OWN_SETTINGS)]) {
+        const distance = editDistance(wanted, key.toLowerCase());
+        if (distance <= limit && (!best || distance < best.distance)) best = { key, distance };
+    }
+    return best?.key;
+}
+
+const THEIRS: Record<string, string> = { "i am": "they are", "i was": "they were", "i'm": "they're", "i've": "they've", "i'd": "they'd", "i'll": "they'll", i: "they", me: "them", my: "their", mine: "theirs", myself: "themself" };
+
+/** A description written for your own panel, as your keyholder should read it. */
+export const asTheirs = (text: string): string => text.replace(/\b(I am|I was|I'm|I've|I'd|I'll|I|[Mm]yself|[Mm]ine|[Mm]y|[Mm]e)\b/g, (word: string, _: string, at: number) => {
+    const swap = THEIRS[word.toLowerCase()];
+    // a capital stays where a sentence starts, and where "My" had one
+    const capital = at === 0 || /[.!?] $/.test(text.slice(0, at)) || word.startsWith("M");
+    return capital ? swap[0].toUpperCase() + swap.slice(1) : swap;
+});
 
 /** the settings with this in their name, for "!set find" */
 export const searchSettings = (part: string): string[] =>

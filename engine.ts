@@ -32,24 +32,24 @@ import { dress, setIconTheme, splitCard } from "./core/format";
 import { getGag, resolveLayers } from "./core/gags";
 import { BOARD, statusCard, todayCard } from "./core/help";
 import { dueReminders, jointAnniversary } from "./core/life";
-import { dueScene } from "./core/scenes";
 import { activeGag, addEvent, cornered, createLock, isWearing, listsPlace, LockRequest, mirrorCall, putSoftGag, releaseEverything, safewordWorks, tickState } from "./core/lock";
 import { Decision, OutgoingConfig, OutgoingMessage, processOutgoing } from "./core/outgoing";
-import { holderMaySet, OWN_SETTINGS, SAFEWORD, searchSettings, showValue } from "./core/ownSettings";
+import { asTheirs, holderMaySet, OWN_SETTINGS, SAFEWORD, searchSettings, showValue } from "./core/ownSettings";
 import { addPenalty, workOff } from "./core/penalties";
 import { mysteryBreak, mysteryBroken, PET_KINDS } from "./core/pets";
 import { chooseAnimation, newPieces, pieceImage, pieceOf, removedPieces, SOUND_OF } from "./core/pieces";
 import { tickRace } from "./core/play";
 import { readTests } from "./core/profile";
 import { dueQueued, needsSecond, reachedQueued, TWO_PERSON_MS } from "./core/queue";
+import { dueScene } from "./core/scenes";
 import { changeAllowed } from "./core/sealed";
-import { expireExcludes, noteStrikes, startWeek, weeklyCard, weeklyDue } from "./core/stats";
+import { spendClear } from "./core/speech";
+import { expireExcludes, monthCard, noteLockLength, noteMonth, noteStrikes, startWeek, weeklyCard, weeklyDue } from "./core/stats";
 import { collarLine, formatDuration, splitList } from "./core/text";
 import {
-    BLOCKERS, CustomGag, DAY, GagSetup, GagState, GEAR_PIECES, GearPiece, HOUR, LockLevel, MINUTE, noCollar, noRestraints, Padlock, PenaltyEffect, PenaltyKind, PERMISSION_NAMES, Place,
-PROTOCOLS, Queued, Restraint, RESTRAINTS, REVIEW_LIMIT, REVIEW_MS, Rules, Scope, ScopeKind, SURPRISES, VERSION,
-    Permissions
-} from "./core/types";
+    BLOCKERS, CustomGag, DAY, GagSetup, GagState, GEAR_PIECES, GearPiece, HOUR, LockLevel, MINUTE, noCollar, noRestraints, Padlock, PenaltyEffect, PenaltyKind, PERMISSION_NAMES, Permissions,
+Place,
+PROTOCOLS, Queued, Restraint, RESTRAINTS, REVIEW_LIMIT, REVIEW_MS, Rules, Scope, ScopeKind, SURPRISES, VERSION } from "./core/types";
 import { whatsNewCard } from "./core/whatsnew";
 import { ensureGuard, installGuard, internalMarks, internalRequest, isGuardAttached, marks, uninstallGuard } from "./guard";
 import { runHealthChecks } from "./health";
@@ -493,7 +493,7 @@ const THEIR_PERMISSION: Partial<Record<string, keyof Permissions>> = { gags: "ad
 const GROUP_ABOUT: Record<string, string> = { gags: "which gag and how strong", lock: "locks, timers and keys", rules: "what they must or must not type", penalties: "what breaking a rule costs" };
 const PERMISSION_LABEL: Partial<Record<string, string>> = { adjust: "Adjust", lock: "Lock", rules: "Rules", punish: "Punish" };
 const theirKeys = (group: string) => Object.keys(OWN_SETTINGS).filter(k => OWN_SETTINGS[k].group === group && holderMaySet(k));
-const aboutSetting = (key: string): string => (settings as any).def?.[key]?.description ?? "";
+const aboutSetting = (key: string): string => asTheirs((settings as any).def?.[key]?.description ?? "");
 const settingRow = (key: string) => `- \`${key}\` **${showValue(key, (settings.store as any)[key], false)}** · ${aboutSetting(key)}`;
 
 /** "!config", "!config rules" and "!config find x": what there is to change, in words. */
@@ -771,6 +771,7 @@ export function decideReview(n: number, ok: boolean): string {
     marks.add(waiting.channelId, decision.content, now);
     postThroughGuard(waiting.channelId, decision.content);
     countMessage(place, now);
+    if (decision.action === "gag") setState(spendClear(getState(), decision.clearUsed ?? 0, now));
     return `Message ${n} sent.`;
 }
 
@@ -1014,7 +1015,9 @@ export function processMessage(message: OutgoingMessage): Decision {
         lastSentAt = message.now;
         playSound("gag");
         if (!message.isEdit) countMessage(message.place, message.now, typed);
-        const state = getState();
+        const spent = spendClear(getState(), decision.clearUsed ?? 0, message.now);
+        const worn = activeGag(spent, message.place, message.now);
+        const state = worn ? noteMonth(spent, worn.gag, message.now) : spent;
         setState({ ...state, log: { ...state.log, messages: state.log.messages + 1 } });
         if (decision.forbidden) penalize("forbidden");
     }
@@ -1182,6 +1185,12 @@ export function meter(activeMs: number, now: number) {
 
 /** Your own side, once every beat: where the streak starts, the weekly report, places left alone for a while, and what keyholders set to wait. */
 function tickMySide(now: number) {
+    const before = getState();
+    const counted = noteLockLength(before, now);
+    if (counted !== before) {
+        setState(counted);
+        if (before.month && counted.month!.key !== before.month.key && settings.store.weeklyReport) alertUser("Your month", monthCard(counted, now, true));
+    }
     if (!getState().streakFrom) setState({ ...getState(), streakFrom: now });
     const week = getState();
     if (!week.weekly) setState(startWeek(week, now));

@@ -41,7 +41,7 @@ export interface GagSetup {
     creep?: { since: number; everyMs: number; };
 }
 
-export const VERSION = "10.0";
+export const VERSION = "10.1";
 
 /** a timer is a countdown to somewhere: this long from now is as far as one reaches, which is no limit at all */
 export const LONGEST_MS = 100 * 365 * DAY;
@@ -241,7 +241,7 @@ export const NOISE_NAMES: Record<Exclude<Noise, "off">, string> = {
     white: "white noise", purr: "purring", rain: "rain", ocean: "the sea", wind: "wind",
     heartbeat: "a heartbeat", clock: "a ticking clock", fire: "a crackling fire"
 };
-export const SPEECH_PACKS = ["kitten", "puppy", "butler", "bunny", "doll", "fox", "wolf", "deer", "raccoon"] as const;
+export const SPEECH_PACKS = ["kitten", "puppy", "butler", "bunny", "doll", "fox", "wolf", "deer", "raccoon", "silly"] as const;
 export type SpeechPack = typeof SPEECH_PACKS[number];
 export const CURSORS = ["paw", "chain"] as const;
 export type Cursor = typeof CURSORS[number];
@@ -634,6 +634,17 @@ export interface WearLog {
     events: { at: number; text: string; }[];
 }
 
+/** A month of your own, in numbers. While it runs, penalties and gaggedMs are where the totals stood when it began. */
+export interface MonthTally {
+    key: string;
+    messages: number;
+    penalties: number;
+    gaggedMs: number;
+    /** messages per gag worn; a mystery gag counts only as that */
+    gags: Record<string, number>;
+    longestLockMs: number;
+}
+
 export interface GagState {
     version: 1;
     soft: SoftGag[];
@@ -743,6 +754,8 @@ export interface GagState {
     titlePool?: string[];
     dayTitle?: { day: string; title: string; };
     pack?: SpeechPack;
+    /** words an hour a keyholder lets them say clearly, and when they used them */
+    clearWords?: { perHour: number; by: string; used?: [at: number, n: number][]; };
     /** the letter a banned-letter restraint takes */
     letter?: string;
     /** what a shrinking vocabulary takes from, and what it has taken */
@@ -829,6 +842,11 @@ export interface GagState {
     streakFrom?: number;
     /** where the week's report counts from, and the totals then */
     weekly?: { at: number; messages: number; penalties: number; gaggedMs: number; };
+    /** the first-run guide: steps said to be done, or the whole thing put away */
+    setup?: { gag?: boolean; permissions?: boolean; hidden?: boolean; };
+    /** this month's counting, and what the one before came to */
+    month?: MonthTally;
+    lastMonth?: MonthTally;
     /** places left alone for a while: they come off the excluded list at their time */
     excludes?: { id: string; until: number; }[];
     /** a command to run later, or when something happens: set by a keyholder, run as them */
@@ -1028,6 +1046,7 @@ export const unbound = () => ({
     // nothing a keyholder set up to run later survives a release
     queued: undefined,
     riddle: undefined,
+    clearWords: undefined,
     // what a keyholder set going goes with a release; your tricks, outfits and stickers stay
     care: undefined,
     naming: undefined,
