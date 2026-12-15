@@ -10,6 +10,7 @@
 import { IconUtils, useEffect, UserStore, useState } from "@webpack/common";
 
 import { collarImage, View, wornParts } from "../core/collarArt";
+import { lookState } from "../core/peer";
 import { emptyState, GagState } from "../core/types";
 import { settings } from "../settings";
 import { getState, subscribe } from "../state";
@@ -105,6 +106,11 @@ function imageFor(userId: string | undefined): string | null {
     }
     const held = settings.store.heldCollars?.[userId];
     if (!me || !held || held.until <= Date.now()) return null;
+    // their own plugin sent all of it: the collar and whatever else they wear
+    if (held.look) {
+        const holder = held.look.c?.[6] || me;
+        return collarImage(lookState(held.look, me), { ...viewOf(holder), pattern: held.look.p, frame: held.look.f });
+    }
     return collarImage(
         { ...emptyState(), collar: me, collarLevel: held.level, collarStyle: held.style, collarColour: held.colour, collarTight: held.tight },
         viewOf(me));

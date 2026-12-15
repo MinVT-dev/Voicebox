@@ -9,7 +9,7 @@ import { Button } from "@components/Button";
 import { FormSwitch } from "@components/FormSwitch";
 import { Paragraph } from "@components/Paragraph";
 import { chooseFile, saveFile } from "@utils/web";
-import { TextInput, useEffect, useState } from "@webpack/common";
+import { TextInput, useEffect, UserStore, useState } from "@webpack/common";
 
 import { addonHealth } from "../addons";
 import { writeLine } from "../core/drills";
@@ -318,12 +318,21 @@ export function BackupSection({ locked }: { locked: boolean; }) {
 }
 
 /** which add-ons are on, and what each last had to say */
+/** what the link between plugins is doing: what is shared, and who was last heard from */
+function linkLine(): string {
+    const { peerShare, peerAsk, heldCollars } = settings.store;
+    const heard = Object.entries(heldCollars).filter(([, held]) => held.at).sort((a, b) => b[1].at! - a[1].at!).slice(0, 3)
+        .map(([id, held]) => `${UserStore.getUser(id)?.username ?? id} ${formatDuration(Date.now() - held.at!)} ago`);
+    return `Link between plugins: sharing ${peerShare === "off" ? "nothing" : peerShare === "collar" ? "my collar" : "everything I wear"}, ${peerAsk ? "asking" : "not asking"} others. ${heard.length ? `Last heard from: ${heard.join(", ")}.` : "Nobody has shared a look with you yet."}`;
+}
+
 function ConnectionsSection() {
     const rows = addonHealth();
     return (
         <Section title="Add-ons">
             {rows.map(row => <Paragraph key={row.name}>{!row.on ? "–" : row.ok ? "✔" : "✖"} {row.name}: {row.line}</Paragraph>)}
             <Paragraph>Device (Intiface): {deviceStatus()}</Paragraph>
+            <Paragraph>{linkLine()}</Paragraph>
         </Section>
     );
 }

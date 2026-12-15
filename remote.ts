@@ -21,6 +21,7 @@ import { BOARD, BOARD_TITLE, collarSummary, commandHelp, MENU_TITLE, ownHelp, re
 import { activeGag, addEvent, listsPlace, releaseLock, spoke } from "./core/lock";
 import { processOutgoing } from "./core/outgoing";
 import { pastYourGag } from "./core/pastGag";
+import { isFrame } from "./core/peer";
 import { raceWon } from "./core/play";
 import { splitList } from "./core/text";
 import { answerClick, clickDue, stopAllToys } from "./core/toys";
@@ -29,6 +30,7 @@ import { alertUser, awaitConfirm, bindOriginal, confirmPending, engineHooks, nam
 import { internalMarks, marks, sawEdit, sawNonce } from "./guard";
 import { updateBoard } from "./identity";
 import { runOwner } from "./owner";
+import { handleFrame, onWearerSeen } from "./peer";
 import { handleDevice, handleReaction } from "./phoneActions";
 import { hearLate, hideMessage, syncRestraints } from "./restraints";
 import { react } from "./send";
@@ -149,10 +151,24 @@ export function startRemote() {
     lastPull = 0;
     warnedGuardMiss = false;
     handled.clear();
+    toldMutual.clear();
 }
 
 /** commands that are yours wherever they're typed, even in the DM of somebody you hold keys for */
 const ALWAYS_MINE = new Set(["safeword", "code", "done", "confirm", "help"]);
+
+/** questions, and words that are always yours: nothing can go wrong whichever of two people they were meant for */
+const SAFE_BARE = new Set([...ALWAYS_MINE, "status", "log", "board", "today", "menu", "dash"]);
+
+/** two people who hold each other's keys */
+const mutual = (id: string | undefined): boolean => !!id && id in settings.store.keyholders && id in settings.store.wearers;
+
+/** in their own chat a command with nobody named could be for either of them */
+const ambiguousIn = (name: string, place: { dmWith?: string; }): boolean =>
+    mutual(place.dmWith) && !SAFE_BARE.has(name) && !isOwnerName(name);
+
+const toldMutual = new Map<string, number>();
+const MUTUAL_TELL_MS = 60 * 60_000;
 
 /** In the DM of somebody you hold keys for, a command without a mention is meant for them. */
 function meantForThem(name: string, place: { dmWith?: string; }): string | undefined {
@@ -342,6 +358,10 @@ function onOwnMessage(message: RawMessage) {
     // a command naming somebody else is you, as their keyholder, talking to them
     const target = parsed && ((parsed.ok ? parsed.command.target : parsed.target)
         ?? meantForThem(parsed.ok ? parsed.command.name : parsed.name, place));
+    if (parsed && !target && settings.store.ownCommands && ambiguousIn(parsed.ok ? parsed.command.name : parsed.name, place)) {
+        const name = parsed.ok ? parsed.command.name : parsed.name;
+        return notify(`You and ${nameOf(place.dmWith!)} hold each other's keys, so say who !${name} is for: !${name} @them, or !${name} @me.`, "critical");
+    }
     if (target && target !== me) {
         sentCommands.set(id, target);
         if (sentCommands.size > 100) sentCommands.delete(sentCommands.keys().next().value!);
@@ -386,6 +406,8 @@ function learnCollar(userId: string, content: string, me: string) {
     if (!read) return;
     const { [userId]: before, ...others } = settings.store.heldCollars;
     if (read === "off" && !before) return;
+    // what their plugin sent over the link says more than a line of text does: only an end to the collar changes it
+    if (read !== "off" && before?.look) return;
     saveHeldCollars(read === "off" ? others : { ...others, [userId]: read });
     redrawCollars();
 }
@@ -433,6 +455,13 @@ function onKeyholderMessage(message: RawMessage, userId: string) {
     const target = parsed.ok ? parsed.command.target : parsed.target;
     // in servers a keyholder has to mention you, so commands meant for others pass you by
     if (target ? target !== me : !isForMe(message, me)) return;
+    // two people who hold each other's keys: with nobody named, it could be for either
+    if (!target && ambiguousIn(parsed.ok ? parsed.command.name : parsed.name, placeOf(channelId))) {
+        const now = Date.now();
+        if (now - (toldMutual.get(userId) ?? 0) < MUTUAL_TELL_MS) return;
+        toldMutual.set(userId, now);
+        return void reply(channelId, "We hold each other's keys, so I can't tell who a command is for. Name me: mention me after it, like !gag @me.", { id: message.id, guildId: message.guild_id });
+    }
 
     const who = nameOf(userId);
     const to = { id: message.id, guildId: message.guild_id };
@@ -499,11 +528,20 @@ export function onMessageCreate({ message, optimistic }: { message: RawMessage; 
     if (handled.has(message.id) || SnowflakeUtils.extractTimestamp(message.id) < startedAt - 5000) return;
     remember(handled, message.id);
 
+    // a link message is for the plugin alone: it is never something said, nor a keyholder calling you over
+    if (isFrame(message.content)) {
+        if (!isOwn) handleFrame(message);
+        return;
+    }
+
     if (isOwn) onOwnMessage(message);
     else hearLate(message.channel_id, message.id, message.author.id);
     // somebody new in the chat you're reading joins the name shuffle at once
     if (!isOwn && message.channel_id === SelectedChannelStore.getChannelId() && effectiveRestraints(getState(), Date.now()).nameshuffle) syncRestraints();
-    if (!isOwn && !message.author.bot && message.author.id in settings.store.wearers) learnCollar(message.author.id, message.content ?? "", me);
+    if (!isOwn && !message.author.bot && message.author.id in settings.store.wearers) {
+        learnCollar(message.author.id, message.content ?? "", me);
+        onWearerSeen(message.author.id);
+    }
     if (!isOwn && !message.author.bot) {
         const answered = message.message_reference?.message_id;
         if (answered && sentCommands.get(answered) === message.author.id) {

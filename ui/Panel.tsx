@@ -23,6 +23,7 @@ import {
     Permissions, Place, Restraint, RESTRAINT_NAMES, RESTRAINTS, Rules, ScopeKind
 } from "../core/types";
 import { applyPreset, COLLAR_HELD, customGag, defaultSetup, lockDefaults, notify, placeOf, runCommand, safeword, safewordAvailable, savePreset, scopeFor, startSelfCorner, startSelfLock } from "../engine";
+import { inviteButton } from "../peer";
 import { defaultGag, saveKeyholders, settings } from "../settings";
 import { setState, useGagState } from "../state";
 import { AddonsTab } from "./Addons";
@@ -402,6 +403,7 @@ function Panel({ modal, channelId }: { modal: RenderModalProps; channelId: strin
                     <div key={id}>
                         <div className="vc-voicebox-row">
                             <Paragraph>{UserStore.getUser(id)?.username ?? id}</Paragraph>
+                            <Button size="small" variant="secondary" onClick={() => inviteButton(id)}>Invite to sync</Button>
                             <Button size="small" variant="secondary" disabled={locked} onClick={() => {
                                 const { [id]: _, ...rest } = keyholders;
                                 saveKeyholders(rest);

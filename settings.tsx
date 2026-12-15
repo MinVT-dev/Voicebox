@@ -294,6 +294,15 @@ export const settings = definePluginSettings({
     wearers: { type: OptionType.CUSTOM, default: {} as Record<string, number> },
     /** collars you hold on those wearers, as their plugins described them */
     heldCollars: { type: OptionType.CUSTOM, default: {} as Record<string, HeldCollar> },
+    peerShare: {
+        type: OptionType.SELECT,
+        description: "Link: what my keyholders' plugins may see of me, so they can draw it on my avatar",
+        options: [{ label: "Nothing", value: "off" }, { label: "My collar", value: "collar" }, { label: "Everything I wear", value: "everything", default: true }]
+    },
+    peerHello: bool("Link: invite my keyholders' plugins to ask for my look when I start while collared or locked (once a week)", true),
+    /** when each keyholder's plugin was last invited */
+    peerHelloAt: { type: OptionType.CUSTOM, default: {} as Record<string, number> },
+    peerAsk: bool("Link: ask the plugins of people I hold keys for what they wear, when I open their chat", true),
 
     showDecoration: { type: OptionType.BOOLEAN, description: "Mark my gagged messages (only I see it)", default: true },
     showActivity: bool("Show \"Gagged\" and the time left as my activity, visible to others", false),
@@ -471,6 +480,10 @@ export function savePresets(presets: Record<string, Preset>) {
 
 export function saveTemplates(templates: Record<string, LockTemplate>) {
     settings.store.lockTemplates = plain(templates);
+}
+
+export function savePeerHello(sent: Record<string, number>) {
+    settings.store.peerHelloAt = plain(sent);
 }
 
 export function saveHeldCollars(held: Record<string, HeldCollar>) {

@@ -14,10 +14,12 @@ import { ChannelStore, IconUtils, TextInput, useEffect, UserStore, useState } fr
 import { Outcome } from "../core/actions";
 import { randomGags } from "../core/events";
 import { isWearing } from "../core/lock";
+import { lookSummary } from "../core/peer";
 import { parseLadder } from "../core/penalties";
 import { BUILT_IN_TEMPLATES, LockTemplate, PENALTY_PROFILES } from "../core/templates";
 import { GagState, MINUTE, PUNISHMENTS, RESTRAINTS, WHEEL_MINUTES } from "../core/types";
 import { notify, safewordAvailable, setSafeword } from "../engine";
+import { syncButton } from "../peer";
 import { subscribeReplies, wearerReplies } from "../remote";
 import { saveTemplates, saveWearers, settings } from "../settings";
 import { playSound } from "../sound";
@@ -195,12 +197,14 @@ function WearerCard({ id }: { id: string; }) {
             </div>
             <div>
                 <Paragraph><b>{user?.username ?? id}</b></Paragraph>
-                {held && <Paragraph>Your collar: {held.level}{held.style ? `, ${held.style}` : ""}, until {new Date(held.until).toLocaleString()}.</Paragraph>}
+                {held && !held.look && <Paragraph>Your collar: {held.level}{held.style ? `, ${held.style}` : ""}, until {new Date(held.until).toLocaleString()}.</Paragraph>}
+                {held?.look && <Paragraph>Synced {held.at ? new Date(held.at).toLocaleTimeString() : ""}: {lookSummary(held.look, Date.now())}.</Paragraph>}
                 <Paragraph>{last ? `${new Date(last.at).toLocaleTimeString()}: ${last.text}` : "No reply yet."}</Paragraph>
                 <div className="vc-voicebox-row">
                     {QUICK.map(([label, command]) => (
                         <Button key={label} size="small" variant="secondary" disabled={!dm} onClick={() => sendQuick(dm!, id, command)}>{label}</Button>
                     ))}
+                    <Button size="small" variant="secondary" disabled={!dm} onClick={() => syncButton(id)}>Sync now</Button>
                     {user && <Button size="small" onClick={() => openRemote(user)}>More…</Button>}
                     <Button size="small" variant="dangerSecondary" onClick={() => {
                         const { [id]: _, ...rest } = settings.store.wearers;

@@ -102,6 +102,7 @@ const stubs = {
         export const IconUtils = { getUserAvatarURL: () => "" };
         export const ApplicationStreamingStore = { getCurrentUserActiveStream: () => globalThis.streaming ?? null };
         export const StreamerModeStore = { get enabled() { return !!globalThis.streamerMode; } };
+        export const RelationshipStore = { isFriend: id => !!globalThis.friends?.includes(id) };
         export const GuildMemberStore = { getMember: guild => ({ nick: globalThis.nicks[guild] ?? null }) };`
 };
 
@@ -144,6 +145,8 @@ export * as bp from "${plugdir}/core/buttplug.ts";
 export * as pat from "${plugdir}/core/patterns.ts";
 export * as addonCore from "${plugdir}/core/addons.ts";
 export * as setup from "${plugdir}/core/setup.ts";
+export * as peer from "${plugdir}/core/peer.ts";
+export * as peerRt from "${plugdir}/peer.ts";
 export * as fmt from "${plugdir}/core/format.ts";
 export * as stats from "${plugdir}/core/stats.ts";
 export * as queue from "${plugdir}/core/queue.ts";
@@ -256,7 +259,7 @@ Object.assign(globalThis, {
 });
 
 const m = await import("data:text/javascript;base64," + Buffer.from(bundle.outputFiles[0].text).toString("base64"));
-const { life, scenes, extras, text, gags, commands,lock, actions, outgoing, network, types, penalties, events, templates, binding, phone, help, ownSettings, words, lag, calls, wardrobe, sealed, selfcheck, permits, pets, toys, toyTick, pastGag, dark, conduct, pieces, play, alerts, bp, pat, addonCore, setup, fmt, stats, queue, bundles, packs, preview, looks, companion, testPictures, liveCards, watchdogLine, conn, prof, addonRt, nativeSide, saveKeyholders, device,ToysTab, applyBackup, takeBackup, screenRules, runSelfCheck, drills, budget, collarArt, phoneActions, restraintsSync, extraCss, thinking, state, engine, plugin } = m;
+const { peer, peerRt, life, scenes, extras, text, gags, commands,lock, actions, outgoing, network, types, penalties, events, templates, binding, phone, help, ownSettings, words, lag, calls, wardrobe, sealed, selfcheck, permits, pets, toys, toyTick, pastGag, dark, conduct, pieces, play, alerts, bp, pat, addonCore, setup, fmt, stats, queue, bundles, packs, preview, looks, companion, testPictures, liveCards, watchdogLine, conn, prof, addonRt, nativeSide, saveKeyholders, device,ToysTab, applyBackup, takeBackup, screenRules, runSelfCheck, drills, budget, collarArt, phoneActions, restraintsSync, extraCss, thinking, state, engine, plugin } = m;
 
 let passed = 0;
 const failures = [];
@@ -1781,7 +1784,7 @@ await test("every setting can be reached by name, with the right kind", () => {
     const elsewhere = ["collarPair", "panel", "lockTemplates", "wearers", "heldCollars", "keyholders", "presets", "keyholderNames", "keyholderColours", "macros", "state", "gaggedChannelsJson", "alertAccount",
         // how to reach a service is never set from a chat: addresses, keys, tokens and what was saved from them
         "addonNtfyServer", "addonNtfyTopic", "addonNtfyStatusTopic", "addonEmlaUser", "addonEmlaKey", "addonChasterToken", "addonHaUrl", "addonHaToken", "addonHaEntities", "addonHaNotify", "addonOpenShockToken", "addonOpenShockShocker",
-        "addonTally", "profileTests", "addonApis", "modes", "nicknames"];
+        "addonTally", "profileTests", "addonApis", "modes", "nicknames", "peerHelloAt"];
     const kinds = { BOOLEAN: "switch", NUMBER: "number", SLIDER: "number", SELECT: "choice", STRING: "words" };
     for (const [key, setting] of Object.entries(globalThis.def)) {
         if (elsewhere.includes(key)) continue;
@@ -3955,7 +3958,7 @@ await test("every new command is in the help, and every page still fits one mess
     assert.match(allOwnHelp(), /!struggle/);
     for (const page of [...pages, help.ownHelp(), ...types.HELP_TOPICS.map(topic => help.ownHelp(topic))])
         assert.ok(fmt.splitCard(page).every(part => part.length <= 2000), `${page.length}: ${page.slice(0, 60)}`);
-    assert.equal(types.VERSION, "10.1");
+    assert.equal(types.VERSION, "10.2");
     assert.ok(plugin.description.includes(`V${types.VERSION}.`), "the plugin list says the same version");
 });
 // ---- V5 batch F: self-check, log file and phone reactions ----
@@ -5148,7 +5151,7 @@ await test("v7: the panel's Toys page stops everything and takes a made toy away
     assert.equal(state.getState().customToys, undefined);
 });
 await test("v7: version, help page and your own help name the toys", () => {
-    assert.equal(types.VERSION, "10.1");
+    assert.equal(types.VERSION, "10.2");
     const page = help.ownHelp("toys");
     assert.ok(page.length < 2000, String(page.length));
     assert.match(page, /!toy stop/);
@@ -8421,9 +8424,9 @@ await test("v96: the watchdog's last restart and how to start it are known", () 
     assert.equal(t(undefined, NOW).hint, undefined);
 });
 await test("v97: the version is 9.7 everywhere it shows", () => {
-    assert.equal(types.VERSION, "10.1");
-    assert.ok(help.keyholderHelp(types.DEFAULT_PERMISSIONS).startsWith("**Voicebox V10.1**"));
-    assert.ok(plugin.description.includes("V10.1."));
+    assert.equal(types.VERSION, "10.2");
+    assert.ok(help.keyholderHelp(types.DEFAULT_PERMISSIONS).startsWith("**Voicebox V10.2**"));
+    assert.ok(plugin.description.includes("V10.2."));
 });
 await test("v96: counts read as 1 day and 2 days, with no (s) anywhere", () => {
     assert.deepEqual([fmt.plural(1, "day"), fmt.plural(2, "day"), fmt.plural(0, "day"), fmt.plural(1, "key", "keys")], ["1 day", "2 days", "0 days", "1 key"]);
@@ -8433,7 +8436,7 @@ await test("v96: counts read as 1 day and 2 days, with no (s) anywhere", () => {
 });
 await test("v96: your help comes in three pages, most used first, topics one per line", () => {
     const one = help.ownHelp();
-    assert.match(one, /^\*\*Voicebox V10\.1\*\* · your commands/);
+    assert.match(one, /^\*\*Voicebox V10\.2\*\* · your commands/);
     assert.equal(one.split("\n").filter(l => l.startsWith("- ")).length, 8);
     assert.match(one, /-# Page 1 of 3 · `!help 2`/);
     const two = help.ownHelp(undefined, 2);
@@ -8558,7 +8561,7 @@ await test("v96: a mystery box draws common or rare pieces, and says which only 
 });
 await test("v96: what's new is a card anyone may ask for", () => {
     const out = run(types.emptyState(), "!whatsnew", holder());
-    assert.match(out.reply, /^\*\*What's new in V10.1\*\*\n- /);
+    assert.match(out.reply, /^\*\*What's new in V10.2\*\*\n- /);
 });
 await test("v96: your pet accessories are yours to choose per pet", () => {
     assert.deepEqual(looks.petAccessoriesFor("kitten=ears,bell; puppy=tail", "kitten"), ["ears", "bell"]);
@@ -8981,12 +8984,12 @@ const paired = () => run(run(locked(), "!collar steel 2d", A, cfg).state, "!coow
 const seq = values => { let i = 0; return () => values[i++ % values.length]; };
 const SUN = NOW + ((7 - new Date(NOW).getDay()) % 7) * types.DAY;
 await test("v10: the version and the whatsnew card", () => {
-    assert.equal(types.VERSION, "10.1");
+    assert.equal(types.VERSION, "10.2");
     const card = run(types.emptyState(), "!whatsnew").reply;
-    assert.match(card, /V10.1/);
-    for (const word of ["!whisper", "!month", "!config", "Health"]) assert.ok(card.includes(word), word);
+    assert.match(card, /V10.2/);
+    for (const word of ["link", "Sync their look", "@me", "UPDATING.md"]) assert.ok(card.includes(word), word);
     const all = run(types.emptyState(), "!whatsnew all").reply;
-    assert.ok(all.includes("V10.0") && all.includes("!scene") && all.includes("V9.9") && all.includes("V7") && all.length > card.length);
+    assert.ok(all.includes("V10.1") && all.includes("!whisper") && all.includes("V10.0") && all.includes("!scene") && all.includes("V9.9") && all.includes("V7") && all.length > card.length);
     assert.ok(fmt.splitCard(all).every(part => part.length <= 1900));
 });
 await test("owners: the card, labels, week and log", () => {
@@ -9823,6 +9826,557 @@ await test("v101: clear words end with a release and with whoever gave them", ()
     assert.equal(lock.releaseEverything(given, NOW).clearWords, undefined);
     assert.equal(companion.tidyCompanions(given, [], NOW).clearWords, undefined);
     assert.equal(companion.tidyCompanions(given, ["7"], NOW), given);
+});
+// ---- V10.2: the link between two plugins ----
+const lookedAt = (extra = {}) => ({
+    ...types.emptyState(), collar: "7", collarLevel: "steel", collarStyle: "gold", collarColour: "#aabbcc", collarTight: 2,
+    collarName: "Kit", collarUntil: NOW + 3_600_000,
+    restraints: { ...types.noRestraints(), cuffs: true, mitts: true, meek: true },
+    soft: [{ scope: { kind: "everywhere" }, layers: ["ball"], intensity: 3 }],
+    gearColours: { cuffs: "#112233" }, accessories: ["ears"], ...extra
+});
+const dots = text => text.replace(/[\u200b\u200c\u200d\u2060]/g, "");
+await test("v102: a frame is one small dot that carries a message and survives the trip", () => {
+    const msg = { t: "ask", id: "a1b2" };
+    const content = peer.encodeFrame(msg);
+    assert.equal(dots(content), "-# ·");
+    assert.ok(peer.isFrame(content));
+    assert.deepEqual(peer.decodeFrame(content), msg);
+    assert.deepEqual(peer.decodeFrame(`${content}\u200b`), msg, "an extra invisible letter on the end changes nothing");
+    assert.deepEqual(peer.decodeFrame(peer.encodeFrame({ t: "hello" })), { t: "hello" });
+    assert.deepEqual(peer.decodeFrame(peer.encodeFrame({ t: "bye" })), { t: "bye" });
+});
+await test("v102: anything that isn't an intact frame is ignored", () => {
+    const content = peer.encodeFrame({ t: "ask", id: "a1b2" });
+    assert.equal(peer.decodeFrame("hello there"), null);
+    assert.equal(peer.decodeFrame(undefined), null);
+    assert.equal(peer.isFrame("-# ·"), false);
+    // one symbol flipped: the check fails
+    const at = content.length - 6, flipped = content[at] === "\u200b" ? "\u200c" : "\u200b";
+    assert.equal(peer.decodeFrame(content.slice(0, at) + flipped + content.slice(at + 1)), null);
+    // cut short
+    assert.equal(peer.decodeFrame(content.slice(0, content.length - 5)), null);
+    // a different version, or a kind nobody knows
+    assert.equal(peer.decodeFrame(peer.encodeFrame({ t: "wipe", id: "x" })), null);
+    assert.equal(peer.decodeFrame(peer.encodeFrame({ t: "ask", id: "<script>" })), null, "an id is letters and numbers only");
+});
+await test("v102: a look is made from what is worn, and nothing from a bare state", () => {
+    assert.equal(peer.lookOf(types.emptyState(), NOW, "everything"), null);
+    const full = peer.lookOf(lookedAt(), NOW, "everything", { pattern: "hearts", frame: "chains" });
+    assert.deepEqual(full.c, ["steel", "gold", "#aabbcc", 2, "Kit", Math.floor((NOW + 3_600_000) / 1000), "7"]);
+    assert.deepEqual(full.g, ["ball"]);
+    assert.deepEqual(full.w.sort(), ["cuffs", "mitts"], "only what is drawn is sent: meek isn't");
+    assert.deepEqual(full.k, { cuffs: "#112233" });
+    assert.deepEqual(full.a, ["ears"]);
+    assert.equal(full.p, "hearts");
+    assert.equal(full.f, "chains");
+    const collarOnly = peer.lookOf(lookedAt(), NOW, "collar");
+    assert.deepEqual(Object.keys(collarOnly), ["c"], "the collar level shares the collar and nothing else");
+    assert.equal(peer.lookOf(lookedAt(), NOW, "off"), null);
+});
+await test("v102: a mystery gag is shown as a plain ball", () => {
+    const state = lookedAt({ soft: [{ scope: { kind: "everywhere" }, layers: ["tape", "cleave"], intensity: 3, hidden: true }] });
+    assert.deepEqual(peer.lookOf(state, NOW, "everything").g, ["ball"]);
+});
+await test("v102: a look comes out of a frame as it went in, and draws the same", () => {
+    const look = peer.lookOf(lookedAt(), NOW, "everything", { pattern: "dots", frame: "ribbons" });
+    const back = peer.decodeFrame(peer.encodeFrame({ t: "look", id: "", look }));
+    assert.deepEqual(back, { t: "look", id: "", look });
+    const image = decodeURIComponent(collarArt.collarImage(peer.lookState(back.look), { now: NOW }));
+    for (const part of ["steel", "cuffs", "mitts"]) assert.ok(image.includes("data-part"), part);
+    assert.ok(image.includes('data-part="cuffs"') && image.includes('data-part="mitts"') && image.includes("#112233"), image.slice(0, 200));
+    assert.equal(peer.decodeFrame(peer.encodeFrame({ t: "look", id: "k1", look: null })).look, null);
+});
+await test("v102: nothing a stranger sends can put anything odd into the picture", () => {
+    const dirty = { c: ["gold!", "<b>", "red", 99, "<svg onload=x>\u0007Kit" + "x".repeat(60), "soon", "abc"], g: ["a".repeat(50), 5, "ball"], w: ["cuffs", "cuffs", "nuke", 7],
+        k: { cuffs: "javascript:1", mitts: "#00ff00", sword: "#ffffff" }, a: ["ears", "horns"], o: "blue", p: "<x>", f: "spin", s: -4, x: "later" };
+    const clean = peer.decodeFrame(peer.encodeFrame({ t: "look", id: "", look: dirty })).look;
+    assert.equal(clean.c[0], "leather");
+    assert.equal(clean.c[1], "");
+    assert.equal(clean.c[2], "");
+    assert.equal(clean.c[3], 3);
+    assert.ok(clean.c[4].length <= 24 && !/[<>\u0007]/.test(clean.c[4]), clean.c[4]);
+    assert.equal(clean.c[5], 0);
+    assert.equal(clean.c[6], "");
+    assert.deepEqual(clean.g, ["ball"]);
+    assert.deepEqual(clean.w, ["cuffs"]);
+    assert.deepEqual(clean.k, { mitts: "#00ff00" });
+    assert.deepEqual(clean.a, ["ears"]);
+    for (const key of ["o", "p", "f", "s", "x"]) assert.equal(clean[key], undefined, key);
+    assert.equal(peer.decodeFrame(peer.encodeFrame({ t: "look", id: "", look: { c: "nonsense" } })).look, null);
+});
+await test("v102: a look too big for one message gives up its extras before its collar", () => {
+    const state = lookedAt({ collarName: "N".repeat(24), accessories: ["ears", "tail", "bow", "bell"],
+        gearColours: Object.fromEntries(types.GEAR_PIECES.map(piece => [piece, "#abcdef"])),
+        restraints: { ...types.noRestraints(), cuffs: true, mitts: true, hood: true, earmuffs: true, blindfold: true, corset: true, straitjacket: true, armbinder: true, sack: true, bell: true } });
+    const look = peer.lookOf(state, NOW, "everything", { pattern: "hearts", frame: "sparkles" });
+    const roomy = peer.fitFrame({ t: "look", id: "", look }, 100_000);
+    assert.ok(roomy.length > 1000);
+    const tight = peer.fitFrame({ t: "look", id: "", look }, 900);
+    assert.ok(tight && tight.length <= 900, tight?.length);
+    const sent = peer.decodeFrame(tight).look;
+    assert.ok(sent.c, "the collar stays");
+    assert.equal(peer.fitFrame({ t: "look", id: "", look }, 20), null, "nothing fits in nothing");
+});
+await test("v102: what a look says is read back in words, without any private text", () => {
+    const look = peer.lookOf(lookedAt({ lock: undefined }), NOW, "everything");
+    const text = peer.lookSummary(look, NOW);
+    assert.match(text, /steel/);
+    assert.match(text, /ball/);
+    assert.match(text, /cuffs/);
+    assert.equal(peer.lookSummary(null, NOW), "Nothing worn");
+});
+await test("v102: answers, asks and pushes are rationed", () => {
+    const book = peer.newBook();
+    assert.equal(peer.mayAnswer(book, "7", NOW), true);
+    peer.noteAnswer(book, "7", NOW);
+    assert.equal(peer.mayAnswer(book, "7", NOW + 5_000), false, "not twice in a breath");
+    assert.equal(peer.mayAnswer(book, "7", NOW + 16_000), true);
+    for (let i = 1; i <= 25; i++) peer.noteAnswer(book, "8", NOW + i * 20_000);
+    assert.equal(peer.mayAnswer(book, "8", NOW + 26 * 20_000), false, "and not more than a few an hour");
+    assert.equal(peer.mayAnswer(book, "8", NOW + 26 * 20_000 + 2 * HOUR), true);
+
+    assert.equal(peer.mayAsk(book, "7", NOW, false), true);
+    peer.noteAsk(book, "7", NOW);
+    assert.equal(peer.mayAsk(book, "7", NOW + 5 * MINUTE, false), false);
+    assert.equal(peer.mayAsk(book, "7", NOW + 5 * MINUTE, true), true, "pressing the button asks again");
+    assert.equal(peer.mayAsk(book, "7", NOW + 5_000, true), false, "but not twice in a breath");
+    assert.equal(peer.mayAsk(book, "7", NOW + 21 * MINUTE, false), true);
+
+    // pushes only go to those who asked recently, and still hold your keys
+    const pushes = peer.newBook();
+    peer.noteAnswer(pushes, "7", NOW);
+    peer.noteAnswer(pushes, "9", NOW);
+    assert.deepEqual(peer.pushTargets(pushes, ["7"], NOW + 2 * MINUTE), ["7"]);
+    assert.deepEqual(peer.pushTargets(pushes, ["7", "9"], NOW + 3 * HOUR * 24), [], "asking lapses after two days");
+    peer.notePush(pushes, "7", NOW + 2 * MINUTE);
+    assert.deepEqual(peer.pushTargets(pushes, ["7"], NOW + 2 * MINUTE + 10_000), [], "not twice in a minute");
+    assert.deepEqual(peer.pushTargets(pushes, ["7"], NOW + 4 * MINUTE), ["7"]);
+});
+await test("v102: a look goes stale after a while, and a missing one is asked for", () => {
+    assert.equal(peer.needsAsk(undefined, NOW), true);
+    assert.equal(peer.needsAsk({ at: NOW }, NOW + 10 * MINUTE), false);
+    assert.equal(peer.needsAsk({ at: NOW }, NOW + HOUR), true);
+});
+// ---- V10.2: the link, as the plugin runs it ----
+const linkSetup = async () => {
+    Object.assign(peerRt.peerTuning, { askDelayMs: 0, pushDelayMs: 5, deleteMs: 5, answerWaitMs: 60, helloDelayMs: 1e9, helloGapMs: 0, retryMs: 5 });
+    await unattended();
+    Object.assign(globalThis.channels, { 910: { type: 1, recipients: ["8"] } });
+    globalThis.dmOf = { 7: "900", 8: "910" };
+    globalThis.friends = [];
+    Object.assign(globalThis.store, { peerShare: "everything", peerAsk: true, wearers: {}, heldCollars: {}, pingPull: true });
+    globalThis.nav.length = 0;
+    globalThis.toasts.length = 0;
+    // the plugin restarted, so a new book
+    state.setState(lookedAt());
+    sent.length = 0;
+};
+const linkEnd = () => {
+    globalThis.dmOf = undefined;
+    globalThis.friends = [];
+    delete globalThis.channels[910];
+    Object.assign(peerRt.peerTuning, { askDelayMs: 1500, pushDelayMs: 20_000, deleteMs: 20_000, answerWaitMs: 60_000, helloDelayMs: 30_000, helloGapMs: 20_000, retryMs: 5000 });
+};
+const linkFrom = (from, message, channel = "900") => plugin.flux.MESSAGE_CREATE({ message: { id: String(++id), channel_id: channel, content: peer.encodeFrame(message), author: { id: from }, type: 0 } });
+const framesIn = channel => postsTo(channel).map(post => peer.decodeFrame(post.body.content)).filter(Boolean);
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+await test("v102: a keyholder's plugin asking in a direct chat is answered silently, then cleaned up", async () => {
+    await linkSetup();
+    linkFrom("7", { t: "ask", id: "q1" });
+    await wait();
+    const posts = postsTo("900");
+    assert.equal(posts.length, 1, JSON.stringify(sent));
+    assert.equal(posts[0].body.flags, 4096, "silent");
+    assert.deepEqual(posts[0].body.allowed_mentions, { parse: [], replied_user: false });
+    const answer = peer.decodeFrame(posts[0].body.content);
+    assert.deepEqual([answer.t, answer.id, answer.look.c[0], answer.look.w.sort()], ["look", "q1", "steel", ["cuffs", "mitts"]]);
+    await pause(40);
+    assert.ok(sent.some(s => s.m === "del" && s.url.startsWith("/channels/900/messages/")), JSON.stringify(sent.map(s => s.m + s.url)));
+    assert.equal(globalThis.nav.length, 0, "a link message doesn't pull your screen to the chat");
+    linkEnd();
+});
+await test("v102: nobody but a keyholder, in their own direct chat, while sharing is on, gets an answer", async () => {
+    await linkSetup();
+    linkFrom("8", { t: "ask", id: "q2" }, "910");
+    linkFrom("7", { t: "ask", id: "q3" }, "100");
+    linkFrom("7", { t: "ask", id: "q4" }, "910");
+    globalThis.store.peerShare = "off";
+    linkFrom("7", { t: "ask", id: "q5" }, "900");
+    await wait();
+    assert.equal(sent.length, 0, JSON.stringify(sent));
+    globalThis.store.peerShare = "collar";
+    await pause(20);
+    linkFrom("7", { t: "ask", id: "q6" }, "900");
+    await wait();
+    assert.deepEqual(Object.keys(framesIn("900")[0].look), ["c"], "at the collar level nothing else is told");
+    linkEnd();
+});
+await test("v102: a second ask in a breath goes unanswered", async () => {
+    await linkSetup();
+    linkFrom("7", { t: "ask", id: "q7" });
+    linkFrom("7", { t: "ask", id: "q8" });
+    await wait();
+    assert.equal(framesIn("900").length, 1);
+    linkEnd();
+});
+await test("v102: asking draws somebody's collar from their answer, and adds them as somebody you hold", async () => {
+    await linkSetup();
+    assert.equal(peerRt.askLook("8", true), undefined);
+    await wait();
+    const [ask] = framesIn("910");
+    assert.equal(ask.t, "ask");
+    assert.equal(postsTo("910")[0].body.flags, 4096);
+    linkFrom("8", { t: "look", id: ask.id, look: peer.lookOf(lookedAt(), Date.now(), "everything") }, "910");
+    const held = globalThis.store.heldCollars["8"];
+    assert.ok(held, "kept");
+    assert.deepEqual([held.level, held.style, held.tight, held.look.w.sort(), held.look.g], ["steel", "gold", 2, ["cuffs", "mitts"], ["ball"]]);
+    assert.ok(held.at > 0 && held.until > Date.now());
+    assert.ok("8" in globalThis.store.wearers, "they are somebody you hold keys for now");
+    assert.ok(globalThis.toasts.some(t => /synced with/.test(t)), JSON.stringify(globalThis.toasts));
+    await pause(20);
+    assert.ok(sent.some(s => s.m === "del" && s.url.startsWith("/channels/910/messages/")), "your question is taken away");
+    linkEnd();
+});
+await test("v102: a look nobody asked for is ignored, unless it is from somebody you hold", async () => {
+    await linkSetup();
+    const look = peer.lookOf(lookedAt(), Date.now(), "everything");
+    linkFrom("8", { t: "look", id: "", look }, "910");
+    linkFrom("8", { t: "look", id: "nope1234", look }, "910");
+    assert.deepEqual(globalThis.store.heldCollars, {});
+    assert.deepEqual(globalThis.store.wearers, {});
+    globalThis.store.wearers = { 8: Date.now() };
+    linkFrom("8", { t: "look", id: "", look }, "910");
+    assert.ok(globalThis.store.heldCollars["8"], "a push from somebody you hold is kept");
+    // and a look from the wrong chat is no look at all
+    globalThis.store.heldCollars = {};
+    linkFrom("8", { t: "look", id: "", look }, "900");
+    assert.deepEqual(globalThis.store.heldCollars, {});
+    linkEnd();
+});
+await test("v102: nothing worn takes the picture away; so does goodbye", async () => {
+    await linkSetup();
+    globalThis.store.wearers = { 8: Date.now() };
+    const look = peer.lookOf(lookedAt(), Date.now(), "everything");
+    linkFrom("8", { t: "look", id: "", look }, "910");
+    assert.ok(globalThis.store.heldCollars["8"]);
+    linkFrom("8", { t: "look", id: "", look: null }, "910");
+    assert.deepEqual(globalThis.store.heldCollars, {});
+    linkFrom("8", { t: "look", id: "", look }, "910");
+    linkFrom("8", { t: "bye" }, "910");
+    assert.deepEqual(globalThis.store.heldCollars, {});
+    linkEnd();
+});
+await test("v102: an invitation from a friend is answered by asking; one from a stranger isn't", async () => {
+    await linkSetup();
+    linkFrom("8", { t: "hello" }, "910");
+    await wait();
+    assert.equal(sent.length, 0, "nobody you know");
+    globalThis.friends = ["8"];
+    linkFrom("8", { t: "hello" }, "910");
+    await wait();
+    assert.deepEqual(framesIn("910").map(f => f.t), ["ask"]);
+    linkEnd();
+});
+await test("v102: your own plugin invites a keyholder's, but only a keyholder's", async () => {
+    await linkSetup();
+    assert.match(peerRt.inviteLook("8"), /aren't one of your keyholders/);
+    assert.match(peerRt.inviteLook("7"), /Invited/);
+    await wait();
+    assert.deepEqual(framesIn("900").map(f => f.t), ["hello"]);
+    linkEnd();
+});
+await test("v102: opening the chat with somebody you hold asks for their look once in a while", async () => {
+    await linkSetup();
+    globalThis.store.wearers = { 8: Date.now() };
+    globalThis.channel = "910";
+    plugin.flux.CHANNEL_SELECT({ channelId: "910" });
+    await pause(20);
+    assert.deepEqual(framesIn("910").map(f => f.t), ["ask"]);
+    plugin.flux.CHANNEL_SELECT({ channelId: "100" });
+    plugin.flux.CHANNEL_SELECT({ channelId: "910" });
+    await pause(20);
+    assert.equal(framesIn("910").length, 1, "not again so soon");
+    // somebody you don't hold, or a look that is fresh, is left alone
+    sent.length = 0;
+    globalThis.store.wearers = {};
+    plugin.flux.CHANNEL_SELECT({ channelId: "900" });
+    await pause(20);
+    assert.equal(sent.filter(s => s.m === "post").length, 0);
+    globalThis.channel = undefined;
+    linkEnd();
+});
+await test("v102: an ask nobody answers is taken back, and the button says so", async () => {
+    await linkSetup();
+    peerRt.askLook("8", true);
+    await pause(120);
+    assert.ok(globalThis.toasts.some(t => /didn't answer/.test(t)), JSON.stringify(globalThis.toasts));
+    assert.ok(sent.some(s => s.m === "del" && s.url.startsWith("/channels/910/messages/")));
+    linkEnd();
+});
+await test("v102: what changes is pushed to the keyholders who asked, and only when it changes", async () => {
+    await linkSetup();
+    linkFrom("7", { t: "ask", id: "p1" });
+    await pause(30);
+    sent.length = 0;
+    state.setState({ ...state.getState(), restraints: { ...state.getState().restraints, hood: true } });
+    await pause(60);
+    const pushed = framesIn("900");
+    assert.equal(pushed.length, 1, JSON.stringify(sent.map(s => s.m + s.url)));
+    assert.equal(pushed[0].id, "");
+    assert.ok(pushed[0].look.w.includes("hood"));
+    sent.length = 0;
+    state.setState({ ...state.getState() });
+    await pause(60);
+    assert.equal(framesIn("900").length, 0, "nothing new, nothing sent");
+    linkEnd();
+});
+await test("v102: a keyholder you take away is told it is over, and gets nothing more", async () => {
+    await linkSetup();
+    linkFrom("7", { t: "ask", id: "p2" });
+    await pause(30);
+    state.setState({ ...state.getState() });
+    globalThis.store.keyholders = {};
+    sent.length = 0;
+    state.setState({ ...state.getState(), restraints: { ...state.getState().restraints, mitts: false } });
+    await pause(60);
+    assert.deepEqual(framesIn("900").map(f => f.t), ["bye"]);
+    linkEnd();
+});
+await test("v102: a link message that comes back as your own isn't taken for something said from another device", async () => {
+    await linkSetup();
+    state.setState(liveFull());
+    sent.length = 0;
+    plugin.flux.MESSAGE_CREATE({ message: { id: String(++id), channel_id: "900", content: peer.encodeFrame({ t: "hello" }), author: { id: "1" }, type: 0, nonce: "x" + id } });
+    await pause(40);
+    assert.equal(sent.length, 0, JSON.stringify(sent));
+    assert.equal(deviceEvents(), 0);
+    linkEnd();
+});
+await test("v102: sharing and asking are settings of your own, and the look can be set from a chat", async () => {
+    const out = ownSettings.OWN_SETTINGS;
+    assert.equal(out.peerShare.kind, "choice");
+    assert.equal(out.peerAsk.kind, "switch");
+    assert.equal(globalThis.def.peerShare.options.find(o => o.default).value, "everything");
+});
+// ---- V10.2: two people who hold each other's keys ----
+let mutualSkip = 0;
+/** one thing that happens in a chat, past the reply limiter */
+const inChat = async run => {
+    const real = Date.now, skip = (mutualSkip += 2 * MINUTE);
+    Date.now = () => real() + skip;
+    try {
+        run();
+        await new Promise(r => setTimeout(r, 25));
+    } finally {
+        Date.now = real;
+    }
+};
+const mutualSetup = async () => {
+    await unattended();
+    state.setState(types.emptyState());
+    Object.assign(globalThis.store, { wearers: { 7: Date.now() }, ownCommands: true });
+    globalThis.toasts.length = 0;
+    sent.length = 0;
+};
+const typedHere = async (content, nonce) => {
+    await globalThis.rest.post({ url: "/channels/900/messages", body: { content, nonce } });
+    sent.length = 0;
+    incoming(content, "1", { channel_id: "900", nonce, mentions: [] });
+    await new Promise(r => setTimeout(r, 25));
+};
+await test("v102: a bare command from somebody who holds your keys and whom you hold keys for is for nobody, and says so once", async () => {
+    await mutualSetup();
+    await inChat(() => incoming("!gag", "7", { channel_id: "900", mentions: [] }));
+    assert.equal(state.getState().soft.length, 0, "nobody is gagged by it");
+    const said = postsTo("900").map(p => p.body.content);
+    assert.equal(said.length, 1, JSON.stringify(said));
+    assert.match(said[0], /hold each other's keys/);
+    assert.match(said[0], /@me/);
+    sent.length = 0;
+    await inChat(() => incoming("!mute", "7", { channel_id: "900", mentions: [] }));
+    assert.equal(postsTo("900").length, 0, "told once, not on every try");
+    // with your name on it, it is yours
+    await inChat(() => incoming("!gag <@1>", "7", { channel_id: "900" }));
+    assert.ok(state.getState().soft.length > 0, JSON.stringify(state.getState().soft));
+});
+await test("v102: questions and your own words still work in a chat between two keyholders", async () => {
+    await mutualSetup();
+    await inChat(() => incoming("!status", "7", { channel_id: "900", mentions: [] }));
+    assert.equal(postsTo("900").length, 1, "a question is answered");
+    assert.doesNotMatch(postsTo("900")[0].body.content, /hold each other's keys/);
+});
+await test("v102: typing a bare command in a chat between two keyholders asks who it is for", async () => {
+    await mutualSetup();
+    await typedHere("!gag", "mut1");
+    assert.equal(state.getState().soft.length, 0, "you aren't gagged either");
+    assert.ok(globalThis.toasts.some(t => /hold each other's keys/.test(t)), JSON.stringify(globalThis.toasts));
+    globalThis.toasts.length = 0;
+    await typedHere("!gag <@1>", "mut2");
+    assert.ok(state.getState().soft.length > 0, "named for yourself it works");
+    assert.ok(!globalThis.toasts.some(t => /hold each other's keys/.test(t)));
+    state.setState(types.emptyState());
+    await typedHere("!gag <@7>", "mut3");
+    assert.equal(state.getState().soft.length, 0, "named for them it runs on them, not on you");
+});
+await test("v102: nothing changes where only one of you holds the keys", async () => {
+    await mutualSetup();
+    globalThis.store.wearers = {};
+    await inChat(() => incoming("!gag", "7", { channel_id: "900", mentions: [] }));
+    assert.ok(state.getState().soft.length > 0, "your keyholder's command still works in your chat");
+    state.setState(types.emptyState());
+    globalThis.store.wearers = { 7: Date.now() };
+    globalThis.store.keyholders = {};
+    await typedHere("!gag", "mut4");
+    assert.ok(globalThis.toasts.every(t => !/hold each other's keys/.test(t)));
+});
+// ---- V10.2: saying hello, and stopping ----
+await test("v102: when you start collared, your keyholders' plugins are invited, once a week", async () => {
+    await linkSetup();
+    globalThis.store.peerHello = true;
+    globalThis.store.peerHelloAt = {};
+    peerRt.autoHello();
+    await wait();
+    assert.deepEqual(framesIn("900").map(f => f.t), ["hello"]);
+    assert.equal(postsTo("900")[0].body.flags, 4096);
+    assert.ok(globalThis.store.peerHelloAt["7"] > 0);
+    sent.length = 0;
+    peerRt.autoHello();
+    await wait();
+    assert.equal(postsTo("900").length, 0, "not again this week");
+    globalThis.store.peerHelloAt = { 7: Date.now() - 8 * 24 * HOUR };
+    peerRt.autoHello();
+    await wait();
+    assert.equal(postsTo("900").length, 1, "next week, yes");
+    linkEnd();
+});
+await test("v102: nothing is said when nothing is worn, or when it is switched off, or to somebody who already asked", async () => {
+    await linkSetup();
+    Object.assign(globalThis.store, { peerHello: true, peerHelloAt: {} });
+    state.setState(types.emptyState());
+    peerRt.autoHello();
+    state.setState(lookedAt());
+    globalThis.store.peerHello = false;
+    peerRt.autoHello();
+    globalThis.store.peerHello = true;
+    globalThis.store.peerShare = "off";
+    peerRt.autoHello();
+    globalThis.store.peerShare = "everything";
+    linkFrom("7", { t: "ask", id: "h1" });
+    await wait();
+    sent.length = 0;
+    peerRt.autoHello();
+    await wait();
+    assert.equal(postsTo("900").length, 0, JSON.stringify(sent));
+    linkEnd();
+});
+await test("v102: switching sharing off tells those who asked, and no more is sent", async () => {
+    await linkSetup();
+    linkFrom("7", { t: "ask", id: "o1" });
+    await pause(30);
+    sent.length = 0;
+    globalThis.store.peerShare = "off";
+    peerRt.peerTick();
+    await pause(40);
+    assert.deepEqual(framesIn("900").map(f => f.t), ["bye"]);
+    sent.length = 0;
+    state.setState({ ...state.getState(), restraints: { ...state.getState().restraints, hood: true } });
+    await pause(40);
+    assert.equal(postsTo("900").length, 0);
+    linkEnd();
+});
+await test("v102: a keyholder removed in the settings is told too", async () => {
+    await linkSetup();
+    linkFrom("7", { t: "ask", id: "o2" });
+    await pause(30);
+    sent.length = 0;
+    globalThis.store.keyholders = {};
+    peerRt.peerTick();
+    await pause(40);
+    assert.deepEqual(framesIn("900").map(f => f.t), ["bye"]);
+    linkEnd();
+});
+// ---- V10.2: review fixes ----
+await test("v102: an old-style collar card doesn't wipe out what the link told you, but 'Collar off' does", async () => {
+    await linkSetup();
+    globalThis.store.wearers = { 8: Date.now() };
+    const look = peer.lookOf(lookedAt(), Date.now(), "everything");
+    linkFrom("8", { t: "look", id: "", look }, "910");
+    assert.ok(globalThis.store.heldCollars["8"].look);
+    plugin.flux.MESSAGE_CREATE({ message: { id: String(++id), channel_id: "910", content: "Collar on.\n**Collar** held by <@1> (leather)", author: { id: "8" }, type: 0 } });
+    assert.ok(globalThis.store.heldCollars["8"].look, "the whole look is kept");
+    plugin.flux.MESSAGE_CREATE({ message: { id: String(++id), channel_id: "910", content: "Collar off.", author: { id: "8" }, type: 0 } });
+    assert.equal(globalThis.store.heldCollars["8"], undefined, "a collar that came off is gone");
+    linkEnd();
+});
+await test("v102: an invitation makes one ask now and then, however often it comes", async () => {
+    await linkSetup();
+    globalThis.friends = ["8"];
+    for (let i = 0; i < 4; i++) linkFrom("8", { t: "hello" }, "910");
+    await wait();
+    assert.equal(framesIn("910").length, 1);
+    linkEnd();
+});
+await test("v102: seeing somebody you hold speak anywhere refreshes an old look, once in a while", async () => {
+    await linkSetup();
+    globalThis.store.wearers = { 8: Date.now() };
+    plugin.flux.MESSAGE_CREATE({ message: { id: String(++id), channel_id: "100", content: "hello everyone", author: { id: "8" }, type: 0, mentions: [] } });
+    await pause(20);
+    assert.deepEqual(framesIn("910").map(f => f.t), ["ask"]);
+    plugin.flux.MESSAGE_CREATE({ message: { id: String(++id), channel_id: "100", content: "and again", author: { id: "8" }, type: 0, mentions: [] } });
+    await pause(20);
+    assert.equal(framesIn("910").length, 1, "not on every message");
+    // somebody you don't hold is left alone
+    sent.length = 0;
+    plugin.flux.MESSAGE_CREATE({ message: { id: String(++id), channel_id: "100", content: "hi", author: { id: "9" }, type: 0, mentions: [] } });
+    await pause(20);
+    assert.equal(sent.filter(s => s.m === "post").length, 0);
+    globalThis.store.peerAsk = false;
+    globalThis.store.wearers = { 8: Date.now(), 7: Date.now() };
+    plugin.flux.MESSAGE_CREATE({ message: { id: String(++id), channel_id: "100", content: "hi", author: { id: "7" }, type: 0, mentions: [] } });
+    await pause(20);
+    assert.equal(sent.filter(s => s.m === "post").length, 0, "switched off");
+    linkEnd();
+});
+// ---- V10.2: not a burst ----
+await test("v102: invitations go out a few at a time, spaced, never to your second account", async () => {
+    await linkSetup();
+    Object.assign(peerRt.peerTuning, { helloGapMs: 15 });
+    const alt = "55555555555555555";
+    Object.assign(globalThis.store, { peerHello: true, peerHelloAt: {}, alertAccount: alt,
+        keyholders: { 7: types.DEFAULT_PERMISSIONS, 11: types.DEFAULT_PERMISSIONS, 12: types.DEFAULT_PERMISSIONS, 13: types.DEFAULT_PERMISSIONS, 14: types.DEFAULT_PERMISSIONS, [alt]: types.DEFAULT_PERMISSIONS } });
+    globalThis.dmOf = { 7: "900", 11: "911", 12: "912", 13: "913", 14: "914", [alt]: "955" };
+    peerRt.autoHello();
+    await pause(5);
+    const first = sent.filter(s => s.m === "post").length;
+    assert.ok(first <= 1, "one at a time: " + first);
+    await pause(120);
+    const posts = sent.filter(s => s.m === "post");
+    assert.equal(posts.length, 3, "three per start: " + posts.length);
+    assert.ok(!posts.some(p => p.url.includes("955")), "not the second account");
+    assert.equal(Object.keys(globalThis.store.peerHelloAt).length, 3, "only those it wrote to are marked");
+    sent.length = 0;
+    peerRt.autoHello();
+    await pause(120);
+    assert.equal(sent.filter(s => s.m === "post").length, 2, "the rest, next time");
+    globalThis.store.alertAccount = "";
+    linkEnd();
+});
+await test("v102: a link message that can't be deleted is tried again, and the reason is logged", async () => {
+    await linkSetup();
+    Object.assign(peerRt.peerTuning, { retryMs: 5 });
+    const real = globalThis.rest.del;
+    let tries = 0;
+    globalThis.rest.del = data => (++tries === 1 ? (sent.push({ m: "del", ...data }), Promise.reject({ status: 429 })) : real(data));
+    try {
+        linkFrom("7", { t: "ask", id: "d1" });
+        await pause(80);
+        assert.equal(sent.filter(s => s.m === "del").length, 2, JSON.stringify(sent.map(s => s.m)));
+    } finally {
+        globalThis.rest.del = real;
+    }
+    linkEnd();
 });
 plugin.stop();
 

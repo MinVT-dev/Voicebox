@@ -41,7 +41,7 @@ export interface GagSetup {
     creep?: { since: number; everyMs: number; };
 }
 
-export const VERSION = "10.1";
+export const VERSION = "10.2";
 
 /** a timer is a countdown to somewhere: this long from now is as far as one reaches, which is no limit at all */
 export const LONGEST_MS = 100 * 365 * DAY;
@@ -273,7 +273,11 @@ export const MODE_RESTRAINTS: Record<CollarMode, Restraint[]> = {
 };
 export const MODE_PROTOCOL: Record<CollarMode, Protocol[]> = { quiet: [], play: [], formal: ["thirdperson", "please"] };
 /** a collar on somebody else that you hold, as their messages told your own plugin */
-export interface HeldCollar { level: CollarLevel; style?: CollarStyle; colour?: string; tight?: number; until: number; }
+export interface HeldCollar {
+    level: CollarLevel; style?: CollarStyle; colour?: string; tight?: number; until: number;
+    /** what their plugin said they wear, and when: the whole look, where the fields above are only the collar */
+    look?: import("./peer").Look; at?: number;
+}
 export const HEEL_MAX_MS = HOUR;
 export const ZAP_GAP_MS = 10_000;
 export const BUDGET_KINDS = ["messages", "voice", "screen"] as const;

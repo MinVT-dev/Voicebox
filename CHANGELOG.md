@@ -2,6 +2,22 @@
 
 Newest first. What the plugin does today is in the [README](README.md).
 
+## V10.2
+
+- **The link:** a keyholder's plugin now learns your collar and what you wear even when it went on before they installed
+  Voicebox. Your plugin invites theirs when you start collared or locked (once a week each); opening your chat makes
+  theirs ask; yours answers and keeps them up to date for two days. Silent messages in your direct chat with them,
+  deleted again seconds later. Only keyholders get an answer, and only what you share: `!set peerShare` is `off`,
+  `collar` or `everything`. `peerHello` and `peerAsk` switch the invitation and the asking.
+- **What they see:** the whole look drawn on your avatar (collar, gag, gear, colours, accessories) where it used to be
+  the collar alone, and a "Synced" line with a "Sync now" button on each wearer card.
+- **Buttons:** right-click someone → Voicebox → **Sync their look** and **Invite to sync**; **Invite to sync** also on
+  each keyholder in the Keys tab; the Health tab shows who last shared.
+- **Two keyholders of each other:** a command with nobody named is no longer run by both plugins. It is for nobody until
+  it says `@me` or `@them`; the other side is told once an hour. Questions and your own words work as before.
+- **Docs:** [UPDATING.md](UPDATING.md) says how to update a git install, and the README has a section on using it with
+  other people.
+
 ## V10.1
 
 - **Gags:** yawning, robot stutter and sing-song, and a `silly` word pack (`!pack silly`).

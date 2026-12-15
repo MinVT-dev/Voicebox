@@ -10,6 +10,7 @@ import { Menu, SelectedChannelStore, UserStore } from "@webpack/common";
 
 import { splitList } from "../core/text";
 import { DEFAULT_PERMISSIONS, Permissions } from "../core/types";
+import { inviteButton, syncButton } from "../peer";
 import { saveKeyholders, settings } from "../settings";
 import { getState } from "../state";
 import { QUICK, sendQuick } from "./quick";
@@ -58,6 +59,8 @@ function UserMenu(user: User) {
                     action={() => save({ ...perms, [key]: !perms[key] })}
                 />
             ))}
+            <Menu.MenuItem id="vc-voicebox-sync" label="Sync their look (ask their plugin)" action={() => syncButton(user.id)} />
+            {perms && <Menu.MenuItem id="vc-voicebox-invite" label="Invite their plugin to sync" action={() => inviteButton(user.id)} />}
         </Menu.MenuItem>
     );
 }

@@ -15,6 +15,7 @@ import { ChannelStore } from "@webpack/common";
 
 import { engineHooks, safeword, startEngine, stopEngine } from "./engine";
 import { syncIdentity } from "./identity";
+import { onChannelOpen, startPeer, stopPeer } from "./peer";
 import { onMessageCreate, onMessageUpdate, onReactionAdd, startRemote } from "./remote";
 import { syncRestraints } from "./restraints";
 import { onVoiceStates, soundGate } from "./ringing";
@@ -42,7 +43,7 @@ const resync = () => void setTimeout(syncRestraints, 300);
 
 const plugin = definePlugin({
     name: "Voicebox",
-    description: "Voicebox V10.1. Gag roleplay: outgoing messages are garbled, with locks, keyholders, tasks, restraints and toys.",
+    description: "Voicebox V10.2. Gag roleplay: outgoing messages are garbled, with locks, keyholders, tasks, restraints and toys.",
     // Discord's own profile of each ID is shown; the name is only the fallback
     authors: [{ name: "MinVT", id: 1478089601351417917n }],
     // ThemeAttributes marks messages as your own or not, which the blindfold and earmuffs need.
@@ -147,7 +148,10 @@ const plugin = definePlugin({
         MESSAGE_UPDATE: onMessageUpdate,
         // a status changed by hand while it is being kept is put back
         USER_SETTINGS_PROTO_UPDATE: () => void setTimeout(syncIdentity, 300),
-        CHANNEL_SELECT: resync,
+        CHANNEL_SELECT: (event?: { channelId?: string; }) => {
+            resync();
+            onChannelOpen(event?.channelId);
+        },
         VOICE_CHANNEL_SELECT: resync,
         AUDIO_TOGGLE_SELF_MUTE: resync,
         AUDIO_TOGGLE_SELF_DEAF: resync,
@@ -171,10 +175,12 @@ const plugin = definePlugin({
         engineHooks.askCorner = openCornerConfirm;
         settingsHooks.openPanel = () => openPanel();
         startRemote();
+        startPeer();
         await startEngine();
     },
 
     stop() {
+        stopPeer();
         stopEngine();
     }
 });

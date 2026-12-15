@@ -54,6 +54,7 @@ import { whatsNewCard } from "./core/whatsnew";
 import { ensureGuard, installGuard, internalMarks, internalRequest, isGuardAttached, marks, uninstallGuard } from "./guard";
 import { runHealthChecks } from "./health";
 import { postBoard, startIdentity, stopIdentity, syncIdentity } from "./identity";
+import { peerTick } from "./peer";
 import { resetQueue } from "./phoneActions";
 import { clearRestraints, dmPartner, hasTalkKey, isExcluded, isKeyholderDm, jolt, restraintHooks, showCeremony, showPiece, showPraise, showWheel, startRestraints, stopRestraints, syncRestraints } from "./restraints";
 import { postOwn, postThroughGuard } from "./send";
@@ -1267,6 +1268,7 @@ function tick() {
     flushAlerts(now);
     void refreshLiveCard(now);
     tickAddons(now);
+    peerTick();
     tickMySide(now);
     holdSeal();
     checkDare(now);

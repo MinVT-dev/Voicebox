@@ -11,6 +11,14 @@ import { bullets, small } from "./format";
 import { VERSION } from "./types";
 
 const NEW: string[] = [
+    "The link: a keyholder's plugin now learns your collar and what you wear even if it went on before they installed the plugin",
+    "It happens by itself, silently, only between you and your keyholders, and the messages are deleted again",
+    "Right-click someone > Voicebox > Sync their look; \"Invite to sync\" on each keyholder; `!set peerShare` picks what they see",
+    "Two people who hold each other's keys: a command with nobody named is for nobody, until you add @me or @them",
+    "UPDATING.md in the repo says how to update the plugin, whichever way you installed it"
+];
+
+const V101: string[] = [
     "Gags: yawning, robot stutter and sing-song; a silly word pack",
     "`!whisper 5`: a keyholder grants clear words each hour, written ~like this",
     "`!month` wraps up your month; lock and collar time show as bars",
@@ -29,6 +37,7 @@ const V100: string[] = [
 ];
 
 const OLDER: [version: string, lines: string[]][] = [
+    ["10.1", V101],
     ["10.0", V100],
     ["9.9", ["Two owners: `!owners` (week, log), `!ownerrole`, and a task they both have to `!approve` (one yes pays half)", "A joint anniversary at 30 days, and a log of who named whom", "`!pin` a line on their status, `!snooze` waiting commands, `!howareyou`, and `!remind` on your own screen", "`!flip`, `!diceduel` and `!rps` for minutes; a `!praisejar` that opens on Sundays; a `!treats` jar", "`!shop` and `!buy` with coins from stickers, `!walk` streaks, a `!diary`, a `!toybox` and a `!licence`", "`!quiz`, `!quests`, `!kind`, `!petshow`, `!level`, 40 `!badges` and a monthly `!season`", "`!theme` worlds (maid cafe, detective, space, keep, garden, cat cafe, coven, ninja, cabin), `!memory` cards and `!party`", "An OpenShock addon (vibrate and sound by default, shock only when you switch it on), and Intiface now sits on the Addons tab"]],
     ["9.8", ["Deer and raccoon pets, a pet bed, `!dash`, `!double`, `!capture`", "A drawn padlock, bubbles and a taskbar bar; two collar owners with `!coowner`"]],

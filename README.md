@@ -6,8 +6,8 @@ your outgoing messages come out garbled. Keyholders you choose can lock the gag 
 Only use it with adults who have agreed to it. Client mods are against Discord's terms, and automatic replies and
 edits add to the risk: use it at your own risk.
 
-**[Features](#features)** · **[Install](#install)** · **[First steps](#first-steps)** · **[Getting out](#getting-out)** ·
-**[Changelog](CHANGELOG.md)**
+**[Features](#features)** · **[Install](#install)** · **[Updating](UPDATING.md)** · **[First steps](#first-steps)** ·
+**[Using it with others](#using-it-with-other-people)** · **[Getting out](#getting-out)** · **[Changelog](CHANGELOG.md)**
 
 ## Features
 
@@ -30,6 +30,11 @@ edits add to the risk: use it at your own risk.
 **Games and life**
 - Scenes, ranks, check-ups, confessions, pacts, auctions and dice.
 - Pets with care meters and tricks, toys with patterns, a coin shop, badges, streaks and a monthly wrap-up.
+
+**Together**
+- Your keyholders' plugins learn your collar and what you wear by themselves, even if it went on before they installed
+  Voicebox, and draw it on your avatar. Silent, only between you and them, and you can switch it off.
+- A command typed between two people who hold each other's keys has to say who it is for, so it never runs on both.
 
 **Phone and extras**
 - Your `!` commands work from your phone; other messages sent there while you're gagged are gagged afterwards.
@@ -113,16 +118,16 @@ See [what differs](#platforms).
 
 ### Updating
 
-In your `Vencord` folder, then restart Discord:
+**[UPDATING.md](UPDATING.md)** has the whole guide: checking your version, updating with git, what to do when git
+complains, and going back. The short version, in your `Vencord` folder, then restart Discord completely:
 
 ```sh
-git pull
-pnpm install --frozen-lockfile
 git -C src/userplugins/voicebox pull
 pnpm build
 ```
 
-Your settings and keyholders stay. `!backup save` keeps a copy first if you want one.
+Your settings, keyholders and locks stay. `!backup save` keeps a copy first if you want one. If you and a keyholder both
+use Voicebox, both of you should update.
 
 ### Removing
 
@@ -149,6 +154,28 @@ Some commands worth knowing:
 | `!month`, `!usage`, `!whatsnew` | your month, your most used commands, what changed |
 | `!config` (keyholder) | which of your settings they may change, with what each does |
 
+## Using it with other people
+
+Voicebox works with only you running it: your keyholders can type commands without installing anything. If they run it
+too, the two plugins can talk, so their screen shows what is worn on you.
+
+- **What happens:** when you start Discord while collared or locked, your plugin invites each keyholder's plugin (at most
+  once a week each) to ask for your look. Opening your chat also makes their plugin ask, when what it knows is old. Yours
+  answers, and keeps them up to date for two days. It all travels as silent messages in your direct chat with them, each
+  one a tiny dot, deleted again a few seconds later.
+- **Who:** only people you made keyholders, and only in a direct chat with them. Nobody else gets an answer, and a look
+  from anybody you didn't ask is ignored.
+- **What:** the collar (how it looks, who holds it, when it ends); and, unless you chose less, the gag, gear, colours,
+  accessories and lock time. Never a word anybody wrote, never your settings.
+- **Control:** `!set peerShare` is `off`, `collar` or `everything`; `!set peerHello off` stops the weekly invitation;
+  `!set peerAsk off` stops your plugin asking others. Right-click someone → **Voicebox → Sync their look** asks at once;
+  **Invite to sync** is on each keyholder in the Keys tab. The Health tab says what was shared and with whom.
+- **Two people who hold each other's keys:** in their chat, a command with nobody named is for nobody. Say
+  `!gag @them` or `!gag @me`. Questions like `!status` work as before.
+- **Risk:** these are messages sent by your client without you typing them. They are few, silent, and only to people you
+  chose, but Discord's terms don't allow client mods, and automatic messages add to that. If that worries you, set
+  `peerShare` to `off`.
+
 ## Getting out
 
 While the safeword is on (the default), `/safeword`, `!safeword`, or the safeword button in the panel or the plugin
@@ -169,8 +196,9 @@ Whether it's on or off, every lock ends at its hard release (24 hours by default
 - **Your own commands** never undo more than your safeword could, and never let your words past your own gag.
 - **A collar** stays when a lock ends. Its holder can take it off; so can its time limit, your safeword (unless you
   chose steel that stays) and removing that keyholder.
-- **Privacy:** Voicebox talks to no other plugins and to nothing beyond Discord, except the add-ons you switch on, each
-  to the one service you gave it. Their keys are kept in your local settings and never typed into a chat.
+- **Privacy:** Voicebox talks to nothing beyond Discord, except the add-ons you switch on, each to the one service you gave
+  it. It talks to your keyholders' plugins as described [above](#using-it-with-other-people), and you can switch that off.
+  Add-on keys are kept in your local settings and never typed into a chat.
 
 ## What it cannot enforce
 
