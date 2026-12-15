@@ -158,15 +158,16 @@ export function handleFrame(message: { channel_id: string; content?: string; aut
         case "look": {
             const ask = frame.id ? asks.get(frame.id) : undefined;
             const answered = !!ask && ask.to === from;
-            // an answer to something asked, or an update from somebody whose key you hold
-            if (!answered && !(from in wearers)) return;
+            // an answer to something asked, or an update from somebody whose key you hold or whose look you accepted
+            if (!answered && !(from in wearers) && !(from in settings.store.heldCollars)) return;
             if (answered) {
                 clearTimeout(ask!.timer);
                 asks.delete(frame.id);
                 remove(ask!.channelId, ask!.sent, Math.min(2000, peerTuning.deleteMs));
             }
             store(from, frame.look, now);
-            if (answered && !(from in settings.store.wearers)) saveWearers({ ...settings.store.wearers, [from]: now });
+            // who you hold keys for changes only when you pressed the button yourself: nothing that arrives can do it
+            if (answered && ask!.button && !(from in settings.store.wearers)) saveWearers({ ...settings.store.wearers, [from]: now });
             if (answered && ask!.button) showToast({ text: `Voicebox: synced with ${nameOf(from)}: ${lookSummary(frame.look, now)}.`, variant: "success" });
             return;
         }

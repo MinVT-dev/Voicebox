@@ -10237,17 +10237,17 @@ await test("v102: when you start collared, your keyholders' plugins are invited,
     globalThis.store.peerHello = true;
     globalThis.store.peerHelloAt = {};
     peerRt.autoHello();
-    await wait();
+    await pause(30);
     assert.deepEqual(framesIn("900").map(f => f.t), ["hello"]);
     assert.equal(postsTo("900")[0].body.flags, 4096);
     assert.ok(globalThis.store.peerHelloAt["7"] > 0);
     sent.length = 0;
     peerRt.autoHello();
-    await wait();
+    await pause(30);
     assert.equal(postsTo("900").length, 0, "not again this week");
     globalThis.store.peerHelloAt = { 7: Date.now() - 8 * 24 * HOUR };
     peerRt.autoHello();
-    await wait();
+    await pause(30);
     assert.equal(postsTo("900").length, 1, "next week, yes");
     linkEnd();
 });
@@ -10267,7 +10267,7 @@ await test("v102: nothing is said when nothing is worn, or when it is switched o
     await wait();
     sent.length = 0;
     peerRt.autoHello();
-    await wait();
+    await pause(30);
     assert.equal(postsTo("900").length, 0, JSON.stringify(sent));
     linkEnd();
 });
@@ -10376,6 +10376,32 @@ await test("v102: a link message that can't be deleted is tried again, and the r
     } finally {
         globalThis.rest.del = real;
     }
+    linkEnd();
+});
+// ---- V10.2: an invitation never changes who you hold keys for ----
+await test("v102: a friend's invitation draws their collar but never makes them somebody you hold", async () => {
+    await linkSetup();
+    globalThis.friends = ["8"];
+    linkFrom("8", { t: "hello" }, "910");
+    await wait();
+    const [ask] = framesIn("910");
+    assert.equal(ask.t, "ask");
+    const look = peer.lookOf(lookedAt(), Date.now(), "everything");
+    linkFrom("8", { t: "look", id: ask.id, look }, "910");
+    assert.ok(globalThis.store.heldCollars["8"], "what they shared is drawn");
+    assert.deepEqual(globalThis.store.wearers, {}, "but your commands in their chat still mean what they meant");
+    // and what they push later is still taken, since you accepted them once
+    linkFrom("8", { t: "look", id: "", look: peer.lookOf(lookedAt({ accessories: ["tail"] }), Date.now(), "everything") }, "910");
+    assert.deepEqual(globalThis.store.heldCollars["8"].look.a, ["tail"]);
+    assert.deepEqual(globalThis.store.wearers, {});
+    linkEnd();
+});
+await test("v102: only a press of the button makes somebody you hold", async () => {
+    await linkSetup();
+    peerRt.askLook("8", true);
+    await wait();
+    linkFrom("8", { t: "look", id: framesIn("910")[0].id, look: peer.lookOf(lookedAt(), Date.now(), "everything") }, "910");
+    assert.ok("8" in globalThis.store.wearers);
     linkEnd();
 });
 plugin.stop();
