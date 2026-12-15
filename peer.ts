@@ -14,7 +14,7 @@ import { ChannelType } from "@vencord/discord-types/enums";
 import { ChannelStore, RelationshipStore, RestAPI, showToast, UserStore } from "@webpack/common";
 
 import {
-    decodeFrame, fitFrame, HELLO_BATCH, HELLO_EVERY_MS, Look, lookOf, lookSummary, mayAnswer, mayAsk, needsAsk, newBook, noteAnswer, noteAsk, notePush, PeerMessage, pushTargets, ShareLevel, SUB_MS
+    addLink, decodeFrame, fitFrame, HELLO_BATCH, HELLO_EVERY_MS, LinkEntry, Look, lookOf, lookSummary, mayAnswer, mayAsk, needsAsk, newBook, noteAnswer, noteAsk, notePush, PeerMessage, pushTargets, ShareLevel, SUB_MS, syncAllTargets, wearerRows
 } from "./core/peer";
 import { internalMarks, internalRequest } from "./guard";
 import { saveHeldCollars, savePeerHello, saveWearers, settings } from "./settings";
@@ -41,6 +41,24 @@ let opened: string | undefined;
 let lastLevel: ShareLevel | undefined;
 let count = 0;
 
+// ---- what the link did, for the panel ----
+
+let linkLog: LinkEntry[] = [];
+const logListeners = new Set<() => void>();
+export const getLinkLog = (): readonly LinkEntry[] => linkLog;
+export const subscribeLink = (listener: () => void) => {
+    logListeners.add(listener);
+    return () => void logListeners.delete(listener);
+};
+export function clearLinkLog() {
+    linkLog = [];
+    logListeners.forEach(listener => listener());
+}
+function note(dir: "sent" | "got", kind: string, who: string, why?: string) {
+    linkLog = addLink(linkLog, { at: Date.now(), dir, kind, who, ...why ? { note: why } : {} });
+    logListeners.forEach(listener => listener());
+}
+
 const level = (): ShareLevel => settings.store.peerShare as ShareLevel;
 const me = () => UserStore.getCurrentUser()?.id;
 
@@ -55,6 +73,7 @@ function later(run: () => void, ms: number) {
 
 export function startPeer() {
     book = newBook();
+    linkLog = [];
     sentLook.clear();
     opened = undefined;
     lastLevel = undefined;
@@ -85,11 +104,13 @@ function post(channelId: string, message: PeerMessage): Promise<string | undefin
     if (!content) return Promise.resolve(undefined);
     // the plugin's own: no gag, rule or counting applies to it
     internalMarks.add(channelId, content, Date.now());
+    note("sent", message.t, partnerOf(channelId) ?? channelId);
     const body = { content, flags: SILENT, nonce: `${Date.now()}${count = (count + 1) % 1000}`, allowed_mentions: { parse: [], replied_user: false } };
     return Promise.resolve((RestAPI as any).post(internalRequest({ url: `/channels/${channelId}/messages`, body })))
         .then(response => response?.body?.id as string | undefined)
         .catch(error => {
             logger.warn("Could not send a link message", error);
+            note("sent", message.t, partnerOf(channelId) ?? channelId, "failed");
             return undefined;
         });
 }
@@ -138,17 +159,21 @@ function store(userId: string, look: Look | null, now: number) {
 /** a message that carries a frame, read by the plugin and nobody else */
 export function handleFrame(message: { channel_id: string; content?: string; author?: { id: string; }; }) {
     const from = message.author?.id;
-    // only in a direct chat with that very person
-    if (!from || from === me() || partnerOf(message.channel_id) !== from) return;
+    if (!from || from === me()) return;
     const frame = decodeFrame(message.content);
     if (!frame) return;
+    // only in a direct chat with that very person
+    if (partnerOf(message.channel_id) !== from) return note("got", frame.t, from, "ignored: not in a direct chat with them");
     const now = Date.now();
     const { keyholders, wearers } = settings.store;
 
     switch (frame.t) {
         case "ask": {
             // only a keyholder gets an answer, and only while sharing is on
-            if (level() === "off" || !(from in keyholders) || !mayAnswer(book, from, now)) return;
+            if (level() === "off") return note("got", "ask", from, "ignored: sharing is off");
+            if (!(from in keyholders)) return note("got", "ask", from, "ignored: not a keyholder");
+            if (!mayAnswer(book, from, now)) return note("got", "ask", from, "ignored: too often");
+            note("got", "ask", from);
             noteAnswer(book, from, now);
             const look = currentLook(now);
             sentLook.set(from, JSON.stringify(look));
@@ -159,13 +184,14 @@ export function handleFrame(message: { channel_id: string; content?: string; aut
             const ask = frame.id ? asks.get(frame.id) : undefined;
             const answered = !!ask && ask.to === from;
             // an answer to something asked, or an update from somebody whose key you hold or whose look you accepted
-            if (!answered && !(from in wearers) && !(from in settings.store.heldCollars)) return;
+            if (!answered && !(from in wearers) && !(from in settings.store.heldCollars)) return note("got", "look", from, "ignored: nobody asked");
             if (answered) {
                 clearTimeout(ask!.timer);
                 asks.delete(frame.id);
                 remove(ask!.channelId, ask!.sent, Math.min(2000, peerTuning.deleteMs));
             }
             store(from, frame.look, now);
+            note("got", "look", from, frame.look ? "kept" : "nothing worn");
             // who you hold keys for changes only when you pressed the button yourself: nothing that arrives can do it
             if (answered && ask!.button && !(from in settings.store.wearers)) saveWearers({ ...settings.store.wearers, [from]: now });
             if (answered && ask!.button) showToast({ text: `Voicebox: synced with ${nameOf(from)}: ${lookSummary(frame.look, now)}.`, variant: "success" });
@@ -173,12 +199,15 @@ export function handleFrame(message: { channel_id: string; content?: string; aut
         }
         case "hello": {
             // an invitation from a friend or somebody already tied to you here
-            if (!settings.store.peerAsk) return;
+            if (!settings.store.peerAsk) return note("got", "hello", from, "ignored: asking is off");
             const known = from in wearers || from in keyholders || !!RelationshipStore?.isFriend?.(from);
-            if (known) askLook(from, false);
+            if (!known) return note("got", "hello", from, "ignored: not a friend");
+            note("got", "hello", from);
+            askLook(from, false);
             return;
         }
         case "bye": {
+            note("got", "bye", from);
             if (from in settings.store.heldCollars) {
                 const { [from]: _, ...rest } = settings.store.heldCollars;
                 saveHeldCollars(rest);
@@ -229,6 +258,14 @@ export function syncButton(userId: string) {
 
 export function inviteButton(userId: string) {
     showToast({ text: `Voicebox: ${inviteLook(userId)}`, variant: "default" });
+}
+
+/** Asks the plugins of those you hold keys for, a few at a time and one after the other. Returns how many will be asked. */
+export function syncAll(): number {
+    const rows = wearerRows(settings.store.wearers, settings.store.heldCollars, Object.keys(settings.store.keyholders), Date.now());
+    const targets = syncAllTargets(rows, HELLO_BATCH, false).filter(id => !!ChannelStore.getDMFromUserId(id));
+    targets.forEach((id, i) => later(() => void askLook(id, true), i * peerTuning.helloGapMs));
+    return targets.length;
 }
 
 /** Somebody you hold keys for spoke somewhere: their look is asked for again if what you know of it is old. */

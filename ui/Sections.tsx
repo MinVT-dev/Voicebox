@@ -15,6 +15,7 @@ import { addonHealth } from "../addons";
 import { writeLine } from "../core/drills";
 import { parseSchedule } from "../core/events";
 import { logText } from "../core/help";
+import { linkLine as entryLine } from "../core/peer";
 import { PUNISHMENT_LABELS, strikeForecast } from "../core/penalties";
 import { formatDuration } from "../core/text";
 import { GagState, PUNISHMENTS } from "../core/types";
@@ -22,9 +23,11 @@ import { askMercy, lockDefaults, notify, writeOffLines } from "../engine";
 import { guardRequestCount } from "../guard";
 import { Check, runHealthChecks, runSelfCheck, watchdogForPanel } from "../health";
 import { applyBackup, BACKUP_KEY, takeBackup } from "../owner";
+import { clearLinkLog, getLinkLog, subscribeLink } from "../peer";
 import { settings } from "../settings";
 import { getState, setState } from "../state";
 import { deviceStatus } from "../toyDevice";
+import { checkUpdate, updateStatus } from "../update";
 import { Pick, Section } from "./controls";
 
 type TextKey =
@@ -326,6 +329,22 @@ function linkLine(): string {
     return `Link between plugins: sharing ${peerShare === "off" ? "nothing" : peerShare === "collar" ? "my collar" : "everything I wear"}, ${peerAsk ? "asking" : "not asking"} others. ${heard.length ? `Last heard from: ${heard.join(", ")}.` : "Nobody has shared a look with you yet."}`;
 }
 
+/** every silent message the link sent or heard, newest first: who, what, and why when one was ignored */
+function LinkLogSection() {
+    const [, redraw] = useState(0);
+    useEffect(() => subscribeLink(() => redraw(n => n + 1)), []);
+    const log = [...getLinkLog()].reverse().slice(0, 30);
+    const name = (id: string) => settings.store.nicknames?.[id] || UserStore.getUser(id)?.username || id;
+    return (
+        <Section title="Link log">
+            <Paragraph>What your plugin sent to and heard from other plugins since it started. Nothing here is saved.</Paragraph>
+            {!log.length && <Paragraph>Nothing yet.</Paragraph>}
+            {log.map((entry, i) => <Paragraph key={i}>{new Date(entry.at).toLocaleTimeString()} {entryLine(entry, name)}</Paragraph>)}
+            {!!log.length && <Button size="small" variant="secondary" onClick={clearLinkLog}>Clear</Button>}
+        </Section>
+    );
+}
+
 function ConnectionsSection() {
     const rows = addonHealth();
     return (
@@ -343,6 +362,7 @@ export function HealthSection() {
     // looked at when this opens, and again when the self-check is run
     const look = () => void watchdogForPanel().then(setWatchdog);
     useEffect(look, []);
+    const [updates, setUpdates] = useState(updateStatus());
     return (<>
         <Section title="Health">
             {(full ?? runHealthChecks()).map(check => (
@@ -352,7 +372,9 @@ export function HealthSection() {
             <Paragraph>Watchdog (restarts Discord if it freezes or crashes): {watchdog.line}</Paragraph>
             <Paragraph>Last restart by the watchdog: {watchdog.lastRestart ?? "none in its log"}</Paragraph>
             {watchdog.hint && <Paragraph>{watchdog.hint}</Paragraph>}
+            <Paragraph>{updates}</Paragraph>
             <div className="vc-voicebox-row">
+                <Button variant="secondary" onClick={() => void checkUpdate(true).then(setUpdates)}>Check for updates now</Button>
                 <Button variant="secondary" onClick={() => {
                     setFull(runSelfCheck());
                     look();
@@ -364,5 +386,6 @@ export function HealthSection() {
             </div>
         </Section>
         <ConnectionsSection />
+        <LinkLogSection />
     </>);
 }

@@ -2,6 +2,22 @@
 
 Newest first. What the plugin does today is in the [README](README.md).
 
+## V10.3
+
+- **Link log:** the Health tab lists what the link sent and heard since it started, with who and why when something was
+  ignored.
+- **Keyholder dashboard:** your wearers by how lately their plugin was heard, what each says they wear, a **Sync all**
+  button (three at a time), and a side-by-side view for two people who hold each other's keys.
+- **Keyholder circle:** `!set circleChannel <id>` names a group chat or channel with all your keyholders. What would go
+  to one of them (the obedience ring, collar reports, notices, your safeword, asking for mercy) goes there instead, with
+  each keyholder pinged, and not your second account.
+- **Update check:** once a day your plugin reads the version number on GitHub and tells you once for each new one;
+  `!set updateCheck off` stops it, and the Health tab has a button.
+- **All settings tab:** every setting, found by name or by what it says, with stars and named setups kept in one
+  place. A change there follows the same rules as `!set`, including sealed switches.
+- **Home Assistant scenes:** name a scene for how you are held (`collared=scene.pink_room, free=scene.normal`); it is
+  switched on when that changes. Scenes only, and only for an admin's token.
+
 ## V10.2
 
 - **The link:** a keyholder's plugin now learns your collar and what you wear even when it went on before they installed

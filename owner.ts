@@ -17,13 +17,13 @@ import { addonLine } from "./addons";
 import { ConnectorId } from "./core/addons";
 import { Backup, makeBackup, readBackup } from "./core/backup";
 import { tryOn } from "./core/binding";
-import { BUNDLE_LIMIT, bundleForDay, fits, snapshot } from "./core/bundles";
+import { BUNDLE_LIMIT, BUNDLE_NAME, bundleForDay, fits, snapshot } from "./core/bundles";
 import { Command, Parsed } from "./core/commands";
 import { bullets, ICON, plural, small } from "./core/format";
 import { healthCard,startCard } from "./core/live";
 import { addEvent, describeEnd, isWearing, safewordWorks } from "./core/lock";
 import { petAccessoriesFor } from "./core/looks";
-import { COLLAR_LOCK, LIVE_SETTINGS, OWN_SETTINGS,PROOF_STEEL, SAFEWORD, searchSettings, SETTING_GROUPS, SettingValue, showValue, specOf } from "./core/ownSettings";
+import { COLLAR_LOCK, LIVE_SETTINGS, OWN_SETTINGS,PROOF_STEEL, readValue, SAFEWORD, searchSettings, SETTING_GROUPS, SettingValue, showValue, specOf } from "./core/ownSettings";
 import { pastYourGag, settingReaches } from "./core/pastGag";
 import { keysWouldOpen, permissionCard, PERMIT_USAGE, releaseWarning, setPermissions } from "./core/permits";
 import { changeAllowed } from "./core/sealed";
@@ -199,37 +199,58 @@ function set(context: Context) {
     if (key === COLLAR_LOCK) return collarLockSwitch(value as boolean | undefined, context);
     if (value === undefined) return mutter(describeSetting(key, here));
 
+    const verdict = refusal(key, value);
+    if ("deny" in verdict) return deny(verdict.deny);
+    value = verdict.value;
+
+    applySetting(key, value);
+    log(`Setting changed: ${key}.`);
+    notify(`Setting changed: ${key}.`);
+    const later = getState().lock && !LIVE_SETTINGS.has(key) ? " Your current lock keeps what it started with." : "";
+    answer(`\`${key}\` is now ${showValue(key, value, here)}.${later}`);
+}
+
+/** Whether a setting may change to this now, and to what: the same for a command and for the panel. */
+function refusal(key: string, value: SettingValue): { deny: string; } | { value: SettingValue; } {
     const { lock } = getState();
     const needed = key === "threeKeys" ? 3 : 2;
     if ((key === "twoKeys" || key === "threeKeys") && value && lock && Object.values(settings.store.keyholders).filter(p => p.release).length < needed)
-        return deny(`${needed === 3 ? "Three" : "Two"} keys needs ${needed} keyholders who may release you.`);
+        return { deny: `${needed === 3 ? "Three" : "Two"} keys needs ${needed} keyholders who may release you.` };
     if ((key === "twoKeys" || key === "threeKeys") && value && keysWouldOpen(getState(), settings.store.collarHolderOnly))
-        return deny("Keys can't be added to a running lock while only your collar's holder may loosen. Choose them before the lock starts.");
+        return { deny: "Keys can't be added to a running lock while only your collar's holder may loosen. Choose them before the lock starts." };
 
     // like the safeword switch: widening what your own commands undo waits until you're free
     if (key === "ownCommands" && value && isWearing(getState(), Date.now()))
-        return deny("Your own commands can only be switched on again when you aren't gagged, restrained or collared.");
+        return { deny: "Your own commands can only be switched on again when you aren't gagged, restrained or collared." };
 
     if (key === "petNameServers" && value) {
         const have = splitList(settings.store.petNameServers);
         const wrong = splitList(String(value)).filter(id => !have.includes(id)).map(notAServer).find(Boolean);
-        if (wrong) return deny(wrong);
+        if (wrong) return { deny: wrong };
     }
     // while sealed, naming a server adds it to the list; nothing is ever taken off
     if (key === "petNameServers" && value && sealedNow()) {
         const have = splitList(settings.store.petNameServers);
         value = [...new Set([...have, ...splitList(String(value))])].join(", ");
-        if (value === have.join(", ")) return deny("Sealed switches: while you're locked or collared, pet name servers can only be added.");
+        if (value === have.join(", ")) return { deny: "Sealed switches: while you're locked or collared, pet name servers can only be added." };
     }
 
     if (sealedNow() && !changeAllowed(key, (settings.store as any)[key], value))
-        return deny("Sealed switches: while you're locked or collared, your settings can only get tighter.");
+        return { deny: "Sealed switches: while you're locked or collared, your settings can only get tighter." };
+    return { value };
+}
 
-    applySetting(key, value);
+/** A setting changed from the panel: the words typed or chosen are read and checked exactly as a command's would be. */
+export function changeSetting(key: string, raw: string): { ok: boolean; text: string; } {
+    if (key === SAFEWORD || key === PROOF_STEEL || key === COLLAR_LOCK) return { ok: false, text: "That one has its own switch in the Safety tab." };
+    if (!(key in OWN_SETTINGS)) return { ok: false, text: `There's no setting called ${key}.` };
+    const read = readValue(specOf(key), raw);
+    if (!read.ok) return { ok: false, text: `${key} takes ${read.hint}.` };
+    const verdict = refusal(key, read.value);
+    if ("deny" in verdict) return { ok: false, text: verdict.deny };
+    applySetting(key, verdict.value);
     log(`Setting changed: ${key}.`);
-    notify(`Setting changed: ${key}.`);
-    const later = lock && !LIVE_SETTINGS.has(key) ? " Your current lock keeps what it started with." : "";
-    answer(`\`${key}\` is now ${showValue(key, value, here)}.${later}`);
+    return { ok: true, text: `${key} is now ${showValue(key, verdict.value, true)}.` };
 }
 
 function applySetting(key: string, value: SettingValue) {
@@ -379,6 +400,24 @@ export function applyBundle(name: string): { changed: number; held: number; } | 
     return { changed, held };
 }
 
+/** Keeps every setting as it is now under a name. Says what happened. */
+export function saveBundleAs(name: string): string {
+    const bundles = settings.store.modes ?? {};
+    if (!BUNDLE_NAME.test(name)) return "A name is letters, numbers, _ and -, up to 20 of them.";
+    if (!(name in bundles) && Object.keys(bundles).length >= BUNDLE_LIMIT) return `There's room for ${BUNDLE_LIMIT} bundles: delete one first.`;
+    const saved = snapshot(key => (settings.store as any)[key]);
+    saveModes({ ...bundles, [name]: saved });
+    return `Bundle \`${name}\` saved: ${Object.keys(saved).length} settings.`;
+}
+
+export function deleteBundleNamed(name: string): string {
+    const bundles = settings.store.modes ?? {};
+    if (!(name in bundles)) return `No bundle is called \`${name}\`.`;
+    const { [name]: _, ...rest } = bundles;
+    saveModes(rest);
+    return `Bundle \`${name}\` deleted.`;
+}
+
 function bundle({ command, answer, mutter }: Context) {
     const bundles = settings.store.modes ?? {};
     const name = command.macroName;
@@ -386,18 +425,8 @@ function bundle({ command, answer, mutter }: Context) {
         const names = Object.entries(bundles).map(([key, values]) => `\`${key}\` · ${Object.keys(values).length} settings`);
         return mutter(["**Bundles**", ...bullets(names.length ? names : ["None saved yet."]), small("`!bundle save name`, `!bundle name`, `!bundle delete name`")].join("\n"));
     }
-    if (command.action === "save") {
-        if (!(name! in bundles) && Object.keys(bundles).length >= BUNDLE_LIMIT) return mutter(`There's room for ${BUNDLE_LIMIT} bundles: delete one first.`);
-        const saved = snapshot(key => (settings.store as any)[key]);
-        saveModes({ ...bundles, [name!]: saved });
-        return answer(`Bundle \`${name}\` saved: ${Object.keys(saved).length} settings.`);
-    }
-    if (command.action === "delete") {
-        if (!(name! in bundles)) return mutter(`No bundle is called \`${name}\`.`);
-        const { [name!]: _, ...rest } = bundles;
-        saveModes(rest);
-        return answer(`Bundle \`${name}\` deleted.`);
-    }
+    if (command.action === "save") return answer(saveBundleAs(name!));
+    if (command.action === "delete") return answer(deleteBundleNamed(name!));
     const result = applyBundle(name!);
     if (!result) return mutter(`No bundle is called \`${name}\`.`);
     log(`Bundle ${name} put back.`);

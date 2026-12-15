@@ -8,10 +8,11 @@ does not release you. If you want a copy anyway, type `!backup save` first.
 
 ## What version have I got?
 
-Open **Settings → Vencord → Plugins**: the line under **Voicebox** says `Voicebox V10.2` or whatever you have. In
+Open **Settings → Vencord → Plugins**: the line under **Voicebox** says `Voicebox V10.3` or whatever you have. In
 Discord, `!whatsnew` shows what the latest version changed.
 
-To see whether a newer one exists, in your Vencord folder:
+Voicebox also looks once a day on GitHub and tells you when a newer version is out (the **Health** tab has a button, and
+`!set updateCheck off` stops it). To check yourself, in your Vencord folder:
 
 ```sh
 git -C src/userplugins/voicebox fetch

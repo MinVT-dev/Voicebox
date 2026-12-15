@@ -38,9 +38,11 @@ edits add to the risk: use it at your own risk.
 
 **Phone and extras**
 - Your `!` commands work from your phone; other messages sent there while you're gagged are gagged afterwards.
-- Alerts to a second account.
+- Alerts to a second account, or to a chat with all your keyholders.
+- An **All settings** tab with search, stars and named setups, and an update check that reads one version number from GitHub
+  once a day (`!set updateCheck off` stops it).
 - Optional add-ons, all off until you switch them on: ntfy push, Chaster, EmlaLock, Home Assistant, OpenShock and
-  real toys through Intiface Central.
+  real toys through Intiface Central. Home Assistant can switch scenes to follow how you are held.
 
 ## Install
 
@@ -167,6 +169,11 @@ too, the two plugins can talk, so their screen shows what is worn on you.
   from anybody you didn't ask is ignored.
 - **What:** the collar (how it looks, who holds it, when it ends); and, unless you chose less, the gag, gear, colours,
   accessories and lock time. Never a word anybody wrote, never your settings.
+- **See it:** the Health tab has a link log of what was sent and heard, and why when something was ignored. The Keys tab
+  lists the people you hold keys for by how lately they were heard, with **Sync all** and a side-by-side view for two
+  people who hold each other's keys.
+- **A circle:** `!set circleChannel <id>` names a chat with all your keyholders. What would go to one of them goes there
+  instead, pinging each.
 - **Control:** `!set peerShare` is `off`, `collar` or `everything`; `!set peerHello off` stops the weekly invitation;
   `!set peerAsk off` stops your plugin asking others. Right-click someone → **Voicebox → Sync their look** asks at once;
   **Invite to sync** is on each keyholder in the Keys tab. The Health tab says what was shared and with whom.
@@ -197,7 +204,7 @@ Whether it's on or off, every lock ends at its hard release (24 hours by default
 - **A collar** stays when a lock ends. Its holder can take it off; so can its time limit, your safeword (unless you
   chose steel that stays) and removing that keyholder.
 - **Privacy:** Voicebox talks to nothing beyond Discord, except the add-ons you switch on, each to the one service you gave
-  it. It talks to your keyholders' plugins as described [above](#using-it-with-other-people), and you can switch that off.
+  it, and the once-a-day look at the version number on GitHub. It talks to your keyholders' plugins as described [above](#using-it-with-other-people), and you can switch that off.
   Add-on keys are kept in your local settings and never typed into a chat.
 
 ## What it cannot enforce

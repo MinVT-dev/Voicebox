@@ -12,6 +12,7 @@ import { BrowserWindow, IpcMainInvokeEvent, Notification } from "electron";
 
 import { allowedUrl, CONNECTOR_IDS, ConnectorId } from "./core/addons";
 import { DARK_TOAST } from "./core/dark";
+import { readVersion, UPDATE_URL } from "./core/update";
 
 CspPolicies["ws://127.0.0.1:*"] = ConnectSrc;
 CspPolicies["ws://localhost:*"] = ConnectSrc;
@@ -81,6 +82,37 @@ export async function tailscaleUp(_: IpcMainInvokeEvent): Promise<boolean | unde
         }));
     } catch {
         return undefined;
+    }
+}
+
+// ---- updates: one fixed address, read for one number ----
+
+/** The newest version published on GitHub. Sends nothing about you, follows no redirect, and reads a small answer only. */
+export async function updateCheck(_: IpcMainInvokeEvent): Promise<{ version?: string; error?: string; }> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), ADDON_TIMEOUT_MS);
+    try {
+        const response = await globalThis.fetch(UPDATE_URL, { method: "GET", headers: { accept: "text/plain" }, signal: controller.signal, redirect: "manual" });
+        if (response.status !== 200 || !response.body) return { error: `GitHub answered ${response.status}` };
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let text = "";
+        for (let total = 0; ;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            total += value.length;
+            if (total > 512 * 1024) {
+                await reader.cancel();
+                break;
+            }
+            text += decoder.decode(value, { stream: true });
+        }
+        const version = readVersion(text);
+        return version ? { version } : { error: "no version found" };
+    } catch (error) {
+        return { error: (error as { name?: string; })?.name === "AbortError" ? "no answer in time" : "couldn't be reached" };
+    } finally {
+        clearTimeout(timer);
     }
 }
 

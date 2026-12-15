@@ -147,6 +147,8 @@ export * as addonCore from "${plugdir}/core/addons.ts";
 export * as setup from "${plugdir}/core/setup.ts";
 export * as peer from "${plugdir}/core/peer.ts";
 export * as peerRt from "${plugdir}/peer.ts";
+export * as update from "${plugdir}/core/update.ts";
+export * as updateRt from "${plugdir}/update.ts";
 export * as fmt from "${plugdir}/core/format.ts";
 export * as stats from "${plugdir}/core/stats.ts";
 export * as queue from "${plugdir}/core/queue.ts";
@@ -169,6 +171,7 @@ export { saveKeyholders } from "${plugdir}/settings.tsx";
 export * as device from "${plugdir}/toyDevice.ts";
 export { ToysTab } from "${plugdir}/ui/Toys.tsx";
 export { applyBackup, takeBackup } from "${plugdir}/owner.ts";
+export * as ownerRt from "${plugdir}/owner.ts";
 export * as screenRules from "${plugdir}/core/screen.ts";
 export { runSelfCheck } from "${plugdir}/health.ts";
 export * as phoneActions from "${plugdir}/phoneActions.ts";
@@ -255,12 +258,15 @@ Object.assign(globalThis, {
     sendListeners: new Set(), editListeners: new Set(), interceptors: [], inputVolume: 100,
     // what the plugin tells its main-process half about pop-ups
     popups: [], shownPopups: [],
-    VencordNative: { pluginHelpers: { Voicebox: { setDarkPopups: async on => void globalThis.popups.push(on), addonRequest: async () => ({ status: 0, text: "", error: "not available here" }) } } }
+    VencordNative: { pluginHelpers: { Voicebox: { setDarkPopups: async on => void globalThis.popups.push(on), updateCheck: async () => { globalThis.updateCalls = (globalThis.updateCalls ?? 0) + 1; return globalThis.updateAnswer ?? { error: "off" }; }, addonRequest: async () => ({ status: 0, text: "", error: "not available here" }) } } }
 });
 
 const m = await import("data:text/javascript;base64," + Buffer.from(bundle.outputFiles[0].text).toString("base64"));
-const { peer, peerRt, life, scenes, extras, text, gags, commands,lock, actions, outgoing, network, types, penalties, events, templates, binding, phone, help, ownSettings, words, lag, calls, wardrobe, sealed, selfcheck, permits, pets, toys, toyTick, pastGag, dark, conduct, pieces, play, alerts, bp, pat, addonCore, setup, fmt, stats, queue, bundles, packs, preview, looks, companion, testPictures, liveCards, watchdogLine, conn, prof, addonRt, nativeSide, saveKeyholders, device,ToysTab, applyBackup, takeBackup, screenRules, runSelfCheck, drills, budget, collarArt, phoneActions, restraintsSync, extraCss, thinking, state, engine, plugin } = m;
+const { ownerRt, peer, peerRt, update, updateRt, life, scenes, extras, text, gags, commands,lock, actions, outgoing, network, types, penalties, events, templates, binding, phone, help, ownSettings, words, lag, calls, wardrobe, sealed, selfcheck, permits, pets, toys, toyTick, pastGag, dark, conduct, pieces, play, alerts, bp, pat, addonCore, setup, fmt, stats, queue, bundles, packs, preview, looks, companion, testPictures, liveCards, watchdogLine, conn, prof, addonRt, nativeSide, saveKeyholders, device,ToysTab, applyBackup, takeBackup, screenRules, runSelfCheck, drills, budget, collarArt, phoneActions, restraintsSync, extraCss, thinking, state, engine, plugin } = m;
 
+// nothing checks for updates on its own while the tests run
+updateRt.updateTuning.firstMs = 1e9;
+updateRt.updateTuning.everyMs = 1e9;
 let passed = 0;
 const failures = [];
 async function test(name, fn) {
@@ -1784,7 +1790,7 @@ await test("every setting can be reached by name, with the right kind", () => {
     const elsewhere = ["collarPair", "panel", "lockTemplates", "wearers", "heldCollars", "keyholders", "presets", "keyholderNames", "keyholderColours", "macros", "state", "gaggedChannelsJson", "alertAccount",
         // how to reach a service is never set from a chat: addresses, keys, tokens and what was saved from them
         "addonNtfyServer", "addonNtfyTopic", "addonNtfyStatusTopic", "addonEmlaUser", "addonEmlaKey", "addonChasterToken", "addonHaUrl", "addonHaToken", "addonHaEntities", "addonHaNotify", "addonOpenShockToken", "addonOpenShockShocker",
-        "addonTally", "profileTests", "addonApis", "modes", "nicknames", "peerHelloAt"];
+        "addonTally", "profileTests", "addonApis", "modes", "nicknames", "peerHelloAt", "updateInfo", "starredSettings", "addonHaScenes"];
     const kinds = { BOOLEAN: "switch", NUMBER: "number", SLIDER: "number", SELECT: "choice", STRING: "words" };
     for (const [key, setting] of Object.entries(globalThis.def)) {
         if (elsewhere.includes(key)) continue;
@@ -3958,7 +3964,7 @@ await test("every new command is in the help, and every page still fits one mess
     assert.match(allOwnHelp(), /!struggle/);
     for (const page of [...pages, help.ownHelp(), ...types.HELP_TOPICS.map(topic => help.ownHelp(topic))])
         assert.ok(fmt.splitCard(page).every(part => part.length <= 2000), `${page.length}: ${page.slice(0, 60)}`);
-    assert.equal(types.VERSION, "10.2");
+    assert.equal(types.VERSION, "10.3");
     assert.ok(plugin.description.includes(`V${types.VERSION}.`), "the plugin list says the same version");
 });
 // ---- V5 batch F: self-check, log file and phone reactions ----
@@ -5151,7 +5157,7 @@ await test("v7: the panel's Toys page stops everything and takes a made toy away
     assert.equal(state.getState().customToys, undefined);
 });
 await test("v7: version, help page and your own help name the toys", () => {
-    assert.equal(types.VERSION, "10.2");
+    assert.equal(types.VERSION, "10.3");
     const page = help.ownHelp("toys");
     assert.ok(page.length < 2000, String(page.length));
     assert.match(page, /!toy stop/);
@@ -8424,9 +8430,9 @@ await test("v96: the watchdog's last restart and how to start it are known", () 
     assert.equal(t(undefined, NOW).hint, undefined);
 });
 await test("v97: the version is 9.7 everywhere it shows", () => {
-    assert.equal(types.VERSION, "10.2");
-    assert.ok(help.keyholderHelp(types.DEFAULT_PERMISSIONS).startsWith("**Voicebox V10.2**"));
-    assert.ok(plugin.description.includes("V10.2."));
+    assert.equal(types.VERSION, "10.3");
+    assert.ok(help.keyholderHelp(types.DEFAULT_PERMISSIONS).startsWith("**Voicebox V10.3**"));
+    assert.ok(plugin.description.includes("V10.3."));
 });
 await test("v96: counts read as 1 day and 2 days, with no (s) anywhere", () => {
     assert.deepEqual([fmt.plural(1, "day"), fmt.plural(2, "day"), fmt.plural(0, "day"), fmt.plural(1, "key", "keys")], ["1 day", "2 days", "0 days", "1 key"]);
@@ -8436,7 +8442,7 @@ await test("v96: counts read as 1 day and 2 days, with no (s) anywhere", () => {
 });
 await test("v96: your help comes in three pages, most used first, topics one per line", () => {
     const one = help.ownHelp();
-    assert.match(one, /^\*\*Voicebox V10\.2\*\* · your commands/);
+    assert.match(one, /^\*\*Voicebox V10\.3\*\* · your commands/);
     assert.equal(one.split("\n").filter(l => l.startsWith("- ")).length, 8);
     assert.match(one, /-# Page 1 of 3 · `!help 2`/);
     const two = help.ownHelp(undefined, 2);
@@ -8561,7 +8567,7 @@ await test("v96: a mystery box draws common or rare pieces, and says which only 
 });
 await test("v96: what's new is a card anyone may ask for", () => {
     const out = run(types.emptyState(), "!whatsnew", holder());
-    assert.match(out.reply, /^\*\*What's new in V10.2\*\*\n- /);
+    assert.match(out.reply, /^\*\*What's new in V10.3\*\*\n- /);
 });
 await test("v96: your pet accessories are yours to choose per pet", () => {
     assert.deepEqual(looks.petAccessoriesFor("kitten=ears,bell; puppy=tail", "kitten"), ["ears", "bell"]);
@@ -8984,12 +8990,12 @@ const paired = () => run(run(locked(), "!collar steel 2d", A, cfg).state, "!coow
 const seq = values => { let i = 0; return () => values[i++ % values.length]; };
 const SUN = NOW + ((7 - new Date(NOW).getDay()) % 7) * types.DAY;
 await test("v10: the version and the whatsnew card", () => {
-    assert.equal(types.VERSION, "10.2");
+    assert.equal(types.VERSION, "10.3");
     const card = run(types.emptyState(), "!whatsnew").reply;
-    assert.match(card, /V10.2/);
-    for (const word of ["link", "Sync their look", "@me", "UPDATING.md"]) assert.ok(card.includes(word), word);
+    assert.match(card, /V10.3/);
+    for (const word of ["Link log", "circle", "scenes", "All settings"]) assert.ok(card.includes(word), word);
     const all = run(types.emptyState(), "!whatsnew all").reply;
-    assert.ok(all.includes("V10.1") && all.includes("!whisper") && all.includes("V10.0") && all.includes("!scene") && all.includes("V9.9") && all.includes("V7") && all.length > card.length);
+    assert.ok(all.includes("V10.2") && all.includes("UPDATING.md") && all.includes("V10.1") && all.includes("!whisper") && all.includes("V10.0") && all.includes("!scene") && all.includes("V9.9") && all.includes("V7") && all.length > card.length);
     assert.ok(fmt.splitCard(all).every(part => part.length <= 1900));
 });
 await test("owners: the card, labels, week and log", () => {
@@ -10403,6 +10409,288 @@ await test("v102: only a press of the button makes somebody you hold", async () 
     linkFrom("8", { t: "look", id: framesIn("910")[0].id, look: peer.lookOf(lookedAt(), Date.now(), "everything") }, "910");
     assert.ok("8" in globalThis.store.wearers);
     linkEnd();
+});
+// ---- V10.3: the link log ----
+await test("v103: the link log keeps the latest entries and reads them in words", () => {
+    let log = [];
+    for (let i = 0; i < 130; i++) log = peer.addLink(log, { at: NOW + i, dir: "sent", kind: "ask", who: "8" });
+    assert.equal(log.length, 100);
+    assert.equal(log[0].at, NOW + 30);
+    const name = id => ({ 8: "Kit" })[id] ?? id;
+    assert.equal(peer.linkLine({ at: NOW, dir: "sent", kind: "ask", who: "8" }, name), "↑ ask to Kit");
+    assert.equal(peer.linkLine({ at: NOW, dir: "got", kind: "look", who: "8", note: "kept" }, name), "↓ look from Kit (kept)");
+    assert.equal(peer.linkLine({ at: NOW, dir: "got", kind: "ask", who: "9", note: "ignored: not a keyholder" }, name), "↓ ask from 9 (ignored: not a keyholder)");
+});
+await test("v103: everything the link sends and hears is written down, with why when it was ignored", async () => {
+    await linkSetup();
+    linkFrom("7", { t: "ask", id: "g1" });
+    linkFrom("8", { t: "ask", id: "g2" }, "910");
+    await pause(20);
+    const log = peerRt.getLinkLog().map(e => `${e.dir} ${e.kind} ${e.who}${e.note ? " " + e.note : ""}`);
+    assert.ok(log.includes("got ask 7"), JSON.stringify(log));
+    assert.ok(log.includes("sent look 7"), JSON.stringify(log));
+    assert.ok(log.some(line => line.startsWith("got ask 8 ignored")), JSON.stringify(log));
+    assert.ok(peerRt.getLinkLog().every(entry => entry.at > 0));
+    peerRt.clearLinkLog();
+    assert.deepEqual(peerRt.getLinkLog(), []);
+    linkEnd();
+});
+// ---- V10.3: the keyholder dashboard and the pair panel ----
+await test("v103: the dashboard lists who you hold, freshest first, with what is known and who is paired", () => {
+    const look = peer.lookOf(lookedAt(), NOW, "everything");
+    const held = { 8: { level: "steel", until: NOW + 1000, look, at: NOW - 5 * MINUTE }, 9: { level: "leather", until: NOW + 1000 }, 10: { level: "steel", until: NOW + 1000, look, at: NOW - 3 * HOUR } };
+    const rows = peer.wearerRows({ 8: 1, 9: 1, 10: 1, 11: 1 }, held, ["10"], NOW);
+    assert.deepEqual(rows.map(r => r.id), ["8", "10", "9", "11"], "freshest first, never synced last");
+    assert.equal(rows[0].mutual, false);
+    assert.equal(rows[1].mutual, true, "they hold your keys too");
+    assert.equal(rows[0].stale, false);
+    assert.equal(rows[1].stale, true, "three hours is old");
+    assert.match(rows[0].summary, /steel/);
+    assert.match(rows[2].summary, /collar only/);
+    assert.equal(rows[3].summary, "Not synced yet");
+    assert.equal(rows[3].at, undefined);
+});
+await test("v103: syncing everybody asks the stalest first, a few at a time", () => {
+    const rows = peer.wearerRows({ 1: 1, 2: 1, 3: 1, 4: 1, 5: 1 }, { 1: { at: NOW - HOUR }, 2: { at: NOW - 5 * MINUTE }, 3: { at: NOW - 2 * HOUR }, 4: { at: NOW } }, [], NOW);
+    assert.deepEqual(peer.syncAllTargets(rows, 3), ["5", "3", "1"], "never synced, then the oldest");
+    assert.deepEqual(peer.syncAllTargets(rows, 1), ["5"]);
+    assert.equal(peer.syncAllTargets(rows, 9, false).length, 5, "a press of the button asks everybody, fresh or not");
+});
+await test("v103: 'Sync all' asks each wearer one after the other, and says how many", async () => {
+    await linkSetup();
+    Object.assign(peerRt.peerTuning, { helloGapMs: 10 });
+    Object.assign(globalThis.channels, { 911: { type: 1, recipients: ["11"] }, 912: { type: 1, recipients: ["12"] }, 913: { type: 1, recipients: ["13"] }, 914: { type: 1, recipients: ["14"] } });
+    globalThis.dmOf = { 8: "910", 11: "911", 12: "912", 13: "913", 14: "914" };
+    globalThis.store.wearers = { 8: 1, 11: 1, 12: 1, 13: 1, 14: 1 };
+    const count = peerRt.syncAll();
+    assert.equal(count, 3, "no more than three at once");
+    await pause(5);
+    assert.ok(sent.filter(s => s.m === "post").length <= 1, "one at a time");
+    await pause(80);
+    assert.equal(sent.filter(s => s.m === "post").length, 3);
+    for (const id of [911, 912, 913, 914]) delete globalThis.channels[id];
+    linkEnd();
+});
+// ---- V10.3: the keyholder circle ----
+const CIRCLE = "123456789012345678", ALT55 = "55555555555555555";
+const circleSetup = async () => {
+    await linkSetup();
+    globalThis.channels[CIRCLE] = { type: 3 };
+    const perms = (release) => ({ ...types.DEFAULT_PERMISSIONS, release });
+    Object.assign(globalThis.store, { circleChannel: CIRCLE, alertAccount: ALT55, keyholders: { 7: perms(true), 11: perms(false), 12: perms(true), [ALT55]: perms(true) } });
+    sent.length = 0;
+};
+const circleEnd = () => {
+    delete globalThis.channels[CIRCLE];
+    Object.assign(globalThis.store, { circleChannel: "", alertAccount: "" });
+    linkEnd();
+};
+await test("v103: with a circle set, a line for one keyholder goes to the circle and pings all of them, not your second account", async () => {
+    await circleSetup();
+    assert.equal(engine.sendPlain("7", "[Voicebox] The obedience ring filled."), true);
+    await wait();
+    assert.equal(postsTo("900").length, 0, "no private message as well");
+    const posts = postsTo(CIRCLE);
+    assert.equal(posts.length, 1);
+    assert.deepEqual(posts[0].body.allowed_mentions.users.sort(), ["11", "12", "7"]);
+    assert.match(posts[0].body.content, /<@7> <@11> <@12> .*The obedience ring filled\./);
+    assert.ok(!posts[0].body.content.includes(ALT55));
+    circleEnd();
+});
+await test("v103: an unknown or empty circle changes nothing", async () => {
+    await circleSetup();
+    globalThis.store.circleChannel = "999999999999999999";
+    assert.equal(engine.sendPlain("7", "[Voicebox] one"), true);
+    globalThis.store.circleChannel = "";
+    assert.equal(engine.sendPlain("7", "[Voicebox] two"), true);
+    await wait();
+    assert.equal(postsTo(CIRCLE).length, 0);
+    assert.equal(postsTo("900").length, 2, "they go to the keyholder's own chat, as before");
+    circleEnd();
+});
+await test("v103: asking for mercy goes to the circle too, pinging those who may release you", async () => {
+    await circleSetup();
+    state.setState(liveFull());
+    const answer = engine.askMercy();
+    await wait();
+    assert.match(answer, /Asked/);
+    const posts = postsTo(CIRCLE);
+    assert.equal(posts.length, 1, JSON.stringify(sent.map(s => s.url)));
+    assert.deepEqual(posts[0].body.allowed_mentions.users.sort(), ["12", "7"]);
+    assert.match(posts[0].body.content, /mercy/);
+    assert.match(posts[0].body.content, /mention me/i);
+    circleEnd();
+});
+await test("v103: the circle is a setting of your own", () => {
+    assert.equal(ownSettings.OWN_SETTINGS.circleChannel.kind, "words");
+    assert.equal(globalThis.def.circleChannel.default, "");
+});
+// ---- V10.3: the update check ----
+await test("v103: a version is read out of the plugin's own source, and compared as numbers", () => {
+    assert.equal(update.readVersion('export const MINUTE = 1;\nexport const VERSION = "10.4";\n'), "10.4");
+    assert.equal(update.readVersion('export const VERSION = "11";'), "11");
+    assert.equal(update.readVersion("nothing here"), null);
+    assert.equal(update.readVersion('export const VERSION = "10.4"; // <script>'), "10.4");
+    assert.equal(update.isNewer("10.10", "10.9"), true, "ten is more than nine");
+    assert.equal(update.isNewer("10.2", "10.2"), false);
+    assert.equal(update.isNewer("10.1", "10.2"), false);
+    assert.equal(update.isNewer("11", "10.9"), true);
+    assert.equal(update.isNewer("10.2.1", "10.2"), true);
+    assert.equal(update.isNewer("garbage", "10.2"), false);
+});
+await test("v103: the update line says what is known, in words", () => {
+    assert.match(update.updateLine("10.3", undefined, undefined, NOW), /not checked yet/i);
+    assert.match(update.updateLine("10.3", "10.3", NOW - 2 * HOUR, NOW), /up to date.*2h/i);
+    assert.match(update.updateLine("10.3", "10.4", NOW - HOUR, NOW), /V10\.4 is out/);
+    assert.match(update.updateLine("10.3", "10.4", NOW - HOUR, NOW), /UPDATING\.md/);
+});
+await test("v103: the check asks once a day, tells you once per new version, and can be switched off", async () => {
+    await linkSetup();
+    Object.assign(globalThis.store, { updateCheck: true, updateInfo: {} });
+    globalThis.alerts.length = 0;
+    globalThis.updateAnswer = { version: "99.0" };
+    globalThis.updateCalls = 0;
+    const line = await updateRt.checkUpdate(false);
+    assert.match(line, /V99\.0 is out/);
+    assert.equal(globalThis.updateCalls, 1);
+    assert.ok(globalThis.alerts.some(a => /Update/.test(a)), JSON.stringify(globalThis.alerts));
+    assert.equal(globalThis.store.updateInfo.latest, "99.0");
+    // again at once: not asked, not told again
+    globalThis.alerts.length = 0;
+    await updateRt.checkUpdate(false);
+    assert.equal(globalThis.updateCalls, 1, "once a day");
+    assert.equal(globalThis.alerts.length, 0);
+    // a press of the button asks now, but doesn't tell what it told
+    await updateRt.checkUpdate(true);
+    assert.equal(globalThis.updateCalls, 2);
+    assert.equal(globalThis.alerts.length, 0, "told once per version");
+    // off: no call at all
+    globalThis.store.updateCheck = false;
+    globalThis.store.updateInfo = {};
+    await updateRt.checkUpdate(false);
+    assert.equal(globalThis.updateCalls, 2);
+    // a failed check says so and keeps what was known
+    globalThis.store.updateCheck = true;
+    globalThis.updateAnswer = { error: "no answer in time" };
+    assert.match(await updateRt.checkUpdate(true), /couldn't check|no answer/i);
+    globalThis.updateAnswer = undefined;
+    linkEnd();
+});
+await test("v103: the check is a setting of your own and the address is fixed", () => {
+    assert.equal(ownSettings.OWN_SETTINGS.updateCheck.kind, "switch");
+    assert.equal(update.UPDATE_URL, "https://raw.githubusercontent.com/MinVT-dev/Voicebox/main/core/types.ts");
+});
+// ---- V10.3: all settings, searched, starred and kept as setups ----
+await test("v103: settings are found by name or by what they say, starred ones first, the rest by group", () => {
+    const say = key => ({ peerShare: "Link: what my keyholders' plugins may see of me", circleChannel: "Keyholder circle: a shared chat", intensity: "How strong the gag is" })[key] ?? "";
+    const all = ownSettings.settingsView("", [], say);
+    assert.deepEqual(all.starred, []);
+    assert.deepEqual(all.groups.map(g => g.group), [...ownSettings.SETTING_GROUPS].filter(g => all.groups.some(x => x.group === g)), "in the order of the groups");
+    assert.ok(all.groups.flatMap(g => g.keys).includes("peerShare"));
+    const found = ownSettings.settingsView("keyholders' plugins", [], say);
+    assert.deepEqual(found.groups.flatMap(g => g.keys), ["peerShare"], "found by what it says");
+    assert.deepEqual(ownSettings.settingsView("CIRCLE", [], say).groups.flatMap(g => g.keys), ["circleChannel"], "by name or words, in any case");
+    assert.deepEqual(ownSettings.settingsView("link plugins", [], say).groups.flatMap(g => g.keys), ["peerShare"], "every word has to be somewhere");
+    const starred = ownSettings.settingsView("", ["intensity", "nonsense", "peerShare"], say);
+    assert.deepEqual(starred.starred, ["intensity", "peerShare"], "in the order starred, unknown ones dropped");
+    assert.ok(!starred.groups.flatMap(g => g.keys).includes("intensity"), "not listed twice");
+    assert.deepEqual(ownSettings.settingsView("strong", ["peerShare"], say).starred, [], "a star that doesn't match the search stays out of it");
+});
+await test("v103: a star goes on and off, and only on a real setting", () => {
+    assert.deepEqual(ownSettings.toggleStar([], "intensity"), ["intensity"]);
+    assert.deepEqual(ownSettings.toggleStar(["intensity", "peerShare"], "intensity"), ["peerShare"]);
+    assert.deepEqual(ownSettings.toggleStar(["intensity"], "nonsense"), ["intensity"]);
+    assert.equal(ownSettings.toggleStar(Array.from({ length: 40 }, (_, i) => "intensity" + i), "peerShare").length, 40, "no more than forty");
+});
+await test("v103: a setting changed from the panel follows the same rules as one changed by chat", async () => {
+    await linkSetup();
+    const change = ownerRt.changeSetting;
+    assert.deepEqual([change("peerShare", "collar").ok, globalThis.store.peerShare], [true, "collar"]);
+    assert.match(change("peerShare", "collar").text, /now/);
+    const bad = change("intensity", String(types.MAX_INTENSITY + 1));
+    assert.equal(bad.ok, false);
+    assert.match(bad.text, /1 to/);
+    assert.equal(change("nonsense", "on").ok, false);
+    assert.equal(change("safeword", "off").ok, false, "the safeword has its own switch");
+    // sealed: tighter only
+    Object.assign(globalThis.store, { sealedSwitches: true, blockLinks: true });
+    state.setState(liveFull());
+    engine.holdSeal();
+    assert.equal(change("blockLinks", "off").ok, false);
+    assert.match(change("blockLinks", "off").text, /Sealed/);
+    assert.equal(globalThis.store.blockLinks, true);
+    state.setState(types.emptyState());
+    engine.holdSeal();
+    globalThis.store.sealedSwitches = false;
+    assert.equal(change("blockLinks", "off").ok, true);
+    globalThis.store.peerShare = "everything";
+    linkEnd();
+});
+await test("v103: a whole setup is saved under a name, listed, put back and taken away", async () => {
+    await linkSetup();
+    globalThis.store.modes = {};
+    globalThis.store.peerShare = "collar";
+    assert.match(ownerRt.saveBundleAs("quiet-evening"), /saved/);
+    globalThis.store.peerShare = "off";
+    assert.deepEqual(Object.keys(globalThis.store.modes), ["quiet-evening"]);
+    assert.match(ownerRt.saveBundleAs("a b/c"), /letters/i, "a name is plain");
+    const back = ownerRt.applyBundle("quiet-evening");
+    assert.ok(back.changed >= 1);
+    assert.equal(globalThis.store.peerShare, "collar");
+    assert.match(ownerRt.deleteBundleNamed("quiet-evening"), /deleted/);
+    assert.deepEqual(globalThis.store.modes, {});
+    assert.match(ownerRt.deleteBundleNamed("nothing"), /No bundle/);
+    for (let i = 0; i < 8; i++) ownerRt.saveBundleAs("setup" + i);
+    assert.match(ownerRt.saveBundleAs("onemore"), /room for 8/);
+    globalThis.store.modes = {};
+    globalThis.store.peerShare = "everything";
+    linkEnd();
+});
+// ---- V10.3: Home Assistant scenes ----
+await test("v103: scenes are read from a short list, and only real scenes", () => {
+    assert.deepEqual(conn.parseScenes("locked=scene.red_room, free=scene.normal, bogus=scene.x, collared=script.unlock, gagged = scene.Dim"), { locked: "scene.red_room", free: "scene.normal", gagged: "scene.dim" });
+    assert.deepEqual(conn.parseScenes(""), {});
+    assert.deepEqual(conn.parseScenes(undefined), {});
+    const request = conn.haSceneRequest("http://homeassistant.local:8123", HA_TOKEN, "scene.red_room");
+    assert.equal(request.url, "http://homeassistant.local:8123/api/services/scene/turn_on");
+    assert.deepEqual(JSON.parse(request.body), { entity_id: "scene.red_room" });
+    assert.equal(conn.haSceneRequest("http://homeassistant.local:8123", HA_TOKEN, "script.unlock_doors"), null);
+    assert.equal(conn.haSceneRequest("http://homeassistant.local:8123", "short", "scene.red_room"), null);
+    assert.ok(addonCore.allowedUrl("homeassistant", "http://homeassistant.local:8123/api/services/scene/turn_on"));
+    assert.equal(addonCore.allowedUrl("homeassistant", "http://homeassistant.local:8123/api/services/scene/create"), null);
+    assert.equal(addonCore.allowedUrl("homeassistant", "http://homeassistant.local:8123/api/services/script/turn_on"), null);
+});
+await test("v103: a scene is switched on when what is on you changes, for an admin's token only", async () => {
+    await addonRoom({ addonHa: true, addonHaUrl: "http://homeassistant.local:8123", addonHaToken: HA_TOKEN, addonHaScenes: "collared=scene.pink_room, free=scene.normal, locked=script.nope" });
+    addonAnswer = () => ({ status: 200, text: "" });
+    await addonRt.checkHa();
+    const scenes = () => addonCalls.filter(c => c.req.url.endsWith("/api/services/scene/turn_on")).map(c => JSON.parse(c.req.body).entity_id);
+    // where you start from: free
+    state.setState(types.emptyState());
+    await later(40);
+    addonCalls.length = 0;
+    state.setState({ ...V8_COLLAR() });
+    await later(40);
+    assert.deepEqual(scenes(), ["scene.pink_room"]);
+    state.setState({ ...state.getState(), petName: "Kit" });
+    await later(40);
+    assert.deepEqual(scenes(), ["scene.pink_room"], "only when the look changes, not on every change");
+    state.setState(types.emptyState());
+    await later(40);
+    assert.deepEqual(scenes(), ["scene.pink_room", "scene.normal"]);
+    // a lock mapped to something that isn't a scene does nothing
+    state.setState(liveFull());
+    await later(40);
+    assert.deepEqual(scenes(), ["scene.pink_room", "scene.normal"]);
+    // a token that isn't an admin's, or no scenes listed: nothing at all
+    state.setState(types.emptyState());
+    addonAnswer = (id, req) => ({ status: req.url.endsWith("/api/error_log") ? 401 : 200, text: "" });
+    await addonRt.checkHa();
+    addonCalls.length = 0;
+    state.setState({ ...V8_COLLAR() });
+    await later(40);
+    assert.equal(scenes().length, 0, "not an admin");
+    Object.assign(globalThis.store, ADDON_OFF);
 });
 plugin.stop();
 

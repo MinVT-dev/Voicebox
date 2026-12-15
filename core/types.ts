@@ -41,7 +41,7 @@ export interface GagSetup {
     creep?: { since: number; everyMs: number; };
 }
 
-export const VERSION = "10.2";
+export const VERSION = "10.3";
 
 /** a timer is a countdown to somewhere: this long from now is as far as one reaches, which is no limit at all */
 export const LONGEST_MS = 100 * 365 * DAY;

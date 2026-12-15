@@ -17,8 +17,8 @@ import {
 import { ALERT_KINDS, alertKind } from "./core/alerts";
 import {
     chasterAddTimeRequest, chasterGagLevel, chasterHistoryRequest, ChasterLock, chasterLocksRequest, emlaInfoRequest, EmlaSession, HaAccess, haAccess,
-    haAdminRequest, haBase, haLightRequest, haNotifyRequest, haPingRequest, haTokenOk, LIGHT_COLOURS, LightState, lightState, ntfyLevel, ntfyRequest,
-    openshockControlRequest, openshockPlan, openshockSelfRequest, OpenShockType, parseChasterHistory, parseChasterLocks, parseEmla, parseEntities, Req
+    haAdminRequest, haBase, haLightRequest, haNotifyRequest, haPingRequest, haSceneRequest, haTokenOk, LIGHT_COLOURS, LightState, lightState, ntfyLevel, ntfyRequest, openshockControlRequest, openshockPlan, openshockSelfRequest, OpenShockType, parseChasterHistory, parseChasterLocks, parseEmla, parseEntities, parseScenes,
+Req
 } from "./core/connectors";
 import { holderTag } from "./core/extras";
 import { rel } from "./core/format";
@@ -72,6 +72,8 @@ let chaster: { at: number; lock: ChasterLock | null; error?: string; } | undefin
 let emla: { at: number; session?: EmlaSession; error?: string; } | undefined;
 let access: { at: number; value: HaAccess; } | undefined;
 let lastLight: LightState | undefined;
+/** how you were held when a scene was last chosen */
+let lastScene: LightState | undefined;
 let history: { lastAt: number; ready: boolean; } = { lastAt: 0, ready: false };
 let unsubscribe: (() => void) | undefined;
 let leasePausedUntil = 0;
@@ -398,6 +400,18 @@ function showLights(now: number) {
     void call("homeassistant", request, false);
 }
 
+/** A scene you named for how you are held is switched on when that changes. Scenes only, and only for an admin's token. */
+function showScenes(now: number) {
+    const ready = haReady();
+    if (!settings.store.addonHa || !ready || !haIsAdmin(now)) return;
+    const look = lightState(getState(), now);
+    if (look === lastScene) return;
+    lastScene = look;
+    const scene = parseScenes(settings.store.addonHaScenes)[look];
+    const request = scene ? haSceneRequest(ready.base, ready.token, scene) : null;
+    if (request) void call("homeassistant", request, false);
+}
+
 /** a phone told through Home Assistant: for alerts about dares, and only for an admin's token */
 function remind(title: string, body: string) {
     const { addonHaRemind, addonHaNotify } = settings.store;
@@ -423,6 +437,7 @@ function onState(next: GagState, previous: GagState) {
     // somebody took the gag off (a safeword, !ungag, a release): the link rests for an hour
     if (!removingLease && previous.soft.some(gag => gag.leased === "chaster") && !next.soft.some(gag => gag.leased === "chaster")) leasePausedUntil = now + HOUR;
     showLights(now);
+    showScenes(now);
     // every new strike adds what you chose, when you chose it
     const gained = strikesOf(next) - strikesOf(previous);
     if (settings.store.addonChasterTime && gained > 0 && next.lock?.id === previous.lock?.id && !!chaster?.lock) {
@@ -605,6 +620,8 @@ export function tickAddons(now = Date.now()) {
 
 export function startAddons() {
     unsubscribe = subscribe(onState);
+    // how you are held now is where it starts: only a change after it chooses a scene
+    lastScene = lightState(getState(), Date.now());
 }
 
 export function stopAddons() {
@@ -616,7 +633,7 @@ export function stopAddons() {
     told.clear();
     lastRun.clear();
     inFlight.clear();
-    chaster = emla = access = lastLight = undefined;
+    chaster = emla = access = lastLight = lastScene = undefined;
     lastStatus = { shape: "", at: 0 };
     tailscaleWasOff = false;
     history = { lastAt: 0, ready: false };

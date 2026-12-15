@@ -29,6 +29,7 @@ import { contextMenus } from "./ui/contextMenus";
 import { VoiceboxIcon } from "./ui/icons";
 import { openCornerConfirm, openLockConfirm, openPanel } from "./ui/Panel";
 import { openRemote } from "./ui/Remote";
+import { startUpdates, stopUpdates } from "./update";
 
 // carries everything over from the plugin's old name
 migratePluginSettings("GagSpeakMeV3", "GagSpeakMeV2");
@@ -43,7 +44,7 @@ const resync = () => void setTimeout(syncRestraints, 300);
 
 const plugin = definePlugin({
     name: "Voicebox",
-    description: "Voicebox V10.2. Gag roleplay: outgoing messages are garbled, with locks, keyholders, tasks, restraints and toys.",
+    description: "Voicebox V10.3. Gag roleplay: outgoing messages are garbled, with locks, keyholders, tasks, restraints and toys.",
     // Discord's own profile of each ID is shown; the name is only the fallback
     authors: [{ name: "MinVT", id: 1478089601351417917n }],
     // ThemeAttributes marks messages as your own or not, which the blindfold and earmuffs need.
@@ -176,11 +177,13 @@ const plugin = definePlugin({
         settingsHooks.openPanel = () => openPanel();
         startRemote();
         startPeer();
+        startUpdates();
         await startEngine();
     },
 
     stop() {
         stopPeer();
+        stopUpdates();
         stopEngine();
     }
 });

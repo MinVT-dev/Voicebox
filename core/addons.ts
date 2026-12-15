@@ -45,7 +45,7 @@ export function isPrivateHost(host: string): boolean {
 }
 
 /** the only Home Assistant endpoints used: the check, the admin check, two light services and a notify service */
-const HA_PATH = /^\/api\/(?:|error_log|services\/light\/turn_(?:on|off)|services\/notify\/[a-z0-9_]{1,60})$/;
+const HA_PATH = /^\/api\/(?:|error_log|services\/light\/turn_(?:on|off)|services\/scene\/turn_on|services\/notify\/[a-z0-9_]{1,60})$/;
 
 /**
  * The address, if this connector may call it. The fixed services have one host and nothing else; the ones you run

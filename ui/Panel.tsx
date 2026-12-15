@@ -27,6 +27,7 @@ import { inviteButton } from "../peer";
 import { defaultGag, saveKeyholders, settings } from "../settings";
 import { setState, useGagState } from "../state";
 import { AddonsTab } from "./Addons";
+import { AllSettingsTab } from "./AllSettings";
 import { Pick, Section, useClock } from "./controls";
 import { Dashboard, ProfileSection, SafetySection, TemplateSection, WheelSection } from "./Extras";
 import { HomeTab } from "./Home";
@@ -115,7 +116,7 @@ const PERMISSION_LABELS: Record<keyof Permissions, string> = {
 
 const NO_RULES: Rules = { forbidden: [], forbiddenAction: "block", ending: "", slowSeconds: 0, wordLimit: 0 };
 
-const TABS = [["home", "Home"], ["gag", "Gag"],["locks", "Locks"], ["collar", "My collar"], ["toys", "Toys"], ["penalties", "Penalties"], ["rules", "Rules"], ["side", "My side"], ["phone", "Phone & looks"], ["addons", "Addons"], ["keys", "Keys"], ["safety", "Safety"], ["health", "Health"], ["log", "Log"]] as const;
+const TABS = [["home", "Home"], ["gag", "Gag"],["locks", "Locks"], ["collar", "My collar"], ["toys", "Toys"], ["penalties", "Penalties"], ["rules", "Rules"], ["side", "My side"], ["phone", "Phone & looks"], ["addons", "Addons"], ["keys", "Keys"], ["all", "All settings"], ["safety", "Safety"], ["health", "Health"], ["log", "Log"]] as const;
 type Tab = typeof TABS[number][0];
 
 /** A length nobody sees, somewhere between the two ends. */
@@ -448,6 +449,7 @@ function Panel({ modal, channelId }: { modal: RenderModalProps; channelId: strin
 
             </>}
             {tab === "safety" && <BackupSection locked={locked} />}
+            {tab === "all" && <AllSettingsTab />}
             {tab === "health" && <HealthSection />}
             {tab === "log" && <>
             <Section title="Wear log">

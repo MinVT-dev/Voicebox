@@ -302,6 +302,11 @@ export const settings = definePluginSettings({
     peerHello: bool("Link: invite my keyholders' plugins to ask for my look when I start while collared or locked (once a week)", true),
     /** when each keyholder's plugin was last invited */
     peerHelloAt: { type: OptionType.CUSTOM, default: {} as Record<string, number> },
+    circleChannel: { type: OptionType.STRING, description: "Keyholder circle: the ID of a group chat or channel with all my keyholders. What would go to one keyholder goes there instead, pinging each of them (empty = off)", default: "" },
+    updateCheck: bool("Updates: look once a day on GitHub whether a newer Voicebox is out, and tell me once", true),
+    updateInfo: { type: OptionType.CUSTOM, default: {} as { latest?: string; at?: number; told?: string; } },
+    /** the settings you starred in the panel */
+    starredSettings: { type: OptionType.CUSTOM, default: [] as string[] },
     peerAsk: bool("Link: ask the plugins of people I hold keys for what they wear, when I open their chat", true),
 
     showDecoration: { type: OptionType.BOOLEAN, description: "Mark my gagged messages (only I see it)", default: true },
@@ -431,6 +436,7 @@ export const settings = definePluginSettings({
     addonChasterToken: { type: OptionType.STRING, description: "Chaster developer token", default: "", hidden: true },
     addonHaUrl: { type: OptionType.STRING, description: "Home Assistant address", default: "", hidden: true },
     addonHaToken: { type: OptionType.STRING, description: "Home Assistant token", default: "", hidden: true },
+    addonHaScenes: { type: OptionType.STRING, description: "Home Assistant scenes for how I'm held", default: "", hidden: true },
     addonHaEntities: { type: OptionType.STRING, description: "Home Assistant status lights", default: "", hidden: true },
     addonHaNotify: { type: OptionType.STRING, description: "Home Assistant notify service", default: "", hidden: true },
     addonTally: { type: OptionType.CUSTOM, default: null as Tally | null },

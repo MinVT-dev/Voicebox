@@ -1,0 +1,96 @@
+/*
+ * Vencord, a Discord client mod
+ * Copyright (c) 2026 Vendicated and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+// Every setting you can change, in one place: search by name or by what it says, star the ones you use, and keep a whole
+// set of settings under a name. A change here goes through the same checks as a command would.
+
+import { Button } from "@components/Button";
+import { Paragraph } from "@components/Paragraph";
+import { showToast, TextInput, useState } from "@webpack/common";
+
+import { OWN_SETTINGS, settingsView, SettingValue, toggleStar } from "../core/ownSettings";
+import { applyBundle, changeSetting, deleteBundleNamed, saveBundleAs } from "../owner";
+import { settings } from "../settings";
+import { Section } from "./controls";
+
+const describe = (key: string): string => (settings.def as Record<string, { description?: string; }>)[key]?.description ?? "";
+
+/** how a value reads on a button or in a box */
+const shown = (value: unknown): string => typeof value === "boolean" ? (value ? "on" : "off") : String(value ?? "");
+
+function Row({ name, starred, onChange }: { name: string; starred: boolean; onChange(): void; }) {
+    const spec = OWN_SETTINGS[name];
+    const current = (settings.store as unknown as Record<string, SettingValue>)[name];
+    const [draft, setDraft] = useState(shown(current));
+    const apply = (raw: string) => {
+        const result = changeSetting(name, raw);
+        showToast({ text: `Voicebox: ${result.text}`, variant: result.ok ? "success" : "critical" });
+        onChange();
+    };
+    return (
+        <div>
+            <Paragraph><b>{name}</b>: {describe(name)}</Paragraph>
+            <div className="vc-voicebox-row">
+                <Button size="xs" variant={starred ? "positive" : "secondary"} onClick={() => {
+                    settings.store.starredSettings = toggleStar(settings.store.starredSettings ?? [], name);
+                    onChange();
+                }}>{starred ? "★" : "☆"}</Button>
+                {spec.kind === "switch" && (
+                    <Button size="xs" variant={current ? "positive" : "secondary"} onClick={() => apply(current ? "off" : "on")}>{current ? "On" : "Off"}</Button>
+                )}
+                {spec.kind === "choice" && spec.options.map(option => (
+                    <Button key={option} size="xs" variant={current === option ? "positive" : "secondary"} onClick={() => apply(option)}>{option}</Button>
+                ))}
+                {(spec.kind === "number" || spec.kind === "words") && <>
+                    <TextInput value={draft} onChange={setDraft} />
+                    <Button size="xs" variant="secondary" onClick={() => apply(draft === "" && spec.kind === "words" ? "off" : draft)}>Set</Button>
+                </>}
+            </div>
+        </div>
+    );
+}
+
+export function AllSettingsTab() {
+    const { starredSettings, modes } = settings.use(["starredSettings", "modes"]);
+    const [search, setSearch] = useState("");
+    const [name, setName] = useState("");
+    const [, redraw] = useState(0);
+    const stars = starredSettings ?? [];
+    const view = settingsView(search, stars, describe);
+    const again = () => redraw(n => n + 1);
+    const say = (text: string) => showToast({ text: `Voicebox: ${text}`, variant: "default" });
+
+    return (<>
+        <Section title="Setups">
+            <Paragraph>A setup is every setting as it is now, kept under a name. Putting one back changes setting by setting, and leaves alone what your lock or collar holds.</Paragraph>
+            {Object.keys(modes ?? {}).map(saved => (
+                <div className="vc-voicebox-row" key={saved}>
+                    <Paragraph>{saved}</Paragraph>
+                    <Button size="small" onClick={() => {
+                        const result = applyBundle(saved);
+                        say(result ? `${saved}: ${result.changed} changed${result.held ? `, ${result.held} held back` : ""}.` : "That setup is gone.");
+                        again();
+                    }}>Put back</Button>
+                    <Button size="small" variant="dangerSecondary" onClick={() => say(deleteBundleNamed(saved))}>Delete</Button>
+                </div>
+            ))}
+            <div className="vc-voicebox-row">
+                <TextInput value={name} placeholder="a name" onChange={setName} />
+                <Button size="small" variant="secondary" onClick={() => say(saveBundleAs(name.trim()))}>Keep my settings as this</Button>
+            </div>
+        </Section>
+        <Section title="Settings">
+            <TextInput value={search} placeholder="Search by name or by what it says" onChange={setSearch} />
+            {!view.starred.length && !view.groups.length && <Paragraph>Nothing matches.</Paragraph>}
+            {!!view.starred.length && <Paragraph><b>Starred</b></Paragraph>}
+            {view.starred.map(key => <Row key={key} name={key} starred onChange={again} />)}
+            {view.groups.map(group => <div key={group.group}>
+                <Paragraph><b>{group.group}</b></Paragraph>
+                {group.keys.map(key => <Row key={key} name={key} starred={false} onChange={again} />)}
+            </div>)}
+        </Section>
+    </>);
+}

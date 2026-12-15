@@ -163,6 +163,23 @@ export function haBase(raw: string | undefined): string | null {
 export const parseEntities = (text: string | undefined): string[] =>
     [...new Set((text ?? "").toLowerCase().split(/[\s,;]+/).filter(word => HA_LIGHT.test(word)))].slice(0, 6);
 
+export const HA_SCENE = /^scene\.[a-z0-9_]{1,60}$/;
+
+/** "locked=scene.red_room, free=scene.normal": a scene for each way you can be held, and nothing that isn't a scene */
+export function parseScenes(text: string | undefined): Partial<Record<LightState, string>> {
+    const found: Partial<Record<LightState, string>> = {};
+    for (const part of (text ?? "").toLowerCase().split(/[,;\n]+/)) {
+        const [look, scene] = part.split("=").map(piece => piece.trim());
+        if ((["locked", "collared", "bound", "gagged", "free"] as string[]).includes(look) && HA_SCENE.test(scene ?? "")) found[look as LightState] = scene;
+    }
+    return found;
+}
+
+export function haSceneRequest(base: string, token: string, scene: string): Req | null {
+    if (!haTokenOk(token) || !HA_SCENE.test(scene)) return null;
+    return { method: "POST", url: `${base}/api/services/scene/turn_on`, headers: haAuth(token), body: JSON.stringify({ entity_id: scene }) };
+}
+
 const haAuth = (token: string) => ({ Authorization: `Bearer ${token}`, "Content-Type": "application/json", Accept: "application/json" });
 
 /** the plain "is the token good" call: any valid token is answered */

@@ -776,10 +776,25 @@ export function decideReview(n: number, ok: boolean): string {
     return `Message ${n} sent.`;
 }
 
+/** The chat all your keyholders are in, if you set one and it is there. */
+function circleChannel(): string | undefined {
+    const id = settings.store.circleChannel.trim();
+    return /^\d{15,25}$/.test(id) && ChannelStore.getChannel(id) ? id : undefined;
+}
+
+/** A line to every keyholder at once in the circle, each one pinged but not your second account. False when there is no circle. */
+export function sayToCircle(content: string, only?: string[]): boolean {
+    const channelId = circleChannel();
+    if (!channelId) return false;
+    const ids = (only ?? keyholderIds()).filter(id => id in settings.store.keyholders && id !== settings.store.alertAccount).slice(0, 10);
+    return reply(channelId, `${ids.map(id => `<@${id}>`).join(" ")} ${content}`.trim(), undefined, ids);
+}
+
 /** A line to one keyholder that doesn't use up the reply allowance. */
 export function sendPlain(userId: string, content: string): boolean {
     // what you set yourself is nobody else's news
     if (userId === UserStore.getCurrentUser()?.id) return false;
+    if (sayToCircle(content)) return true;
     const id = userId in settings.store.keyholders ? userId : keyholderIds()[0];
     const dm = id && ChannelStore.getDMFromUserId(id);
     if (!dm) return false;
@@ -882,6 +897,7 @@ function tryRelease() {
 
 /** The keyholder who locked you first, then the others, in whichever DMs are open. */
 function tellKeyholders(first = "self") {
+    if (sayToCircle(`[Voicebox] I used my safeword.${getState().collar ? " My steel collar stays." : ""}`)) return;
     const ids = [...new Set([first, ...keyholderIds()])].filter(id => id in settings.store.keyholders);
     const channels = ids.map(id => ChannelStore.getDMFromUserId(id)).filter(Boolean).slice(0, 3);
     const stayed = getState().collar ? " My steel collar stays." : "";
@@ -937,13 +953,13 @@ export function writeOffLines(): string {
  * The plugin's answers, slowly: one that follows closely on another in the same chat waits its turn.
  * Returns false when there were too many this minute to send it at all.
  */
-export function reply(channelId: string, content: string, to?: { id: string; guildId?: string | null; refused?: boolean; }): boolean {
+export function reply(channelId: string, content: string, to?: { id: string; guildId?: string | null; refused?: boolean; }, mention?: string[]): boolean {
     const { refused, ...target } = to ?? { id: "" };
     // every answer in one look; a long card goes out in parts, cut at a header
-    return splitCard(dress(content, refused)).map(part => replyPart(channelId, part, to ? target : undefined)).every(Boolean);
+    return splitCard(dress(content, refused)).map(part => replyPart(channelId, part, to ? target : undefined, mention)).every(Boolean);
 }
 
-function replyPart(channelId: string, content: string, to?: { id: string; guildId?: string | null; }): boolean {
+function replyPart(channelId: string, content: string, to?: { id: string; guildId?: string | null; }, mention?: string[]): boolean {
     const now = Date.now();
     while (replyTimes.length && now - replyTimes[0].at > MINUTE) replyTimes.shift();
     if (replyTimes.length >= REPLY_LIMIT) {
@@ -955,11 +971,11 @@ function replyPart(channelId: string, content: string, to?: { id: string; guildI
     const previous = replyTimes.filter(r => r.channelId === channelId).pop();
     const at = previous ? Math.max(now, previous.at + REPLY_GAP_MS) : now;
     replyTimes.push({ at, channelId });
-    if (at === now) postOwn(channelId, content, to);
+    if (at === now) postOwn(channelId, content, to, mention);
     else {
         const waiting = setTimeout(() => {
             waitingReplies.delete(waiting);
-            postOwn(channelId, content, to);
+            postOwn(channelId, content, to, mention);
         }, at - now);
         waitingReplies.add(waiting);
     }
@@ -979,10 +995,16 @@ export function askMercy(): string {
     const now = Date.now();
     const wait = MERCY_GAP_MS - (now - (lock.lastMercyAt ?? 0));
     if (wait > 0) return `You can ask again in ${formatDuration(wait)}.`;
+    const releasers = keyholderIds().filter(id => holders[id].release);
+    const inCircle = circleChannel() ? sayToCircle("[Voicebox] I'm asking for mercy. Mention me and send !unlock to release me, or !forgive to ease off.", releasers) : false;
     const dm = ChannelStore.getDMFromUserId(target);
-    if (!dm) return "Open a DM with your keyholder first, then ask again.";
+    if (!inCircle && !dm) return "Open a DM with your keyholder first, then ask again.";
 
-    if (!reply(dm, "[Voicebox] I'm asking for mercy. Reply !unlock to release me, or !forgive to ease off."))
+    if (inCircle) {
+        setState({ ...getState(), lock: { ...lock, lastMercyAt: now } });
+        return "Asked your keyholders for mercy, in the circle.";
+    }
+    if (!reply(dm!, "[Voicebox] I'm asking for mercy. Reply !unlock to release me, or !forgive to ease off."))
         return "Not sent. Try again in a moment.";
     setState({ ...getState(), lock: { ...lock, lastMercyAt: now } });
     return `Asked ${nameOf(target)} for mercy.`;

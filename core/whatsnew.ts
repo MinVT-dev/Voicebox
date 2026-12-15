@@ -11,6 +11,14 @@ import { bullets, small } from "./format";
 import { VERSION } from "./types";
 
 const NEW: string[] = [
+    "Link log in the Health tab; Sync all, and a paired view, on the keyholder dashboard",
+    "A keyholder circle: `circleChannel` sends what would go to one keyholder to a shared chat, pinging each",
+    "Update check: once a day, from one address, with a button in the Health tab",
+    "An All settings tab: search by name or by words, stars, and named setups",
+    "Home Assistant scenes that follow how you are held"
+];
+
+const V102: string[] = [
     "The link: a keyholder's plugin now learns your collar and what you wear even if it went on before they installed the plugin",
     "It happens by itself, silently, only between you and your keyholders, and the messages are deleted again",
     "Right-click someone > Voicebox > Sync their look; \"Invite to sync\" on each keyholder; `!set peerShare` picks what they see",
@@ -37,6 +45,7 @@ const V100: string[] = [
 ];
 
 const OLDER: [version: string, lines: string[]][] = [
+    ["10.2", V102],
     ["10.1", V101],
     ["10.0", V100],
     ["9.9", ["Two owners: `!owners` (week, log), `!ownerrole`, and a task they both have to `!approve` (one yes pays half)", "A joint anniversary at 30 days, and a log of who named whom", "`!pin` a line on their status, `!snooze` waiting commands, `!howareyou`, and `!remind` on your own screen", "`!flip`, `!diceduel` and `!rps` for minutes; a `!praisejar` that opens on Sundays; a `!treats` jar", "`!shop` and `!buy` with coins from stickers, `!walk` streaks, a `!diary`, a `!toybox` and a `!licence`", "`!quiz`, `!quests`, `!kind`, `!petshow`, `!level`, 40 `!badges` and a monthly `!season`", "`!theme` worlds (maid cafe, detective, space, keep, garden, cat cafe, coven, ninja, cabin), `!memory` cards and `!party`", "An OpenShock addon (vibrate and sound by default, shock only when you switch it on), and Intiface now sits on the Addons tab"]],

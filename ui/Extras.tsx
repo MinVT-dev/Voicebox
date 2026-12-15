@@ -9,17 +9,18 @@
 import { Button } from "@components/Button";
 import { FormSwitch } from "@components/FormSwitch";
 import { Paragraph } from "@components/Paragraph";
-import { ChannelStore, IconUtils, TextInput, useEffect, UserStore, useState } from "@webpack/common";
+import { ChannelStore, IconUtils, showToast, TextInput, useEffect, UserStore, useState } from "@webpack/common";
 
 import { Outcome } from "../core/actions";
 import { randomGags } from "../core/events";
 import { isWearing } from "../core/lock";
-import { lookSummary } from "../core/peer";
+import { lookOf, lookSummary, WearerRow, wearerRows } from "../core/peer";
 import { parseLadder } from "../core/penalties";
 import { BUILT_IN_TEMPLATES, LockTemplate, PENALTY_PROFILES } from "../core/templates";
+import { formatDuration } from "../core/text";
 import { GagState, MINUTE, PUNISHMENTS, RESTRAINTS, WHEEL_MINUTES } from "../core/types";
 import { notify, safewordAvailable, setSafeword } from "../engine";
-import { syncButton } from "../peer";
+import { syncAll, syncButton } from "../peer";
 import { subscribeReplies, wearerReplies } from "../remote";
 import { saveTemplates, saveWearers, settings } from "../settings";
 import { playSound } from "../sound";
@@ -180,14 +181,15 @@ export function SafetySection({ state }: { state: GagState; }) {
     );
 }
 
-/** One wearer: their picture with your collar on it, what you know of it, and what they last said. */
-function WearerCard({ id }: { id: string; }) {
-    const { heldCollars } = settings.use(["heldCollars"]);
+/** One wearer: their picture with your collar on it, what their plugin says they wear, and what they last said. */
+function WearerCard({ id, row }: { id: string; row: WearerRow; }) {
     const dm = ChannelStore.getDMFromUserId(id);
     const user = UserStore.getUser(id);
     const last = wearerReplies.get(id);
     const collar = useCollarDecoration({ id });
-    const held = collar ? heldCollars[id] : undefined;
+    const me = UserStore.getCurrentUser();
+    const mine = useCollarDecoration(me);
+    const now = Date.now();
 
     return (
         <div className="vc-voicebox-section vc-voicebox-card">
@@ -196,9 +198,17 @@ function WearerCard({ id }: { id: string; }) {
                 {collar && <img className="vc-voicebox-worn" src={collar.asset} alt="Your collar" />}
             </div>
             <div>
-                <Paragraph><b>{user?.username ?? id}</b></Paragraph>
-                {held && !held.look && <Paragraph>Your collar: {held.level}{held.style ? `, ${held.style}` : ""}, until {new Date(held.until).toLocaleString()}.</Paragraph>}
-                {held?.look && <Paragraph>Synced {held.at ? new Date(held.at).toLocaleTimeString() : ""}: {lookSummary(held.look, Date.now())}.</Paragraph>}
+                <Paragraph><b>{user?.username ?? id}</b>{row.mutual ? " · paired: you hold each other's keys" : ""}</Paragraph>
+                <Paragraph>{row.summary}{row.at ? ` · heard ${formatDuration(now - row.at)} ago${row.stale ? ", old" : ""}` : ""}</Paragraph>
+                {row.mutual && (
+                    <div className="vc-voicebox-row">
+                        <div className="vc-voicebox-face">
+                            <img className="vc-voicebox-avatar" src={IconUtils.getUserAvatarURL(me, false, 80)} alt="" />
+                            {mine && <img className="vc-voicebox-worn" src={mine.asset} alt="You" />}
+                        </div>
+                        <Paragraph>You: {lookSummary(lookOf(getState(), now, "everything"), now)}</Paragraph>
+                    </div>
+                )}
                 <Paragraph>{last ? `${new Date(last.at).toLocaleTimeString()}: ${last.text}` : "No reply yet."}</Paragraph>
                 <div className="vc-voicebox-row">
                     {QUICK.map(([label, command]) => (
@@ -216,16 +226,25 @@ function WearerCard({ id }: { id: string; }) {
     );
 }
 
-/** For the keyholder: everyone whose key you've used, with quick commands sent to their DM. */
+/** For the keyholder: everyone whose key you've used, what their plugins say they wear, and quick commands. */
 export function Dashboard() {
-    const { wearers } = settings.use(["wearers"]);
+    const { wearers, heldCollars, keyholders } = settings.use(["wearers", "heldCollars", "keyholders"]);
     const [, redraw] = useState(0);
     useEffect(() => subscribeReplies(() => redraw(n => n + 1)), []);
+    const rows = wearerRows(wearers, heldCollars, Object.keys(keyholders), Date.now());
 
     return (
         <Section title="Keys I hold">
-            {!Object.keys(wearers).length && <Paragraph>Nobody yet. Right-click someone and choose "Send Voicebox command".</Paragraph>}
-            {Object.keys(wearers).map(id => <WearerCard key={id} id={id} />)}
+            {!rows.length && <Paragraph>Nobody yet. Right-click someone and choose "Send Voicebox command".</Paragraph>}
+            {!!rows.length && (
+                <div className="vc-voicebox-row">
+                    <Button size="small" variant="secondary" onClick={() => {
+                        const count = syncAll();
+                        showToast({ text: count ? `Voicebox: asking ${count} plugin${count === 1 ? "" : "s"}, a few seconds apart.` : "Voicebox: nobody to ask: open a direct chat with them first.", variant: "default" });
+                    }}>Sync all (up to three at a time)</Button>
+                </div>
+            )}
+            {rows.map(row => <WearerCard key={row.id} id={row.id} row={row} />)}
         </Section>
     );
 }

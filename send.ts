@@ -30,11 +30,11 @@ function post(data: object) {
 }
 
 /** One of the plugin's own messages: no gag, rule or confinement applies, and nobody is pinged. */
-export function postOwn(channelId: string, content: string, to?: { id: string; guildId?: string | null; }) {
+export function postOwn(channelId: string, content: string, to?: { id: string; guildId?: string | null; }, mention?: string[]) {
     internalMarks.add(channelId, content, Date.now());
     post(internalRequest(request(channelId, {
         content,
-        allowed_mentions: { parse: [], replied_user: false },
+        allowed_mentions: mention?.length ? { parse: [], users: mention, replied_user: false } : { parse: [], replied_user: false },
         // answering the command itself shows which one this is about
         // it still goes out if that command has been deleted in the meantime
         message_reference: to && { channel_id: channelId, message_id: to.id, guild_id: to.guildId ?? undefined, fail_if_not_exists: false }

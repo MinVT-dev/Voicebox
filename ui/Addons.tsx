@@ -25,7 +25,7 @@ import { playPattern } from "../toyDevice";
 import { NumberBox, Section, useClock } from "./controls";
 import { PicturePicker, useTestPictures } from "./Pictures";
 
-type Vault = "addonNtfyServer" | "addonNtfyTopic" | "addonNtfyStatusTopic" | "addonEmlaUser" | "addonEmlaKey" | "addonChasterToken" | "addonHaUrl" | "addonHaToken" | "addonHaEntities" | "addonHaNotify" | "addonOpenShockToken" | "addonOpenShockShocker";
+type Vault = "addonNtfyServer" | "addonNtfyTopic" | "addonNtfyStatusTopic" | "addonEmlaUser" | "addonEmlaKey" | "addonChasterToken" | "addonHaUrl" | "addonHaToken" | "addonHaEntities" | "addonHaScenes" | "addonHaNotify" | "addonOpenShockToken" | "addonOpenShockShocker";
 
 /** A key, an address or a topic: typed here, saved with its button, and shown back only by its last four characters. */
 function VaultField({ label, name, id, secret = true, placeholder }: { label: string; name: Vault; id: ConnectorId; secret?: boolean; placeholder?: string; }) {
@@ -154,6 +154,7 @@ function HomeAssistant() {
                 <VaultField label="Status lights (like light.desk, light.shelf)" name="addonHaEntities" id="homeassistant" secret={false} />
                 <FormSwitch title="My lights show how I'm held (red locked, purple collared, orange bound, yellow gagged)" hideBorder value={s.addonHaLights} onChange={v => { settings.store.addonHaLights = v; }} />
                 <FormSwitch title="...and go off when I'm free" hideBorder value={s.addonHaLightsOff} onChange={v => { settings.store.addonHaLightsOff = v; }} />
+                <VaultField label="Scenes for how I'm held (like collared=scene.pink_room, locked=scene.red_room, free=scene.normal)" name="addonHaScenes" id="homeassistant" secret={false} />
                 <VaultField label="Notify service for my phone (like notify.mobile_app_phone)" name="addonHaNotify" id="homeassistant" secret={false} />
                 <FormSwitch title="Tell my phone when a dare comes" hideBorder value={s.addonHaRemind} onChange={v => { settings.store.addonHaRemind = v; }} />
             </>}

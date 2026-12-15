@@ -167,6 +167,8 @@ export const OWN_SETTINGS: Record<string, SettingSpec> = {
     peerShare: pick("looks", ["off", "collar", "everything"]),
     peerAsk: on("looks"),
     peerHello: on("looks"),
+    circleChannel: words("phone"),
+    updateCheck: on("phone"),
     strikeHeat: on("looks"),
     soundEffects: on("looks"),
     soundVolume: num("looks", 0, 100),
@@ -303,6 +305,30 @@ export const asTheirs = (text: string): string => text.replace(/\b(I am|I was|I'
 });
 
 /** the settings with this in their name, for "!set find" */
+/** no more starred settings than this */
+export const STAR_LIMIT = 40;
+
+/**
+ * The settings to show for a search: the starred ones first, then the rest by group. A search matches when each of its
+ * words is in the name or in what the setting says about itself.
+ */
+export function settingsView(part: string, starred: readonly string[], describe: (key: string) => string): { starred: string[]; groups: { group: SettingGroup; keys: string[]; }[]; } {
+    const words = part.toLowerCase().split(/\s+/).filter(Boolean);
+    const matches = (key: string) => words.every(word => key.toLowerCase().includes(word) || describe(key).toLowerCase().includes(word));
+    const stars = starred.filter((key, i) => key in OWN_SETTINGS && starred.indexOf(key) === i && matches(key));
+    const groups = SETTING_GROUPS.map(group => ({
+        group,
+        keys: Object.keys(OWN_SETTINGS).filter(key => OWN_SETTINGS[key].group === group && !stars.includes(key) && matches(key)).sort()
+    })).filter(entry => entry.keys.length);
+    return { starred: stars, groups };
+}
+
+/** A star put on or taken off, only for a setting that exists. */
+export function toggleStar(starred: readonly string[], key: string): string[] {
+    if (starred.includes(key)) return starred.filter(k => k !== key);
+    return key in OWN_SETTINGS && starred.length < STAR_LIMIT ? [...starred, key] : [...starred];
+}
+
 export const searchSettings = (part: string): string[] =>
     [...SWITCHES, ...Object.keys(OWN_SETTINGS)].filter(key => key.toLowerCase().includes(part.toLowerCase()));
 

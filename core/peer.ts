@@ -260,6 +260,41 @@ export function fitFrame(message: PeerMessage, max: number): string | null {
     return frame.length <= max ? frame : null;
 }
 
+// ---- the keyholder's dashboard ----
+
+export interface WearerRow { id: string; summary: string; at?: number; stale: boolean; mutual: boolean; }
+
+/** Everybody you hold keys for, freshest first and those never heard from last, with what is known of each. */
+export function wearerRows(
+    wearers: Record<string, unknown>, held: Record<string, { look?: Look; at?: number; }>, keyholders: readonly string[], now: number
+): WearerRow[] {
+    return Object.keys(wearers).map(id => {
+        const known = held[id];
+        return {
+            id,
+            summary: known?.look ? lookSummary(known.look, now) : known ? "A collar only (their plugin hasn't sent more)" : "Not synced yet",
+            at: known?.at,
+            stale: needsAsk(known, now),
+            mutual: keyholders.includes(id)
+        };
+    }).sort((a, b) => (b.at ?? -1) - (a.at ?? -1));
+}
+
+/** Who to ask for a look when all are asked: never heard from first, then the oldest, and only a few. */
+export const syncAllTargets = (rows: readonly WearerRow[], max: number, onlyStale = true): string[] =>
+    [...rows].filter(row => row.stale || !onlyStale).sort((a, b) => (a.at ?? -1) - (b.at ?? -1)).slice(0, max).map(row => row.id);
+
+// ---- what was said, for the log ----
+
+export interface LinkEntry { at: number; dir: "sent" | "got"; kind: string; who: string; note?: string; }
+export const LOG_LIMIT = 100;
+
+export const addLink = (log: readonly LinkEntry[], entry: LinkEntry, limit = LOG_LIMIT): LinkEntry[] => [...log, entry].slice(-limit);
+
+/** one entry in words: which way, what, and with whom */
+export const linkLine = (entry: LinkEntry, name: (id: string) => string): string =>
+    `${entry.dir === "sent" ? "↑" : "↓"} ${entry.kind} ${entry.dir === "sent" ? "to" : "from"} ${name(entry.who)}${entry.note ? ` (${entry.note})` : ""}`;
+
 // ---- how often ----
 
 export const ANSWER_GAP_MS = 15_000;

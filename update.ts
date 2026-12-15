@@ -1,0 +1,66 @@
+/*
+ * Vencord, a Discord client mod
+ * Copyright (c) 2026 Vendicated and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+// Looks once a day whether a newer Voicebox has been published, and tells you once for each version. The request is
+// made by the main process (native.ts), to one fixed address, and sends nothing about you.
+
+import { Logger } from "@utils/Logger";
+import { PluginNative } from "@utils/types";
+
+import { VERSION } from "./core/types";
+import { CHECK_EVERY_MS, isNewer, updateLine } from "./core/update";
+import { alertUser } from "./engine";
+import { settings } from "./settings";
+
+const logger = new Logger("Voicebox");
+
+export interface UpdateInfo { latest?: string; at?: number; told?: string; }
+
+let timer: ReturnType<typeof setInterval> | undefined;
+let first: ReturnType<typeof setTimeout> | undefined;
+
+export const updateTuning = { firstMs: 90_000, everyMs: 6 * 60 * 60_000 };
+
+/** Asks whether there is a newer version, if it is time or you pressed the button. Returns a line saying what is known. */
+export async function checkUpdate(button: boolean): Promise<string> {
+    const info: UpdateInfo = settings.store.updateInfo ?? {};
+    const now = Date.now();
+    if (!settings.store.updateCheck && !button) return updateLine(VERSION, info.latest, info.at, now);
+    if (!button && info.at && now - info.at < CHECK_EVERY_MS) return updateLine(VERSION, info.latest, info.at, now);
+
+    const native = (globalThis as any).VencordNative?.pluginHelpers?.Voicebox as PluginNative<typeof import("./native")> | undefined;
+    let answer: { version?: string; error?: string; } | undefined;
+    try {
+        answer = await native?.updateCheck?.();
+    } catch (error) {
+        logger.warn("Could not check for updates", error);
+    }
+    if (!answer?.version) return `Updates: couldn't check (${answer?.error ?? "not available here"}). ${updateLine(VERSION, info.latest, info.at, now)}`;
+
+    let { told } = info;
+    if (isNewer(answer.version, VERSION) && told !== answer.version) {
+        told = answer.version;
+        alertUser("Update", `Voicebox V${answer.version} is out, and you have V${VERSION}. UPDATING.md in the repository shows how.`);
+    }
+    settings.store.updateInfo = { latest: answer.version, at: now, ...told ? { told } : {} };
+    return updateLine(VERSION, answer.version, now, now);
+}
+
+export function startUpdates() {
+    first = setTimeout(() => void checkUpdate(false), updateTuning.firstMs);
+    timer = setInterval(() => void checkUpdate(false), updateTuning.everyMs);
+}
+
+export function stopUpdates() {
+    clearTimeout(first);
+    clearInterval(timer);
+    first = timer = undefined;
+}
+
+export const updateStatus = (): string => {
+    const info: UpdateInfo = settings.store.updateInfo ?? {};
+    return updateLine(VERSION, info.latest, info.at, Date.now());
+};
