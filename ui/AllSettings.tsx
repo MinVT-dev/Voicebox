@@ -9,10 +9,12 @@
 
 import { Button } from "@components/Button";
 import { Paragraph } from "@components/Paragraph";
+import { copyToClipboard } from "@utils/clipboard";
 import { showToast, TextInput, useState } from "@webpack/common";
 
+import { PRESETS } from "../core/bundles";
 import { OWN_SETTINGS, settingsView, SettingValue, toggleStar } from "../core/ownSettings";
-import { applyBundle, changeSetting, deleteBundleNamed, saveBundleAs } from "../owner";
+import { applyBundle, changeSetting, deleteBundleNamed, importSetup, saveBundleAs, shareSetup } from "../owner";
 import { settings } from "../settings";
 import { Section } from "./controls";
 
@@ -57,6 +59,7 @@ export function AllSettingsTab() {
     const { starredSettings, modes } = settings.use(["starredSettings", "modes"]);
     const [search, setSearch] = useState("");
     const [name, setName] = useState("");
+    const [code, setCode] = useState("");
     const [, redraw] = useState(0);
     const stars = starredSettings ?? [];
     const view = settingsView(search, stars, describe);
@@ -74,9 +77,32 @@ export function AllSettingsTab() {
                         say(result ? `${saved}: ${result.changed} changed${result.held ? `, ${result.held} held back` : ""}.` : "That setup is gone.");
                         again();
                     }}>Put back</Button>
+                    <Button size="small" variant="secondary" onClick={() => {
+                        const shared = shareSetup(saved);
+                        if (shared) void copyToClipboard(shared).then(() => say(`Code for ${saved} copied. Chats, servers and addresses are left out.`));
+                    }}>Copy code</Button>
                     <Button size="small" variant="dangerSecondary" onClick={() => say(deleteBundleNamed(saved))}>Delete</Button>
                 </div>
             ))}
+            {Object.entries(PRESETS).map(([key, preset]) => (
+                <div className="vc-voicebox-row" key={key}>
+                    <Paragraph><b>{preset.label}</b> (starting point): {preset.about}</Paragraph>
+                    <Button size="small" onClick={() => {
+                        const result = applyBundle(key);
+                        say(result ? `${preset.label}: ${result.changed} changed${result.held ? `, ${result.held} held back` : ""}.` : "That starting point is gone.");
+                        again();
+                    }}>Put on</Button>
+                </div>
+            ))}
+            <div className="vc-voicebox-row">
+                <TextInput value={code} placeholder="Paste a setup code from somebody" onChange={setCode} />
+                <Button size="small" variant="secondary" onClick={() => {
+                    const result = importSetup(code);
+                    say(result.text);
+                    if (result.ok) setCode("");
+                    again();
+                }}>Keep this setup</Button>
+            </div>
             <div className="vc-voicebox-row">
                 <TextInput value={name} placeholder="a name" onChange={setName} />
                 <Button size="small" variant="secondary" onClick={() => say(saveBundleAs(name.trim()))}>Keep my settings as this</Button>

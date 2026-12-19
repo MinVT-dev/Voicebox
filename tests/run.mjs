@@ -72,7 +72,8 @@ const stubs = {
     "@utils/react": "export const useForceUpdater = () => () => {};",
     "@utils/web": "export const saveFile = () => {}; export const chooseFile = async () => null;",
     "@utils/types": `export default p => p; export const OptionType = { STRING: "STRING", NUMBER: "NUMBER", BOOLEAN: "BOOLEAN", SELECT: "SELECT", SLIDER: "SLIDER", COMPONENT: "COMPONENT", CUSTOM: "CUSTOM" };`,
-    "@vencord/discord-types/enums": "export const ChannelType = { DM: 1 };",
+    "@vencord/discord-types/enums": "export const ChannelType = { DM: 1, GROUP_DM: 3 };",
+    "@utils/clipboard": "export const copyToClipboard = async text => void (globalThis.copied = text);",
     "@webpack": `export const findByPropsLazy = () => globalThis.voice;
         export const findStoreLazy = () => ({ getSoundById: id => globalThis.soundNames?.[id] });`,
     "@webpack/patcher": "export const patches = new Proxy([], { get: (_, key) => { const list = globalThis.patches ?? []; return typeof list[key] === 'function' ? list[key].bind(list) : list[key]; } });",
@@ -148,6 +149,9 @@ export * as setup from "${plugdir}/core/setup.ts";
 export * as peer from "${plugdir}/core/peer.ts";
 export * as peerRt from "${plugdir}/peer.ts";
 export * as update from "${plugdir}/core/update.ts";
+export * as adapt from "${plugdir}/core/adapt.ts";
+export * as report from "${plugdir}/core/report.ts";
+export * as readoutRt from "${plugdir}/readout.ts";
 export * as updateRt from "${plugdir}/update.ts";
 export * as fmt from "${plugdir}/core/format.ts";
 export * as stats from "${plugdir}/core/stats.ts";
@@ -262,7 +266,7 @@ Object.assign(globalThis, {
 });
 
 const m = await import("data:text/javascript;base64," + Buffer.from(bundle.outputFiles[0].text).toString("base64"));
-const { ownerRt, peer, peerRt, update, updateRt, life, scenes, extras, text, gags, commands,lock, actions, outgoing, network, types, penalties, events, templates, binding, phone, help, ownSettings, words, lag, calls, wardrobe, sealed, selfcheck, permits, pets, toys, toyTick, pastGag, dark, conduct, pieces, play, alerts, bp, pat, addonCore, setup, fmt, stats, queue, bundles, packs, preview, looks, companion, testPictures, liveCards, watchdogLine, conn, prof, addonRt, nativeSide, saveKeyholders, device,ToysTab, applyBackup, takeBackup, screenRules, runSelfCheck, drills, budget, collarArt, phoneActions, restraintsSync, extraCss, thinking, state, engine, plugin } = m;
+const { ownerRt, peer, peerRt, update, updateRt, adapt, report, readoutRt, life, scenes, extras, text, gags, commands,lock, actions, outgoing, network, types, penalties, events, templates, binding, phone, help, ownSettings, words, lag, calls, wardrobe, sealed, selfcheck, permits, pets, toys, toyTick, pastGag, dark, conduct, pieces, play, alerts, bp, pat, addonCore, setup, fmt, stats, queue, bundles, packs, preview, looks, companion, testPictures, liveCards, watchdogLine, conn, prof, addonRt, nativeSide, saveKeyholders, device,ToysTab, applyBackup, takeBackup, screenRules, runSelfCheck, drills, budget, collarArt, phoneActions, restraintsSync, extraCss, thinking, state, engine, plugin } = m;
 
 // nothing checks for updates on its own while the tests run
 updateRt.updateTuning.firstMs = 1e9;
@@ -1790,7 +1794,7 @@ await test("every setting can be reached by name, with the right kind", () => {
     const elsewhere = ["collarPair", "panel", "lockTemplates", "wearers", "heldCollars", "keyholders", "presets", "keyholderNames", "keyholderColours", "macros", "state", "gaggedChannelsJson", "alertAccount",
         // how to reach a service is never set from a chat: addresses, keys, tokens and what was saved from them
         "addonNtfyServer", "addonNtfyTopic", "addonNtfyStatusTopic", "addonEmlaUser", "addonEmlaKey", "addonChasterToken", "addonHaUrl", "addonHaToken", "addonHaEntities", "addonHaNotify", "addonOpenShockToken", "addonOpenShockShocker",
-        "addonTally", "profileTests", "addonApis", "modes", "nicknames", "peerHelloAt", "updateInfo", "starredSettings", "addonHaScenes"];
+        "addonTally", "profileTests", "addonApis", "modes", "nicknames", "peerHelloAt", "peerVersions", "updateInfo", "starredSettings", "addonHaScenes"];
     const kinds = { BOOLEAN: "switch", NUMBER: "number", SLIDER: "number", SELECT: "choice", STRING: "words" };
     for (const [key, setting] of Object.entries(globalThis.def)) {
         if (elsewhere.includes(key)) continue;
@@ -3964,7 +3968,7 @@ await test("every new command is in the help, and every page still fits one mess
     assert.match(allOwnHelp(), /!struggle/);
     for (const page of [...pages, help.ownHelp(), ...types.HELP_TOPICS.map(topic => help.ownHelp(topic))])
         assert.ok(fmt.splitCard(page).every(part => part.length <= 2000), `${page.length}: ${page.slice(0, 60)}`);
-    assert.equal(types.VERSION, "10.3");
+    assert.equal(types.VERSION, "10.3.1");
     assert.ok(plugin.description.includes(`V${types.VERSION}.`), "the plugin list says the same version");
 });
 // ---- V5 batch F: self-check, log file and phone reactions ----
@@ -5157,7 +5161,7 @@ await test("v7: the panel's Toys page stops everything and takes a made toy away
     assert.equal(state.getState().customToys, undefined);
 });
 await test("v7: version, help page and your own help name the toys", () => {
-    assert.equal(types.VERSION, "10.3");
+    assert.equal(types.VERSION, "10.3.1");
     const page = help.ownHelp("toys");
     assert.ok(page.length < 2000, String(page.length));
     assert.match(page, /!toy stop/);
@@ -5598,7 +5602,7 @@ await test("v7.2: Windows pop-ups say you're blindfolded instead of the message"
 
 // ---- V7.2: no top values on your own settings ----
 // an hour of the day ends at 23 as well, since the clock does
-const KEEP_TOPS = ["addonOpenShockIntensity", "alertSummaryHour", "blindfoldHeavyPercent", "intensity", "soundVolume", "toyDeviceStrength"];
+const KEEP_TOPS = ["addonOpenShockIntensity", "alertSummaryHour", "blindfoldHeavyPercent", "gagOfDayMax", "gagOfDayMin", "intensity", "soundVolume", "toyDeviceStrength"];
 await test("v7.2: your own settings have no top value, except percentages and gag levels", () => {
     const capped = Object.entries(ownSettings.OWN_SETTINGS).filter(([, spec]) => spec.kind === "number" && spec.max !== undefined).map(([key]) => key);
     assert.deepEqual(capped.sort(), KEEP_TOPS);
@@ -8430,8 +8434,8 @@ await test("v96: the watchdog's last restart and how to start it are known", () 
     assert.equal(t(undefined, NOW).hint, undefined);
 });
 await test("v97: the version is 9.7 everywhere it shows", () => {
-    assert.equal(types.VERSION, "10.3");
-    assert.ok(help.keyholderHelp(types.DEFAULT_PERMISSIONS).startsWith("**Voicebox V10.3**"));
+    assert.equal(types.VERSION, "10.3.1");
+    assert.ok(help.keyholderHelp(types.DEFAULT_PERMISSIONS).startsWith("**Voicebox V10.3.1**"));
     assert.ok(plugin.description.includes("V10.3."));
 });
 await test("v96: counts read as 1 day and 2 days, with no (s) anywhere", () => {
@@ -8442,7 +8446,7 @@ await test("v96: counts read as 1 day and 2 days, with no (s) anywhere", () => {
 });
 await test("v96: your help comes in three pages, most used first, topics one per line", () => {
     const one = help.ownHelp();
-    assert.match(one, /^\*\*Voicebox V10\.3\*\* · your commands/);
+    assert.match(one, /^\*\*Voicebox V10\.3\.1\*\* · your commands/);
     assert.equal(one.split("\n").filter(l => l.startsWith("- ")).length, 8);
     assert.match(one, /-# Page 1 of 3 · `!help 2`/);
     const two = help.ownHelp(undefined, 2);
@@ -8567,7 +8571,7 @@ await test("v96: a mystery box draws common or rare pieces, and says which only 
 });
 await test("v96: what's new is a card anyone may ask for", () => {
     const out = run(types.emptyState(), "!whatsnew", holder());
-    assert.match(out.reply, /^\*\*What's new in V10.3\*\*\n- /);
+    assert.match(out.reply, /^\*\*What's new in V10.3.1\*\*\n- /);
 });
 await test("v96: your pet accessories are yours to choose per pet", () => {
     assert.deepEqual(looks.petAccessoriesFor("kitten=ears,bell; puppy=tail", "kitten"), ["ears", "bell"]);
@@ -8990,10 +8994,10 @@ const paired = () => run(run(locked(), "!collar steel 2d", A, cfg).state, "!coow
 const seq = values => { let i = 0; return () => values[i++ % values.length]; };
 const SUN = NOW + ((7 - new Date(NOW).getDay()) % 7) * types.DAY;
 await test("v10: the version and the whatsnew card", () => {
-    assert.equal(types.VERSION, "10.3");
+    assert.equal(types.VERSION, "10.3.1");
     const card = run(types.emptyState(), "!whatsnew").reply;
     assert.match(card, /V10.3/);
-    for (const word of ["Link log", "circle", "scenes", "All settings"]) assert.ok(card.includes(word), word);
+    for (const word of ["group chat", "Gag of the day", "Wearing in", "Setup codes", "problem report"]) assert.ok(card.includes(word), word);
     const all = run(types.emptyState(), "!whatsnew all").reply;
     assert.ok(all.includes("V10.2") && all.includes("UPDATING.md") && all.includes("V10.1") && all.includes("!whisper") && all.includes("V10.0") && all.includes("!scene") && all.includes("V9.9") && all.includes("V7") && all.length > card.length);
     assert.ok(fmt.splitCard(all).every(part => part.length <= 1900));
@@ -10692,6 +10696,371 @@ await test("v103: a scene is switched on when what is on you changes, for an adm
     assert.equal(scenes().length, 0, "not an admin");
     Object.assign(globalThis.store, ADDON_OFF);
 });
+// ---- V10.3.1: version nudge, group chat link, gag of the day, wearing in, setup codes, readout and report ----
+await test("v1031: a version is read only as digits and dots, and a note says who is older", () => {
+    assert.equal(update.cleanVersion("10.3.1"), "10.3.1");
+    assert.equal(update.cleanVersion("10.3.1<script>"), undefined);
+    assert.equal(update.cleanVersion(10), undefined);
+    assert.equal(update.versionNote("10.2", "10.3.1"), "their plugin is older (V10.2), so some things may not sync");
+    assert.equal(update.versionNote("10.4", "10.3.1"), "their plugin is newer (V10.4)");
+    assert.equal(update.versionNote("10.3.1", "10.3.1"), "");
+    assert.equal(update.versionNote(undefined, "10.3.1"), "");
+    assert.equal(update.versionNote("nonsense", "10.3.1"), "");
+    assert.ok(update.isNewer("10.3.1", "10.3"), "a third number counts");
+    assert.ok(!update.isNewer("10.3", "10.3.1"));
+});
+await test("v1031: frames carry the version, and one that is not a version is dropped", () => {
+    const ask = peer.decodeFrame(peer.encodeFrame({ t: "ask", id: "a1", ver: "10.3.1" }));
+    assert.deepEqual(ask, { t: "ask", id: "a1", ver: "10.3.1" });
+    assert.deepEqual(peer.decodeFrame(peer.encodeFrame({ t: "ask", id: "a1", ver: "x<b>y" })), { t: "ask", id: "a1" });
+    assert.deepEqual(peer.decodeFrame(peer.encodeFrame({ t: "hello", ver: "10.2" })), { t: "hello", ver: "10.2" });
+    assert.deepEqual(peer.decodeFrame(peer.encodeFrame({ t: "hello" })), { t: "hello" }, "an older plugin's frame still reads");
+    assert.equal(peer.decodeFrame(peer.encodeFrame({ t: "look", id: "", look: null, ver: "10.3.1" })).ver, "10.3.1");
+});
+await test("v1031: the dashboard rows say when somebody's plugin is older", () => {
+    const rows = peer.wearerRows({ 8: 1, 9: 1 }, {}, [], NOW, { 8: "10.2", 9: "10.3.1" }, "10.3.1");
+    const by = Object.fromEntries(rows.map(r => [r.id, r]));
+    assert.match(by["8"].versionNote, /older \(V10\.2\)/);
+    assert.equal(by["8"].version, "10.2");
+    assert.equal(by["9"].versionNote, "");
+    assert.equal(peer.wearerRows({ 8: 1 }, {}, [], NOW)[0].versionNote, "", "nothing known, nothing said");
+});
+await test("v1031: the plugin sends its version and remembers a keyholder's, but never a stranger's", async () => {
+    await linkSetup();
+    globalThis.store.peerVersions = {};
+    linkFrom("7", { t: "ask", id: "v1", ver: "10.2" });
+    linkFrom("8", { t: "ask", id: "v2", ver: "10.2" }, "910");
+    await wait();
+    assert.equal(framesIn("900")[0].ver, types.VERSION, "what it sends says which version sent it");
+    assert.deepEqual(globalThis.store.peerVersions, { 7: "10.2" }, "somebody you aren't tied to is not remembered");
+    linkEnd();
+});
+await test("v1031: a group chat is fit for a look only when everybody in it is a keyholder", () => {
+    assert.equal(peer.groupTrusted(["7", "8"], ["7", "8", "9"]), true);
+    assert.equal(peer.groupTrusted(["7", "55"], ["7", "8"]), false);
+    assert.equal(peer.groupTrusted(["7", "55"], ["7"], ["55"]), true, "your second account counts");
+    assert.equal(peer.groupTrusted([], ["7"]), false);
+    assert.equal(peer.groupTrusted(undefined, ["7"]), false);
+});
+await test("v1031: a keyholder's question in a group of keyholders is answered there; with a stranger in it, it is not", async () => {
+    await linkSetup();
+    Object.assign(globalThis.channels, { 920: { type: 3, recipients: ["7"] }, 921: { type: 3, recipients: ["7", "55"] } });
+    linkFrom("7", { t: "ask", id: "g1" }, "921");
+    await wait();
+    assert.equal(sent.length, 0, "somebody in it isn't a keyholder, so nothing is said");
+    assert.ok(peerRt.getLinkLog().some(e => /isn't a keyholder/.test(e.note ?? "")));
+    linkFrom("7", { t: "ask", id: "g2" }, "920");
+    await wait();
+    const [answer] = framesIn("920");
+    assert.equal(answer.t, "look");
+    assert.equal(answer.id, "g2");
+    assert.equal(postsTo("920")[0].body.flags, 4096);
+    // a stranger in the group can't ask, even in a group of keyholders
+    sent.length = 0;
+    await pause(20);
+    linkFrom("55", { t: "ask", id: "g3" }, "920");
+    await wait();
+    assert.equal(sent.length, 0);
+    delete globalThis.channels[920];
+    delete globalThis.channels[921];
+    linkEnd();
+});
+await test("v1031: opening a group with somebody you hold asks once for all of them, and answers are kept", async () => {
+    await linkSetup();
+    Object.assign(globalThis.channels, { 922: { type: 3, recipients: ["8", "9"] } });
+    globalThis.store.wearers = { 8: Date.now() };
+    globalThis.channel = "922";
+    plugin.flux.CHANNEL_SELECT({ channelId: "922" });
+    await pause(20);
+    const [ask] = framesIn("922");
+    assert.equal(ask.t, "ask");
+    plugin.flux.CHANNEL_SELECT({ channelId: "100" });
+    plugin.flux.CHANNEL_SELECT({ channelId: "922" });
+    await pause(20);
+    assert.equal(framesIn("922").length, 1, "not again so soon");
+    const look = peer.lookOf(lookedAt(), Date.now(), "everything");
+    linkFrom("9", { t: "look", id: ask.id, look }, "922");
+    assert.deepEqual(globalThis.store.heldCollars, {}, "somebody you don't hold isn't kept");
+    linkFrom("8", { t: "look", id: ask.id, look }, "922");
+    assert.ok(globalThis.store.heldCollars["8"], "the one you hold answered");
+    assert.deepEqual(Object.keys(globalThis.store.wearers), ["8"], "nobody is added to those you hold by an answer");
+    // a group with nobody you hold in it is left alone
+    sent.length = 0;
+    globalThis.store.wearers = {};
+    globalThis.store.heldCollars = {};
+    Object.assign(globalThis.channels, { 923: { type: 3, recipients: ["9", "10"] } });
+    plugin.flux.CHANNEL_SELECT({ channelId: "923" });
+    await pause(20);
+    assert.equal(sent.filter(s => s.m === "post").length, 0);
+    globalThis.channel = undefined;
+    delete globalThis.channels[922];
+    delete globalThis.channels[923];
+    linkEnd();
+});
+await test("v1031: one invitation in the circle covers the keyholders in it", async () => {
+    await linkSetup();
+    Object.assign(globalThis.channels, { 920: { type: 3, recipients: ["7"] } });
+    Object.assign(globalThis.store, { circleChannel: "920", peerHello: true, peerHelloAt: {} });
+    peerRt.autoHello();
+    await pause(40);
+    assert.deepEqual(framesIn("920").map(f => f.t), ["hello"]);
+    assert.equal(framesIn("900").length, 0, "not one in each direct chat as well");
+    assert.ok(globalThis.store.peerHelloAt["7"] > 0, "and they count as invited");
+    // a circle with a stranger in it is not used
+    sent.length = 0;
+    globalThis.store.peerHelloAt = {};
+    globalThis.channels[920].recipients = ["7", "55"];
+    peerRt.autoHello();
+    await pause(40);
+    assert.equal(framesIn("920").length, 0);
+    assert.deepEqual(framesIn("900").map(f => f.t), ["hello"], "the direct chat is used instead");
+    globalThis.store.circleChannel = "";
+    delete globalThis.channels[920];
+    linkEnd();
+});
+
+// wearing a gag in
+const SOFT5 = (extra = {}) => ({ ...types.emptyState(), soft: [{ scope: { kind: "everywhere" }, layers: ["ball"], intensity: 5, ...extra }] });
+await test("v1031: wearing in counts whole steps and stops at the top", () => {
+    assert.equal(adapt.wearSteps("off", 4, NOW - 99 * HOUR, NOW), 0);
+    assert.equal(adapt.wearSteps("clearer", 4, NOW - 9 * HOUR, NOW), -2);
+    assert.equal(adapt.wearSteps("tighter", 4, NOW - 9 * HOUR, NOW), 2);
+    assert.equal(adapt.wearSteps("tighter", 4, NOW - 999 * HOUR, NOW), 10);
+    assert.equal(adapt.wearSteps("clearer", 0, NOW - 9 * HOUR, NOW), 0, "no hours, no steps");
+    assert.equal(adapt.wearSteps("clearer", 4, undefined, NOW), 0);
+});
+await test("v1031: the clock starts when a gag goes on and starts again when it is a different one", () => {
+    const none = types.emptyState();
+    assert.equal(adapt.trackWear(none, "clearer", 4, NOW), none, "nothing worn, nothing to say");
+    const on = adapt.trackWear(SOFT5(), "clearer", 4, NOW);
+    assert.equal(on.gagSince, NOW);
+    assert.equal(on.wearSteps, undefined);
+    assert.equal(adapt.trackWear(on, "clearer", 4, NOW + HOUR), on, "the same state when nothing changed");
+    const later = adapt.trackWear(on, "clearer", 4, NOW + 9 * HOUR);
+    assert.equal(later.gagSince, NOW);
+    assert.equal(later.wearSteps, -2);
+    const other = adapt.trackWear({ ...later, soft: [{ scope: { kind: "everywhere" }, layers: ["bit"], intensity: 5 }] }, "clearer", 4, NOW + 10 * HOUR);
+    assert.equal(other.gagSince, NOW + 10 * HOUR, "a different gag starts again");
+    assert.equal(other.wearSteps, undefined);
+    const off = adapt.trackWear(later, "off", 4, NOW + 9 * HOUR);
+    assert.equal(off.wearSteps, undefined, "switched off, nothing is added");
+    const gone = adapt.trackWear(later, "clearer", 4, NOW + 20 * HOUR);
+    assert.ok(gone.wearSteps < -2);
+    assert.equal(adapt.trackWear({ ...later, soft: [] }, "clearer", 4, NOW + 11 * HOUR).gagSince, undefined, "taken off, the clock stops");
+});
+await test("v1031: a worn-in gag is clearer or tighter, but a lock is never made looser", () => {
+    const soft = SOFT5();
+    const gag = soft.soft[0];
+    assert.equal(events.wornGag({ ...soft, wearSteps: -2 }, gag, false, NOW).intensity, 3, "your own casual gag gets clearer");
+    assert.equal(events.wornGag({ ...soft, wearSteps: 2 }, gag, false, NOW).intensity, 7);
+    assert.equal(events.wornGag({ ...soft, wearSteps: -2 }, gag, true, NOW).intensity, 5, "a lock stays as strong as it was set");
+    assert.equal(events.wornGag({ ...soft, wearSteps: 2 }, gag, true, NOW).intensity, 7, "but it may get tighter");
+    assert.equal(events.wornGag({ ...soft, wearSteps: -9 }, gag, false, NOW).intensity, 1, "never below the lightest");
+    assert.equal(events.wornGag({ ...soft, wearSteps: 9 }, gag, false, NOW).intensity, 10, "never above the strongest");
+    assert.equal(events.wornGag(soft, gag, false, NOW).intensity, 5, "no steps, no change");
+});
+
+// the gag of the day
+const seqRng = values => { let i = 0; return () => values[i++ % values.length]; };
+await test("v1031: the gag of the day comes from your list, within your strengths", () => {
+    const known = ["ball", "bit", "tape", "ring"];
+    assert.deepEqual(adapt.pickDayGag(seqRng([0, 0]), ["tape"], known, 2, 4), { layers: ["tape"], intensity: 2 });
+    assert.deepEqual(adapt.pickDayGag(seqRng([0.99, 0.99]), ["tape"], known, 2, 4), { layers: ["tape"], intensity: 4 });
+    assert.deepEqual(adapt.pickDayGag(seqRng([0.5, 0]), [], known, 1, 1), { layers: ["tape"], intensity: 1 }, "an empty list means any");
+    assert.equal(adapt.pickDayGag(seqRng([0, 0]), ["nonsense"], known, 1, 3).layers[0], "ball", "names that aren't gags are ignored");
+    assert.equal(adapt.pickDayGag(seqRng([0, 0]), [], [], 1, 3), null);
+    // min above max, zero and over-large numbers are brought back into 1 to 10
+    for (let i = 0; i < 40; i++) {
+        const gag = adapt.pickDayGag(Math.random, [], known, 9, 2);
+        assert.equal(gag.intensity, 9, "the weakest wins when the limits cross");
+        const wide = adapt.pickDayGag(Math.random, [], known, -5, 99);
+        assert.ok(wide.intensity >= 1 && wide.intensity <= 10);
+    }
+});
+await test("v1031: the gag of the day is due once, only with nothing chosen worn and no lock", () => {
+    const empty = types.emptyState();
+    assert.equal(adapt.dayGagDue(empty, "off", "k"), false);
+    assert.equal(adapt.dayGagDue(empty, "daily", "k"), true);
+    assert.equal(adapt.dayGagDue({ ...empty, gagDay: "k" }, "daily", "k"), false, "not twice for the same day");
+    assert.equal(adapt.dayGagDue(SOFT5(), "daily", "k"), false, "never replaces a gag somebody chose");
+    assert.equal(adapt.dayGagDue(SOFT5({ daily: true }), "daily", "k"), true, "yesterday's gag of the day may be replaced");
+    assert.equal(adapt.dayGagDue({ ...empty, lock: { id: "x" } }, "daily", "k"), false, "never under a lock");
+});
+await test("v1031: a daily gag ends at midnight and a start gag stays; a new one takes the place of the old", () => {
+    const empty = types.emptyState();
+    const daily = adapt.putDayGag(empty, { layers: ["ball"], intensity: 3 }, "daily", "2026-12-19", NOW);
+    assert.equal(daily.soft.length, 1);
+    assert.deepEqual([daily.soft[0].daily, daily.soft[0].scope.kind, daily.gagDay], [true, "everywhere", "2026-12-19"]);
+    const midnight = daily.soft[0].expiresAt;
+    assert.ok(midnight > NOW && midnight - NOW <= 25 * HOUR);
+    assert.equal(new Date(midnight).getHours(), 0);
+    const start = adapt.putDayGag(empty, { layers: ["ball"], intensity: 3 }, "start", "s1", NOW);
+    assert.equal(start.soft[0].expiresAt, undefined);
+    const again = adapt.putDayGag(daily, { layers: ["bit"], intensity: 2 }, "daily", "2026-12-20", NOW + DAY);
+    assert.deepEqual(again.soft.map(g => g.layers[0]), ["bit"], "one gag of the day at a time");
+    assert.equal(adapt.dayKey("daily", NOW, 5), adapt.dayKey("daily", NOW + 1000, 6), "the same day, whenever it started");
+    assert.equal(adapt.dayKey("start", NOW, 5), "s5");
+    assert.notEqual(adapt.dayKey("daily", NOW, 5), adapt.dayKey("daily", NOW + 2 * DAY, 5));
+});
+await test("v1031: switched on, the plugin puts a gag of the day on itself, and not on top of one you chose", async () => {
+    state.setState(types.emptyState());
+    Object.assign(globalThis.store, { gagOfDay: "daily", gagOfDayPool: "ball", gagOfDayMin: 2, gagOfDayMax: 2 });
+    plugin.stop();
+    await plugin.start();
+    const day = state.getState().soft.filter(g => g.daily);
+    assert.equal(day.length, 1, JSON.stringify(state.getState().soft));
+    assert.deepEqual([day[0].layers, day[0].intensity], [["ball"], 2]);
+    // restarting the same day does not give another
+    const key = state.getState().gagDay;
+    plugin.stop();
+    await plugin.start();
+    assert.equal(state.getState().gagDay, key);
+    assert.equal(state.getState().soft.filter(g => g.daily).length, 1);
+    // a gag you chose is left as it is
+    state.setState({ ...types.emptyState(), soft: [{ scope: { kind: "everywhere" }, layers: ["tape"], intensity: 4 }] });
+    plugin.stop();
+    await plugin.start();
+    assert.deepEqual(state.getState().soft.map(g => g.layers[0]), ["tape"]);
+    // and when it is off, nothing is added
+    Object.assign(globalThis.store, { gagOfDay: "off" });
+    state.setState(types.emptyState());
+    plugin.stop();
+    await plugin.start();
+    assert.equal(state.getState().soft.length, 0);
+});
+await test("v1031: wearing in and the gag of the day can be set like any setting, and not loosened while sealed", () => {
+    for (const key of ["gagAdapt", "gagAdaptHours", "gagOfDay", "gagOfDayPool", "gagOfDayMin", "gagOfDayMax"]) assert.ok(ownSettings.OWN_SETTINGS[key], key);
+    assert.ok(parsedLine("!set gagAdapt clearer").ok);
+    assert.ok(parsedLine("!set gagOfDay daily").ok);
+    assert.equal(parsedLine("!set gagAdapt sideways").ok, false);
+    assert.equal(sealed.changeAllowed("gagAdapt", "tighter", "off"), false, "not while locked or collared");
+    assert.equal(sealed.changeAllowed("gagOfDay", "daily", "off"), false);
+});
+
+// setup codes and starting points
+await test("v1031: a setup code carries what fits, in a short line, and leaves out what is private", () => {
+    const own = bundles.snapshot(key => ({ intensity: 6, theme: "default", livePreview: true, circleChannel: "123456789012345678", excludedPlaces: "123456789012345678, 22", forbiddenWords: "call me 999999999999999999" })[key]);
+    const code = bundles.encodeSetup("weekend", own);
+    assert.ok(code.startsWith("VB1."));
+    assert.ok(!/[\s+/=]/.test(code), "one line, safe to paste anywhere");
+    const found = bundles.decodeSetup(code);
+    assert.equal(found.name, "weekend");
+    assert.deepEqual(found.bundle, { intensity: 6, theme: "default", livePreview: true });
+    assert.equal(found.dropped, 0, "what the sender never put in isn't counted as left out");
+    assert.ok(!JSON.stringify(found).includes("123456789012345678"), "no account or chat number travels");
+    const short = bundles.encodeSetup("weekend", own, { theme: "default", livePreview: true });
+    assert.ok(short.length < code.length, "what is still at its default is left out");
+    assert.deepEqual(bundles.decodeSetup(short).bundle, { intensity: 6 });
+});
+await test("v1031: a pasted code is checked setting by setting, and anything that isn't a code gives nothing", () => {
+    const wrap = payload => bundles.CODE_PREFIX + btoa(JSON.stringify(payload)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    const odd = bundles.decodeSetup(wrap({ n: "friend", s: { intensity: 99, theme: "nonsense", livePreview: "yes", notASetting: true, circleChannel: "5", soundVolume: 50, constructor: 1 } }));
+    assert.deepEqual(odd.bundle, { soundVolume: 50 });
+    assert.equal(odd.dropped, 6);
+    assert.equal(bundles.decodeSetup(wrap({ n: "bad name!", s: { intensity: 2 } })).name, "shared");
+    for (const text of ["", "hello", "VB1.", "VB1.!!!", bundles.CODE_PREFIX + "e30", wrap({ n: "x", s: [1, 2] }), wrap(null), "VB1." + "A".repeat(40_000)]) assert.equal(bundles.decodeSetup(text), null, text.slice(0, 20));
+    assert.equal(bundles.decodeSetup(`  ${bundles.encodeSetup("a", { intensity: 3 })}\n`).bundle.intensity, 3, "spaces and a line break around it do no harm");
+    assert.equal(bundles.decodeSetup(bundles.encodeSetup("tëst", { forbiddenWords: "ünï ✓" })).bundle.forbiddenWords, "ünï ✓", "any letters survive");
+});
+await test("v1031: every starting point is made of real settings with values that fit", () => {
+    for (const [name, preset] of Object.entries(bundles.PRESETS)) {
+        assert.ok(bundles.BUNDLE_NAME.test(name), name);
+        assert.ok(preset.label && preset.about, name);
+        for (const [key, value] of Object.entries(preset.values)) {
+            assert.ok(ownSettings.OWN_SETTINGS[key], `${name}: ${key} is not a setting`);
+            assert.ok(bundles.fits(ownSettings.OWN_SETTINGS[key], value), `${name}: ${key}`);
+            assert.ok(!bundles.PRIVATE_KEYS.includes(key));
+        }
+    }
+    assert.deepEqual(bundles.PRIVATE_KEYS.filter(key => !ownSettings.OWN_SETTINGS[key]), [], "every private name is a real setting");
+    assert.equal(bundles.bundleNamed({ quiet: { intensity: 2 } }, "quiet").intensity, 2, "yours come before the built-in ones");
+    assert.ok(bundles.bundleNamed({}, "quiet"));
+    assert.equal(bundles.bundleNamed({}, "constructor"), undefined);
+    assert.equal(bundles.bundleNamed(undefined, "nothing"), undefined);
+});
+await test("v1031: a starting point goes on like any bundle, and an imported setup is kept but not put on", async () => {
+    await unattended();
+    state.setState(types.emptyState());
+    Object.assign(globalThis.store, { intensity: 7, modes: {} });
+    const result = ownerRt.applyBundle("starter-wearer");
+    assert.ok(result.changed >= 1);
+    assert.equal(globalThis.store.intensity, 3);
+    assert.equal(ownerRt.applyBundle("nothing-here"), null);
+    // sharing: a saved one and a built-in one
+    ownerRt.saveBundleAs("mine");
+    assert.ok(ownerRt.shareSetup("mine").startsWith("VB1."));
+    assert.ok(ownerRt.shareSetup("quiet").startsWith("VB1."));
+    assert.equal(ownerRt.shareSetup("nothing-here"), undefined);
+    assert.ok(!bundles.decodeSetup(ownerRt.shareSetup("mine")).bundle.circleChannel, "chats are never in a code");
+    // importing keeps it under a free name and changes nothing else
+    globalThis.store.intensity = 9;
+    const code = bundles.encodeSetup("friend", { intensity: 2 });
+    const kept = ownerRt.importSetup(code);
+    assert.equal(kept.ok, true);
+    assert.equal(kept.name, "friend");
+    assert.equal(globalThis.store.intensity, 9, "not on until it is put on");
+    assert.equal(ownerRt.importSetup(code).name, "friend-2", "a taken name is never written over");
+    // a built-in name is taken too, so a pasted setup can't stand in for a starting point
+    assert.equal(ownerRt.importSetup(bundles.encodeSetup("quiet", { intensity: 5 })).name, "quiet-2");
+    assert.equal(bundles.bundleNamed(globalThis.store.modes, "quiet").soundEffects, false, "the built-in one still answers to its name");
+    // and a setup can't carry a schedule that would put a bundle on by itself
+    assert.equal(bundles.decodeSetup(bundles.encodeSetup("sched", { intensity: 4, modeSchedule: "friend=mon-sun" })).bundle.modeSchedule, undefined);
+    assert.equal(ownerRt.importSetup("nonsense").ok, false);
+    assert.equal(ownerRt.importSetup(bundles.encodeSetup("empty", {})).ok, false, "nothing in it");
+    for (let n = 0; n < 12; n++) ownerRt.importSetup(bundles.encodeSetup(`more${n}`, { intensity: 4 }));
+    assert.equal(Object.keys(globalThis.store.modes).length, bundles.BUNDLE_LIMIT, "the room for bundles is respected");
+    assert.match(ownerRt.importSetup(bundles.encodeSetup("onetoomany", { intensity: 4 })).text, /room for/);
+    ownerRt.applyBundle("friend");
+    assert.equal(globalThis.store.intensity, 2);
+    globalThis.store.modes = {};
+});
+await test("v1031: !bundle share is read, and starting points are listed", async () => {
+    assert.deepEqual(parsedLine("!bundle share weekend").command.action, "share");
+    assert.equal(parsedLine("!bundle share").ok, false);
+    assert.equal(parsedLine("!bundle share weekend").command.macroName, "weekend");
+    assert.ok(parsedLine("!bundle starter-wearer").ok);
+});
+
+// the readout and the problem report
+await test("v1031: the readout and the report say what they measure, with every number masked", () => {
+    assert.equal(report.maskIds("a 123456789012345678 b 123456789012345678 c 987654321098765432 d 42"), "a #1 b #1 c #2 d 42");
+    assert.equal(report.formatBytes(500), "500 B");
+    assert.equal(report.formatBytes(2048), "2.0 KB");
+    assert.equal(report.formatBytes(5 * 1024 ** 2), "5.0 MB");
+    assert.equal(report.formatBytes(-1), "unknown");
+    let beat = report.noBeat();
+    beat = report.noteBeat(report.noteBeat(beat, 2), 6);
+    assert.deepEqual(beat, { n: 2, total: 8, max: 6 });
+    const lines = report.perfLines({ heapUsed: 100 * 1024 ** 2, heapLimit: 2 * 1024 ** 3, stateBytes: 4096, settingsBytes: 1024, beat, timers: 3, uptimeMs: 1 });
+    assert.ok(lines.some(l => /4\.0 KB/.test(l)) && lines.some(l => /4\.0 ms on average/.test(l)) && lines.some(l => /Timers running: 3/.test(l)));
+    assert.ok(lines.some(l => /whole window, not the plugin alone/.test(l)), "it says what it can and can't measure");
+    assert.equal(report.perfLines({ stateBytes: 1, settingsBytes: 1, beat: report.noBeat(), timers: 0, uptimeMs: 0 }).length, 3, "no memory line when the window doesn't say");
+    const text = report.buildReport({
+        version: "10.3.1", platform: "x", now: NOW, changed: ["intensity"], checks: [{ name: "Guard", ok: false, detail: "off for 123456789012345678" }],
+        link: ["12:00:00 ↑ ask to 123456789012345678"], perf: lines
+    });
+    assert.ok(text.startsWith("Voicebox V10.3.1 problem report"));
+    assert.ok(!/\d{16}/.test(text), "no account, chat or server number is left");
+    assert.ok(text.includes("↑ ask to #1") && text.includes("FAIL Guard"));
+});
+await test("v1031: the plugin's own report and readout work, and hold no value you set", async () => {
+    await linkSetup();
+    Object.assign(globalThis.store, { forbiddenWords: "secretword123", peerShare: "everything" });
+    linkFrom("7", { t: "ask", id: "r1" });
+    await wait();
+    const text = readoutRt.problemReport();
+    assert.ok(text.includes(`V${types.VERSION}`));
+    assert.ok(/forbiddenWords/.test(text), "which setting was changed");
+    assert.ok(!text.includes("secretword123"), "never what it is set to");
+    assert.ok(!/\d{16}/.test(text));
+    assert.ok(readoutRt.changedSettings().includes("peerShare") === false, "a setting at its default isn't listed");
+    assert.ok(readoutRt.readout().length >= 3);
+    assert.ok(engine.beatStats().n > 0, "the beat has been timed");
+    assert.ok(peerRt.activeTimers() >= 0);
+    globalThis.store.forbiddenWords = "";
+    linkEnd();
+});
+
 plugin.stop();
 
 console.log(`${passed} passed, ${failures.length} failed`);

@@ -16,6 +16,7 @@ import { ChannelStore, MediaEngineStore, MessageStore, NavigationRouter, RestAPI
 
 import { addonHooks, chasterStatus, noteHolder, onAlert, pushNtfy, runIntent, startAddons, stopAddons, testAddon, tickAddons } from "./addons";
 import { Actor, CommandConfig, executeCommand, Outcome } from "./core/actions";
+import { AdaptWay, dayGagDue, dayKey as gagDayKey, DayMode, pickDayGag, putDayGag, trackWear } from "./core/adapt";
 import { alertKind, alertText, dayKey, drain, emptyOutbox, enqueue, inQuiet, isMuted, Outbox, pushLog, summaryDue, validAccount } from "./core/alerts";
 import { changeRestraints, isWrapping, loosens, recordSend, shackleHop, startCorner } from "./core/binding";
 import { allowanceNow, spend } from "./core/budget";
@@ -29,7 +30,7 @@ import { tickDare, tickDrills, tickObedience, wrapUp } from "./core/drills";
 import { effectiveRestraints, effectiveRules, holdsCollar, tickEvents, tickSchedule } from "./core/events";
 import { tickAnniversary } from "./core/extras";
 import { dress, setIconTheme, splitCard } from "./core/format";
-import { getGag, resolveLayers } from "./core/gags";
+import { GAGS, getGag, resolveLayers } from "./core/gags";
 import { BOARD, statusCard, todayCard } from "./core/help";
 import { dueReminders, jointAnniversary } from "./core/life";
 import { activeGag, addEvent, cornered, createLock, isWearing, listsPlace, LockRequest, mirrorCall, putSoftGag, releaseEverything, safewordWorks, tickState } from "./core/lock";
@@ -41,6 +42,7 @@ import { chooseAnimation, newPieces, pieceImage, pieceOf, removedPieces, SOUND_O
 import { tickRace } from "./core/play";
 import { readTests } from "./core/profile";
 import { dueQueued, needsSecond, reachedQueued, TWO_PERSON_MS } from "./core/queue";
+import { Beat, noBeat, noteBeat } from "./core/report";
 import { dueScene } from "./core/scenes";
 import { changeAllowed } from "./core/sealed";
 import { spendClear } from "./core/speech";
@@ -1270,7 +1272,34 @@ function tickMySide(now: number) {
     engineHooks.bundleTick(now);
 }
 
+/** how long the regular beat takes, for the readout in the Health tab */
+let beat = noBeat();
+export const beatStats = (): Beat => beat;
+
+/** Wearing a gag in, and the gag of the day. Both only ever add to what you wear, or make your own casual gag clearer. */
+function tickGagChange(now: number) {
+    const s = settings.store;
+    const worn = trackWear(getState(), s.gagAdapt as AdaptWay, s.gagAdaptHours, now);
+    if (worn !== getState()) setState(worn);
+    const mode = s.gagOfDay as DayMode;
+    const key = gagDayKey(mode, now, session.startedAt);
+    if (!dayGagDue(getState(), mode, key)) return;
+    const chosen = pickDayGag(Math.random, splitList(s.gagOfDayPool).map(name => name.toLowerCase()), GAGS.map(gag => gag.id), s.gagOfDayMin, s.gagOfDayMax);
+    if (!chosen) return;
+    setState(putDayGag(getState(), chosen, mode, key, now));
+    showNotification({ title: "Voicebox: Gag of the day", body: `${chosen.layers.join(" + ")}, strength ${chosen.intensity}${mode === "daily" ? ", until midnight" : ""}.` });
+}
+
 function tick() {
+    const started = performance.now();
+    try {
+        tickBeat();
+    } finally {
+        beat = noteBeat(beat, performance.now() - started);
+    }
+}
+
+function tickBeat() {
     const now = Date.now();
     const active = Math.min(now - lastTick, MAX_ACTIVE_MS);
     lastTick = now;
@@ -1291,6 +1320,7 @@ function tick() {
     void refreshLiveCard(now);
     tickAddons(now);
     peerTick();
+    tickGagChange(now);
     tickMySide(now);
     holdSeal();
     checkDare(now);

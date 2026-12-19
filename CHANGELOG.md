@@ -2,6 +2,29 @@
 
 Newest first. What the plugin does today is in the [README](README.md).
 
+## V10.3.1
+
+- **Version nudge:** every link message says which version sent it. The keyholder dashboard and the Keys tab say when
+  somebody's plugin is older than yours, so some things may not sync.
+- **Group chats:** the link works in a group made only of your keyholders (and your second account). Opening a group
+  with somebody you hold asks once for all of them; their answer is kept. A keyholder's question there is answered
+  there. With `circleChannel` set to such a group, the weekly invitation is one message instead of one per keyholder.
+  A group with anybody else in it is never used.
+- **Gag of the day:** `!set gagOfDay daily` (or `start`) puts on a random casual gag everywhere, from `gagOfDayPool`,
+  between `gagOfDayMin` and `gagOfDayMax`. A daily gag ends at midnight. It is never put on under a lock and never
+  replaces a gag you chose.
+- **Wearing in:** `!set gagAdapt clearer` or `tighter`, with `gagAdaptHours` hours for each step. A lock is never made
+  looser by it; your own casual gag may get clearer.
+- **Setup codes:** `!bundle share name` (or **Copy code** in the All settings tab) gives a short code; a friend pastes it
+  in the All settings tab to keep your setup, which is not put on until they do it. Only what you changed is in it, and
+  chats, servers and addresses never are. Every value is checked again when pasted.
+- **Starting points:** `!bundle starter-wearer`, `starter-keyholder` and `quiet`, also in the All settings tab.
+- **Health tab:** what the plugin holds and how long its regular beat takes, and a **Copy a problem report** button. The
+  report has the version, which settings you changed (names only), the checks and the link log, with every account, chat
+  and server number replaced.
+- **Repository:** an AI disclosure in the README, tests that run on GitHub for every push, and a release with a zip for
+  every tagged version.
+
 ## V10.3
 
 - **Link log:** the Health tab lists what the link sent and heard since it started, with who and why when something was

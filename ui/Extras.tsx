@@ -18,7 +18,7 @@ import { lookOf, lookSummary, WearerRow, wearerRows } from "../core/peer";
 import { parseLadder } from "../core/penalties";
 import { BUILT_IN_TEMPLATES, LockTemplate, PENALTY_PROFILES } from "../core/templates";
 import { formatDuration } from "../core/text";
-import { GagState, MINUTE, PUNISHMENTS, RESTRAINTS, WHEEL_MINUTES } from "../core/types";
+import { GagState, MINUTE, PUNISHMENTS, RESTRAINTS, VERSION, WHEEL_MINUTES } from "../core/types";
 import { notify, safewordAvailable, setSafeword } from "../engine";
 import { syncAll, syncButton } from "../peer";
 import { subscribeReplies, wearerReplies } from "../remote";
@@ -199,7 +199,7 @@ function WearerCard({ id, row }: { id: string; row: WearerRow; }) {
             </div>
             <div>
                 <Paragraph><b>{user?.username ?? id}</b>{row.mutual ? " · paired: you hold each other's keys" : ""}</Paragraph>
-                <Paragraph>{row.summary}{row.at ? ` · heard ${formatDuration(now - row.at)} ago${row.stale ? ", old" : ""}` : ""}</Paragraph>
+                <Paragraph>{row.summary}{row.at ? ` · heard ${formatDuration(now - row.at)} ago${row.stale ? ", old" : ""}` : ""}{row.versionNote ? ` · ${row.versionNote}` : ""}</Paragraph>
                 {row.mutual && (
                     <div className="vc-voicebox-row">
                         <div className="vc-voicebox-face">
@@ -228,10 +228,10 @@ function WearerCard({ id, row }: { id: string; row: WearerRow; }) {
 
 /** For the keyholder: everyone whose key you've used, what their plugins say they wear, and quick commands. */
 export function Dashboard() {
-    const { wearers, heldCollars, keyholders } = settings.use(["wearers", "heldCollars", "keyholders"]);
+    const { wearers, heldCollars, keyholders, peerVersions } = settings.use(["wearers", "heldCollars", "keyholders", "peerVersions"]);
     const [, redraw] = useState(0);
     useEffect(() => subscribeReplies(() => redraw(n => n + 1)), []);
-    const rows = wearerRows(wearers, heldCollars, Object.keys(keyholders), Date.now());
+    const rows = wearerRows(wearers, heldCollars, Object.keys(keyholders), Date.now(), peerVersions, VERSION);
 
     return (
         <Section title="Keys I hold">

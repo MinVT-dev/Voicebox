@@ -11,6 +11,16 @@ import { bullets, small } from "./format";
 import { VERSION } from "./types";
 
 const NEW: string[] = [
+    "The link says which version sends it: the dashboard and the Keys tab tell you when somebody's plugin is older, and some things may not sync",
+    "The link works in a group chat of keyholders: one question there, one answer, and one invitation to the circle",
+    "Gag of the day: `!set gagOfDay daily` (or `start`) puts on a random casual gag within the strengths and names you give, and never replaces one you chose",
+    "Wearing in: `!set gagAdapt clearer` or `tighter`; a gag changes a step for every few hours it stays on, and a lock is never made looser",
+    "Setup codes: `!bundle share name` or Copy code in the All settings tab; a friend pastes it to keep your setup. Chats, servers and addresses stay out",
+    "Starting points: `!bundle starter-wearer`, `starter-keyholder` and `quiet`",
+    "Health tab: what the plugin holds and how long its beat takes, and a button that copies a problem report with every number replaced"
+];
+
+const V103: string[] = [
     "Link log in the Health tab; Sync all, and a paired view, on the keyholder dashboard",
     "A keyholder circle: `circleChannel` sends what would go to one keyholder to a shared chat, pinging each",
     "Update check: once a day, from one address, with a button in the Health tab",
@@ -45,6 +55,7 @@ const V100: string[] = [
 ];
 
 const OLDER: [version: string, lines: string[]][] = [
+    ["10.3", V103],
     ["10.2", V102],
     ["10.1", V101],
     ["10.0", V100],

@@ -20,8 +20,9 @@ import { cornered, describeState } from "../core/lock";
 import { formatDuration, parseDuration, splitList } from "../core/text";
 import {
     CHOKER_LIMITS, CORSET_WORDS, DEFAULT_PERMISSIONS, GagSetup, GagState, LockLevel, MAX_INTENSITY, MINUTE, Padlock,
-    Permissions, Place, Restraint, RESTRAINT_NAMES, RESTRAINTS, Rules, ScopeKind
+    Permissions, Place, Restraint, RESTRAINT_NAMES, RESTRAINTS, Rules, ScopeKind, VERSION
 } from "../core/types";
+import { versionNote } from "../core/update";
 import { applyPreset, COLLAR_HELD, customGag, defaultSetup, lockDefaults, notify, placeOf, runCommand, safeword, safewordAvailable, savePreset, scopeFor, startSelfCorner, startSelfLock } from "../engine";
 import { inviteButton } from "../peer";
 import { defaultGag, saveKeyholders, settings } from "../settings";
@@ -283,7 +284,7 @@ function Panel({ modal, channelId }: { modal: RenderModalProps; channelId: strin
     const state = useGagState();
     const now = useClock();
     const place = placeOf(channelId);
-    const { keyholders, presets } = settings.use(["keyholders", "presets"]);
+    const { keyholders, presets, peerVersions } = settings.use(["keyholders", "presets", "peerVersions"]);
     const locked = !!state.lock;
     const { ration } = effectiveRules(state, state.lock?.rules ?? { ...NO_RULES, ration: settings.store.messageRation }, now);
 
@@ -403,7 +404,7 @@ function Panel({ modal, channelId }: { modal: RenderModalProps; channelId: strin
                 {Object.entries(keyholders).map(([id, perms]) => (
                     <div key={id}>
                         <div className="vc-voicebox-row">
-                            <Paragraph>{UserStore.getUser(id)?.username ?? id}</Paragraph>
+                            <Paragraph>{UserStore.getUser(id)?.username ?? id}{versionNote(peerVersions?.[id], VERSION) ? ` · ${versionNote(peerVersions?.[id], VERSION)}` : ""}</Paragraph>
                             <Button size="small" variant="secondary" onClick={() => inviteButton(id)}>Invite to sync</Button>
                             <Button size="small" variant="secondary" disabled={locked} onClick={() => {
                                 const { [id]: _, ...rest } = keyholders;

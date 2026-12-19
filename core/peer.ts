@@ -16,6 +16,7 @@ import {
     ACCESSORIES, Accessory, COLLAR_LEVELS, COLLAR_STYLES, CollarLevel, CollarStyle, emptyState, GagState, GEAR_PIECES, GearPiece, HOUR, MINUTE,
     noRestraints, Restraint
 } from "./types";
+import { cleanVersion, versionNote } from "./update";
 
 export const PROTOCOL = 1;
 export type ShareLevel = "off" | "collar" | "everything";
@@ -47,12 +48,12 @@ export interface Look {
 }
 
 export type PeerMessage =
-    /** a keyholder's plugin asking for the look */
-    | { t: "ask"; id: string; }
+    /** a keyholder's plugin asking for the look; ver is the version of the plugin that sends it */
+    | { t: "ask"; id: string; ver?: string; }
     /** a wearer's plugin inviting the other to ask */
-    | { t: "hello"; }
+    | { t: "hello"; ver?: string; }
     /** the look, as an answer to an ask (its id) or sent on its own (an empty id); null: nothing worn */
-    | { t: "look"; id: string; look: Look | null; }
+    | { t: "look"; id: string; look: Look | null; ver?: string; }
     /** stop: the look is gone, or no more will come */
     | { t: "bye"; };
 
@@ -229,12 +230,15 @@ export function decodeFrame(content: unknown): PeerMessage | null {
     try {
         const parsed = JSON.parse(new TextDecoder().decode(body));
         if (!parsed || typeof parsed !== "object" || parsed.v !== PROTOCOL || !KINDS.includes(parsed.t)) return null;
+        const ver = cleanVersion(parsed.ver);
+        const version = ver ? { ver } : {};
         switch (parsed.t) {
-            case "ask": return typeof parsed.id === "string" && ID.test(parsed.id) ? { t: "ask", id: parsed.id } : null;
+            case "ask": return typeof parsed.id === "string" && ID.test(parsed.id) ? { t: "ask", id: parsed.id, ...version } : null;
             case "look": {
                 if (typeof parsed.id !== "string" || (parsed.id && !ID.test(parsed.id))) return null;
-                return { t: "look", id: parsed.id, look: cleanLook(parsed.look) };
+                return { t: "look", id: parsed.id, look: cleanLook(parsed.look), ...version };
             }
+            case "hello": return { t: "hello", ...version };
             default: return { t: parsed.t };
         }
     } catch {
@@ -262,11 +266,15 @@ export function fitFrame(message: PeerMessage, max: number): string | null {
 
 // ---- the keyholder's dashboard ----
 
-export interface WearerRow { id: string; summary: string; at?: number; stale: boolean; mutual: boolean; }
+export interface WearerRow { id: string; summary: string; at?: number; stale: boolean; mutual: boolean; version?: string; versionNote: string; }
 
-/** Everybody you hold keys for, freshest first and those never heard from last, with what is known of each. */
+/**
+ * Everybody you hold keys for, freshest first and those never heard from last, with what is known of each, and what
+ * version of the plugin they said they run.
+ */
 export function wearerRows(
-    wearers: Record<string, unknown>, held: Record<string, { look?: Look; at?: number; }>, keyholders: readonly string[], now: number
+    wearers: Record<string, unknown>, held: Record<string, { look?: Look; at?: number; }>, keyholders: readonly string[], now: number,
+    versions: Record<string, string> = {}, ours = ""
 ): WearerRow[] {
     return Object.keys(wearers).map(id => {
         const known = held[id];
@@ -275,10 +283,16 @@ export function wearerRows(
             summary: known?.look ? lookSummary(known.look, now) : known ? "A collar only (their plugin hasn't sent more)" : "Not synced yet",
             at: known?.at,
             stale: needsAsk(known, now),
-            mutual: keyholders.includes(id)
+            mutual: keyholders.includes(id),
+            version: cleanVersion(versions[id]),
+            versionNote: versionNote(versions[id], ours)
         };
     }).sort((a, b) => (b.at ?? -1) - (a.at ?? -1));
 }
+
+/** A group chat is fit for a look only when everybody in it is a keyholder of yours, or you yourself (a second account). */
+export const groupTrusted = (recipients: readonly string[] | undefined, keyholders: readonly string[], mine: readonly string[] = []): boolean =>
+    !!recipients?.length && recipients.every(id => keyholders.includes(id) || mine.includes(id));
 
 /** Who to ask for a look when all are asked: never heard from first, then the oldest, and only a few. */
 export const syncAllTargets = (rows: readonly WearerRow[], max: number, onlyStale = true): string[] =>

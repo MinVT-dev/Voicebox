@@ -36,6 +36,12 @@ const SCOPES = ["channel", "server", "everywhere"];
 export const OWN_SETTINGS: Record<string, SettingSpec> = {
     defaultGagType: pick("gags", [...GAGS.map(g => g.id), MYSTERY]),
     intensity: num("gags", 1, MAX_INTENSITY),
+    gagAdapt: pick("gags", ["off", "clearer", "tighter"]),
+    gagAdaptHours: num("gags", 1),
+    gagOfDay: pick("gags", ["off", "daily", "start"]),
+    gagOfDayPool: words("gags"),
+    gagOfDayMin: num("gags", 1, MAX_INTENSITY),
+    gagOfDayMax: num("gags", 1, MAX_INTENSITY),
     creepMinutes: num("gags"),
     vocabulary: words("gags"),
     customSwaps: words("gags"),

@@ -1,0 +1,8 @@
+{
+    "name": "voicebox-test-harness",
+    "private": true,
+    "description": "Only what tests/run.mjs needs from a Vencord checkout: its settings store, and esbuild to bundle the plugin.",
+    "devDependencies": {
+        "esbuild": "0.28.2"
+    }
+}

@@ -1,0 +1,31 @@
+name: Tests
+
+# Runs the whole suite on every push and pull request. The tests bundle the plugin against stand-ins for Discord, so
+# nothing here needs a Vencord checkout: tests/harness holds the one file they take from it, and esbuild.
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install the test harness
+        run: npm install --no-audit --no-fund
+        working-directory: tests/harness
+
+      - name: Run the tests
+        run: node tests/run.mjs
+        env:
+          VENCORD_DIR: ${{ github.workspace }}/tests/harness

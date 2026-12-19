@@ -39,9 +39,11 @@ export interface GagSetup {
     slack?: number;
     /** a creeping gag starts light and gains one intensity step every everyMs */
     creep?: { since: number; everyMs: number; };
+    /** a gag of the day: it only ever stands in for an earlier one, and ends by itself */
+    daily?: boolean;
 }
 
-export const VERSION = "10.3";
+export const VERSION = "10.3.1";
 
 /** a timer is a countdown to somewhere: this long from now is as far as one reaches, which is no limit at all */
 export const LONGEST_MS = 100 * 365 * DAY;
@@ -658,6 +660,12 @@ export interface GagState {
     dark?: Dark;
     /** until when a keyholder lets you look */
     peekUntil?: number;
+    /** wearing a gag in: which gags are on, since when, and the levels it has come to (negative: clearer) */
+    gagSig?: string;
+    gagSince?: number;
+    wearSteps?: number;
+    /** which day (or start) the gag of the day was last given for */
+    gagDay?: string;
     /** IDs of locks that have ended, so a stale copy can never bring one back */
     released: string[];
     log: WearLog;

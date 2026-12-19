@@ -8,6 +8,7 @@ import * as DataStore from "@api/DataStore";
 import { Button } from "@components/Button";
 import { FormSwitch } from "@components/FormSwitch";
 import { Paragraph } from "@components/Paragraph";
+import { copyToClipboard } from "@utils/clipboard";
 import { chooseFile, saveFile } from "@utils/web";
 import { TextInput, useEffect, UserStore, useState } from "@webpack/common";
 
@@ -24,6 +25,7 @@ import { guardRequestCount } from "../guard";
 import { Check, runHealthChecks, runSelfCheck, watchdogForPanel } from "../health";
 import { applyBackup, BACKUP_KEY, takeBackup } from "../owner";
 import { clearLinkLog, getLinkLog, subscribeLink } from "../peer";
+import { problemReport, readout } from "../readout";
 import { settings } from "../settings";
 import { getState, setState } from "../state";
 import { deviceStatus } from "../toyDevice";
@@ -373,7 +375,12 @@ export function HealthSection() {
             <Paragraph>Last restart by the watchdog: {watchdog.lastRestart ?? "none in its log"}</Paragraph>
             {watchdog.hint && <Paragraph>{watchdog.hint}</Paragraph>}
             <Paragraph>{updates}</Paragraph>
+            <Paragraph><b>What the plugin holds</b></Paragraph>
+            {readout().map((line, i) => <Paragraph key={i}>{line}</Paragraph>)}
             <div className="vc-voicebox-row">
+                <Button variant="secondary" onClick={() => void copyToClipboard(problemReport()).then(() => notify("Problem report copied. Account, chat and server numbers are replaced in it: paste it into an issue.", "success"))}>
+                    Copy a problem report
+                </Button>
                 <Button variant="secondary" onClick={() => void checkUpdate(true).then(setUpdates)}>Check for updates now</Button>
                 <Button variant="secondary" onClick={() => {
                     setFull(runSelfCheck());

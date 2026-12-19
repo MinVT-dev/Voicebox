@@ -357,15 +357,15 @@ function parseLife(name: LifeName, args: string[]): Parsed {
     return { ok: true, command };
 }
 
-/** "!bundle", "!bundle weekday", "!bundle save weekday", "!bundle delete weekday": the wearer's saved sets of settings. */
+/** "!bundle", "!bundle weekday", "!bundle save weekday", "!bundle delete weekday", "!bundle share weekday": the wearer's saved sets of settings. */
 function parseBundle(args: string[]): Parsed {
     const fail = (reason: string): Parsed => ({ ok: false, name: "bundle", reason, safe: reason });
-    const named = (name: string | undefined) => !!name && /^[\p{L}\p{N}_-]{1,20}$/u.test(name) && !["save", "delete", "list"].includes(name.toLowerCase());
+    const named = (name: string | undefined) => !!name && /^[\p{L}\p{N}_-]{1,20}$/u.test(name) && !["save", "delete", "list", "share"].includes(name.toLowerCase());
     const [first, second, ...more] = args.map(word => word.toLowerCase());
     if (!first || (first === "list" && !second)) return { ok: true, command: { name: "bundle", styles: [], action: "list" } };
-    if ((first === "save" || first === "delete") && named(second) && !more.length) return { ok: true, command: { name: "bundle", styles: [], action: first, macroName: second } };
+    if ((first === "save" || first === "delete" || first === "share") && named(second) && !more.length) return { ok: true, command: { name: "bundle", styles: [], action: first, macroName: second } };
     if (named(first) && !second) return { ok: true, command: { name: "bundle", styles: [], macroName: first } };
-    return fail("!bundle needs a name, or save and a name, or delete and a name");
+    return fail("!bundle needs a name, or save, delete or share and a name");
 }
 
 /**
@@ -751,7 +751,7 @@ export interface Command {
     permissions?: (keyof Permissions)[];
     /** add or remove for !keyholder, save or restore for !backup, and what !macro or !toy does */
     action?: "add" | "remove" | "save" | "restore" | "delete" | "run" | "list" | "empty" | "accept" | "stop" | "mystery" | "surprise" | "reward" | "jar"
-        | "all" | "real" | "troll" | "heartbeat" | "rain" | "clock" | "chaos" | "cap" | "clear" | "fade" | "short" | "full" | "here" | "copy" | "off" | "live" | "last";
+        | "all" | "real" | "troll" | "heartbeat" | "rain" | "clock" | "chaos" | "cap" | "clear" | "fade" | "short" | "full" | "here" | "copy" | "off" | "live" | "last" | "share";
     toyName?: string;
     /** what !riddle asks and what answers it */
     riddle?: { question: string; answer: string; };

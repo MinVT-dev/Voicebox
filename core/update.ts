@@ -31,6 +31,19 @@ export function isNewer(latest: string, current: string): boolean {
     return false;
 }
 
+/** a version as somebody's plugin says it: only digits and dots, or nothing */
+export const cleanVersion = (value: unknown): string | undefined =>
+    typeof value === "string" && /^\d+(?:\.\d+){0,2}$/.test(value) ? value : undefined;
+
+/** What to say about somebody else's plugin next to yours: nothing when it is the same, or not known. */
+export function versionNote(theirs: string | undefined, ours: string): string {
+    const version = cleanVersion(theirs);
+    if (!version) return "";
+    if (isNewer(ours, version)) return `their plugin is older (V${version}), so some things may not sync`;
+    if (isNewer(version, ours)) return `their plugin is newer (V${version})`;
+    return "";
+}
+
 /** what is known about updates, as one line for the panel */
 export function updateLine(current: string, latest: string | undefined, checkedAt: number | undefined, now: number): string {
     if (!latest || !checkedAt) return "Updates: not checked yet.";

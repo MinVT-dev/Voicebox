@@ -17,7 +17,7 @@ import { addonLine } from "./addons";
 import { ConnectorId } from "./core/addons";
 import { Backup, makeBackup, readBackup } from "./core/backup";
 import { tryOn } from "./core/binding";
-import { BUNDLE_LIMIT, BUNDLE_NAME, bundleForDay, fits, snapshot } from "./core/bundles";
+import { BUNDLE_LIMIT, BUNDLE_NAME, bundleForDay, bundleNamed, decodeSetup, encodeSetup, fits, PRESETS, snapshot } from "./core/bundles";
 import { Command, Parsed } from "./core/commands";
 import { bullets, ICON, plural, small } from "./core/format";
 import { healthCard,startCard } from "./core/live";
@@ -378,7 +378,7 @@ function exclude({ command, channelId, answer, mutter }: Context) {
 
 /** Puts a saved bundle back, setting by setting: what your lock or collar holds still stays as it is. */
 export function applyBundle(name: string): { changed: number; held: number; } | null {
-    const bundle = settings.store.modes?.[name];
+    const bundle = bundleNamed(settings.store.modes, name);
     if (!bundle) return null;
     const now = Date.now();
     let changed = 0;
@@ -410,6 +410,32 @@ export function saveBundleAs(name: string): string {
     return `Bundle \`${name}\` saved: ${Object.keys(saved).length} settings.`;
 }
 
+/** what each setting is when nothing has been changed */
+function settingDefaults(): Record<string, unknown> {
+    return Object.fromEntries(Object.entries(settings.def as Record<string, { default?: unknown; options?: { value: unknown; default?: boolean; }[]; }>)
+        .map(([key, def]) => [key, def.default ?? def.options?.find(option => option.default)?.value]));
+}
+
+/** A setup as a code to pass on: yours or one of the built-in ones. Chats, servers and addresses are left out of it. */
+export function shareSetup(name: string): string | undefined {
+    const bundle = bundleNamed(settings.store.modes, name);
+    return bundle ? encodeSetup(name, bundle, Object.hasOwn(PRESETS, name) && !settings.store.modes?.[name] ? {} : settingDefaults()) : undefined;
+}
+
+/** Keeps a setup somebody sent as one of yours. It is not put on: that is a separate step, with the usual checks. */
+export function importSetup(text: string): { ok: boolean; text: string; name?: string; } {
+    const found = decodeSetup(text);
+    if (!found || !Object.keys(found.bundle).length) return { ok: false, text: "That isn't a Voicebox setup code, or nothing in it fits." };
+    const bundles = settings.store.modes ?? {};
+    // never over one of yours, nor a built-in one: a taken name gets a number
+    let { name } = found;
+    const taken = (candidate: string) => Object.hasOwn(bundles, candidate) || Object.hasOwn(PRESETS, candidate);
+    for (let n = 2; taken(name) && n < 100; n++) name = `${found.name.slice(0, 17)}-${n}`;
+    if (taken(name) || Object.keys(bundles).length >= BUNDLE_LIMIT) return { ok: false, text: `There's room for ${BUNDLE_LIMIT} bundles: delete one first.` };
+    saveModes({ ...bundles, [name]: found.bundle });
+    return { ok: true, name, text: `Kept as \`${name}\`: ${Object.keys(found.bundle).length} settings${found.dropped ? `, ${found.dropped} left out because they don't fit or are private` : ""}. It isn't on yet.` };
+}
+
 export function deleteBundleNamed(name: string): string {
     const bundles = settings.store.modes ?? {};
     if (!(name in bundles)) return `No bundle is called \`${name}\`.`;
@@ -418,12 +444,20 @@ export function deleteBundleNamed(name: string): string {
     return `Bundle \`${name}\` deleted.`;
 }
 
-function bundle({ command, answer, mutter }: Context) {
+function bundle({ command, answer, mutter, here }: Context) {
     const bundles = settings.store.modes ?? {};
     const name = command.macroName;
     if (command.action === "list" || (!name && !command.action)) {
         const names = Object.entries(bundles).map(([key, values]) => `\`${key}\` · ${Object.keys(values).length} settings`);
-        return mutter(["**Bundles**", ...bullets(names.length ? names : ["None saved yet."]), small("`!bundle save name`, `!bundle name`, `!bundle delete name`")].join("\n"));
+        const starters = Object.entries(PRESETS).map(([key, preset]) => `\`${key}\` · ${preset.label}: ${preset.about}`);
+        return mutter(["**Bundles**", ...bullets(names.length ? names : ["None saved yet."]), "**Starting points**", ...bullets(starters),
+            small("`!bundle save name`, `!bundle name`, `!bundle delete name`, `!bundle share name`")].join("\n"));
+    }
+    if (command.action === "share") {
+        // a code is long: it is shown on this computer only, never sent to a chat
+        if (!here) return mutter("A setup code is shown on this computer only: use !bundle share there, or the All settings tab.");
+        const code = shareSetup(name!);
+        return code ? mutter(`Setup \`${name}\` as a code to pass on (chats, servers and addresses are left out). Paste it into the All settings tab to keep it:\n\`${code}\``) : mutter(`No bundle is called \`${name}\`.`);
     }
     if (command.action === "save") return answer(saveBundleAs(name!));
     if (command.action === "delete") return answer(deleteBundleNamed(name!));

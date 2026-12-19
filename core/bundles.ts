@@ -33,6 +33,93 @@ export function fits(spec: SettingSpec, value: unknown): boolean {
     }
 }
 
+// ---- built-in starting points ----
+
+export interface Preset { label: string; about: string; values: Bundle; }
+
+/** Starting points that come with the plugin. They go on like any bundle: setting by setting, with the same checks. */
+export const PRESETS: Record<string, Preset> = {
+    "starter-wearer": {
+        label: "New wearer",
+        about: "A gentle start: a light gag, a live preview of what you write, the what's new card, a weekly report, and your look shared with your keyholders.",
+        values: { intensity: 3, livePreview: true, showWhatsNew: true, weeklyReport: true, peerShare: "everything", peerAsk: true, updateCheck: true }
+    },
+    "starter-keyholder": {
+        label: "Keyholder",
+        about: "For holding keys: ask other plugins for their look, chime when a wearer needs you, and tell you about new versions.",
+        values: { peerAsk: true, holderChime: true, updateCheck: true, showWhatsNew: true }
+    },
+    "quiet": {
+        label: "Quiet",
+        about: "No sounds, no speech bubbles and no activity line: for streaming or a shared screen.",
+        values: { soundEffects: false, gearTyping: false, gagBubbles: false, showActivity: false }
+    }
+};
+
+/** a bundle by its name: yours first, then the ones that come with the plugin */
+export const bundleNamed = (saved: Record<string, Bundle> | undefined, name: string): Bundle | undefined =>
+    saved && Object.hasOwn(saved, name) ? saved[name] : Object.hasOwn(PRESETS, name) ? PRESETS[name].values : undefined;
+
+// ---- sharing a setup as a short code ----
+
+export const CODE_PREFIX = "VB1.";
+/** what is yours alone, so it never goes in a code: chats, servers and addresses, and the schedule that puts a bundle on by itself */
+export const PRIVATE_KEYS: readonly string[] = ["excludedPlaces", "confinementChannels", "circleChannel", "toyDeviceUrl", "petNameServers", "modeSchedule"];
+const LONG_NUMBER = /\d{16,}/;
+const CODE_LIMIT = 30_000;
+
+/**
+ * a bundle as it may be shared: without the private settings, without anything that looks like an account number, and
+ * without what is still at its default (so a code is short, and puts on only what the sender really changed)
+ */
+export function shareable(bundle: Bundle, defaults: Record<string, unknown> = {}): Bundle {
+    const out: Bundle = {};
+    for (const [key, value] of Object.entries(bundle)) {
+        if (PRIVATE_KEYS.includes(key) || (typeof value === "string" && LONG_NUMBER.test(value)) || defaults[key] === value) continue;
+        out[key] = value;
+    }
+    return out;
+}
+
+const toUrl = (text: string) => {
+    const bytes = new TextEncoder().encode(text);
+    let binary = "";
+    for (const byte of bytes) binary += String.fromCharCode(byte);
+    return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+};
+const fromUrl = (text: string) => {
+    const binary = atob(text.replace(/-/g, "+").replace(/_/g, "/"));
+    return new TextDecoder().decode(Uint8Array.from(binary, char => char.charCodeAt(0)));
+};
+
+/** A setup as one line of text a friend can paste in. */
+export const encodeSetup = (name: string, bundle: Bundle, defaults: Record<string, unknown> = {}): string =>
+    CODE_PREFIX + toUrl(JSON.stringify({ n: name, s: shareable(bundle, defaults) }));
+
+/**
+ * What a pasted code holds: its name and the settings that fit. Anything unknown, private or out of range is left out
+ * (and counted); text that isn't a code at all gives nothing. It never changes a setting: putting it on is a separate step.
+ */
+export function decodeSetup(text: string): { name: string; bundle: Bundle; dropped: number; } | null {
+    const code = text.trim().replace(/\s+/g, "");
+    if (!code.startsWith(CODE_PREFIX) || code.length > CODE_LIMIT) return null;
+    try {
+        const parsed = JSON.parse(fromUrl(code.slice(CODE_PREFIX.length)));
+        if (!parsed || typeof parsed !== "object" || !parsed.s || typeof parsed.s !== "object" || Array.isArray(parsed.s)) return null;
+        const bundle: Bundle = {};
+        let dropped = 0;
+        for (const [key, value] of Object.entries(parsed.s as Record<string, unknown>)) {
+            const spec = Object.hasOwn(OWN_SETTINGS, key) ? OWN_SETTINGS[key] : undefined;
+            if (!spec || PRIVATE_KEYS.includes(key) || !fits(spec, value) || (typeof value === "string" && LONG_NUMBER.test(value))) dropped++;
+            else bundle[key] = value as Bundle[string];
+        }
+        const name = typeof parsed.n === "string" && BUNDLE_NAME.test(parsed.n) ? parsed.n : "shared";
+        return { name, bundle, dropped };
+    } catch {
+        return null;
+    }
+}
+
 const DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 
 /** "mon-fri", "sat", "sat+sun" as the days of the week they mean (0 is Sunday) */

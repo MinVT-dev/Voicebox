@@ -7,7 +7,7 @@ Only use it with adults who have agreed to it. Client mods are against Discord's
 edits add to the risk: use it at your own risk.
 
 **[Features](#features)** · **[Install](#install)** · **[Updating](UPDATING.md)** · **[First steps](#first-steps)** ·
-**[Using it with others](#using-it-with-other-people)** · **[Getting out](#getting-out)** · **[Changelog](CHANGELOG.md)**
+**[Using it with others](#using-it-with-other-people)** · **[Getting out](#getting-out)** · **[AI disclosure](#ai-disclosure)** · **[Changelog](CHANGELOG.md)**
 
 ## Features
 
@@ -15,6 +15,8 @@ edits add to the risk: use it at your own risk.
 - About 40 styles, from ball, bit and cleave to pet speech, drone, mime, robot and sing-song. Layer up to three.
 - Strength 1 to 10: more letters garbled, then noises, swallowed words, and at 10 only "mmm".
 - Casual gags for one chat, a server or everywhere; or build your own with letter rules.
+- A **gag of the day**: a random casual gag, from a list and strengths you choose, once a day or at each start. It never replaces a gag you chose.
+- **Wearing in**: the longer a gag stays on unchanged, a step clearer or tighter every few hours. A lock is never made looser by it.
 
 **Locks and keyholders**
 - Timed locks, code, ice, dice, roulette, quota and mystery padlocks, with a hard release that always ends them.
@@ -35,12 +37,15 @@ edits add to the risk: use it at your own risk.
 - Your keyholders' plugins learn your collar and what you wear by themselves, even if it went on before they installed
   Voicebox, and draw it on your avatar. Silent, only between you and them, and you can switch it off.
 - A command typed between two people who hold each other's keys has to say who it is for, so it never runs on both.
+- The link works in a group chat made only of your keyholders, and the keyholder dashboard says when somebody's plugin is older than yours.
 
 **Phone and extras**
 - Your `!` commands work from your phone; other messages sent there while you're gagged are gagged afterwards.
 - Alerts to a second account, or to a chat with all your keyholders.
 - An **All settings** tab with search, stars and named setups, and an update check that reads one version number from GitHub
   once a day (`!set updateCheck off` stops it).
+- **Setup codes**: copy one of your named setups as a short code for a friend to paste in, and three built-in starting points (new wearer, keyholder, quiet). Chats, servers and addresses never go in a code.
+- The Health tab shows what the plugin holds and how long its beat takes, and copies a **problem report** for an issue with every account, chat and server number replaced.
 - Optional add-ons, all off until you switch them on: ntfy push, Chaster, EmlaLock, Home Assistant, OpenShock and
   real toys through Intiface Central. Home Assistant can switch scenes to follow how you are held.
 
@@ -173,7 +178,11 @@ too, the two plugins can talk, so their screen shows what is worn on you.
   lists the people you hold keys for by how lately they were heard, with **Sync all** and a side-by-side view for two
   people who hold each other's keys.
 - **A circle:** `!set circleChannel <id>` names a chat with all your keyholders. What would go to one of them goes there
-  instead, pinging each.
+  instead, pinging each. When that chat is a group made only of your keyholders (and your second account), the weekly
+  invitation is one message there, and a keyholder's question in it is answered there once. A group with anybody else
+  in it is never used.
+- **Versions:** every link message says which version of Voicebox sent it, so the dashboard and the Keys tab can tell you
+  when somebody's plugin is older than yours and some things may not sync.
 - **Control:** `!set peerShare` is `off`, `collar` or `everything`; `!set peerHello off` stops the weekly invitation;
   `!set peerAsk off` stops your plugin asking others. Right-click someone → **Voicebox → Sync their look** asks at once;
   **Invite to sync** is on each keyholder in the Keys tab. The Health tab says what was shared and with whom.
@@ -226,6 +235,24 @@ Much of the screen, sound and voice behaviour rests on Discord's insides, so a D
 The Health tab and `!health` show what has stopped working. The add-ons are tested against stand-ins, not real
 accounts or hardware: try each yourself before relying on it.
 
+## AI disclosure
+
+Voicebox is built by a human maintainer with the help of an AI assistant, Anthropic's Claude, used through Claude Code.
+
+**What the AI helped with**
+- Optimizing and improving features that already existed.
+- Finding and fixing bugs, writing tests, and keeping the docs up to date.
+- One example is memory use: in the maintainer's own testing, the plugin went from about 4 GB of RAM to about 2 GB after
+  an optimization pass. That is one example among several, not a benchmark. Your numbers will vary.
+
+**What stays with the human**
+- What the plugin is for, which features exist, and the rules it follows (consent first, the wearer stays in control).
+- What gets released and when. Nothing is published without the maintainer's go-ahead.
+
+**What that means for you**
+AI-assisted code can still contain mistakes. The plugin has an automated test suite, but please report anything odd as
+an issue. The Health tab can copy a problem report to paste into one.
+
 ## Tests
 
 From the plugin folder inside a Vencord checkout with its dependencies installed:
@@ -233,3 +260,6 @@ From the plugin folder inside a Vencord checkout with its dependencies installed
 ```sh
 node tests/run.mjs
 ```
+
+The same tests run on GitHub for every push (see `.github/workflows/test.yml`). A tagged version such as `v10.3.1` gets a
+release with a zip of the plugin.

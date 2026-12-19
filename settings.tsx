@@ -258,6 +258,20 @@ export const settings = definePluginSettings({
 
     penaltyLadder: text("Punishment ladder, like: 1: tighten; 3: blindfold, slow", "1: tighten; 2: mitts; 3: blindfold; 5: layer, slow; 7: voice"),
     creepMinutes: num("Creeping gag: gain one intensity step every this many minutes (0 = off)", 0),
+    gagAdapt: {
+        type: OptionType.SELECT,
+        description: "Wearing in: the longer a gag stays on without a change, the clearer or the tighter it gets (a lock is never made looser)",
+        options: [{ label: "Off", value: "off", default: true }, { label: "Clearer", value: "clearer" }, { label: "Tighter", value: "tighter" }]
+    },
+    gagAdaptHours: num("Wearing in: hours for each step", 4, 1),
+    gagOfDay: {
+        type: OptionType.SELECT,
+        description: "Gag of the day: a random casual gag, everywhere, that never replaces one you chose",
+        options: [{ label: "Off", value: "off", default: true }, { label: "A new one each day", value: "daily" }, { label: "A new one each time Discord starts", value: "start" }]
+    },
+    gagOfDayPool: text("Gag of the day: which gags to choose from, by name (empty = any)"),
+    gagOfDayMin: num("Gag of the day: the weakest it may be (1 to 10)", 1, 1),
+    gagOfDayMax: num("Gag of the day: the strongest it may be (1 to 10)", 4, 1),
     tunnelVision: bool("Tunnel vision: dim other channels and servers while confined", false),
     blindfoldStrength: {
         type: OptionType.SELECT,
@@ -302,6 +316,8 @@ export const settings = definePluginSettings({
     peerHello: bool("Link: invite my keyholders' plugins to ask for my look when I start while collared or locked (once a week)", true),
     /** when each keyholder's plugin was last invited */
     peerHelloAt: { type: OptionType.CUSTOM, default: {} as Record<string, number> },
+    /** the version of the plugin each person last said they run */
+    peerVersions: { type: OptionType.CUSTOM, default: {} as Record<string, string> },
     circleChannel: { type: OptionType.STRING, description: "Keyholder circle: the ID of a group chat or channel with all my keyholders. What would go to one keyholder goes there instead, pinging each of them (empty = off)", default: "" },
     updateCheck: bool("Updates: look once a day on GitHub whether a newer Voicebox is out, and tell me once", true),
     updateInfo: { type: OptionType.CUSTOM, default: {} as { latest?: string; at?: number; told?: string; } },
@@ -490,6 +506,10 @@ export function saveTemplates(templates: Record<string, LockTemplate>) {
 
 export function savePeerHello(sent: Record<string, number>) {
     settings.store.peerHelloAt = plain(sent);
+}
+
+export function savePeerVersions(versions: Record<string, string>) {
+    settings.store.peerVersions = plain(versions);
 }
 
 export function saveHeldCollars(held: Record<string, HeldCollar>) {

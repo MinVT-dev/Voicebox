@@ -14,10 +14,12 @@ import { ChannelType } from "@vencord/discord-types/enums";
 import { ChannelStore, RelationshipStore, RestAPI, showToast, UserStore } from "@webpack/common";
 
 import {
-    addLink, decodeFrame, fitFrame, HELLO_BATCH, HELLO_EVERY_MS, LinkEntry, Look, lookOf, lookSummary, mayAnswer, mayAsk, needsAsk, newBook, noteAnswer, noteAsk, notePush, PeerMessage, pushTargets, ShareLevel, SUB_MS, syncAllTargets, wearerRows
+    addLink, decodeFrame, fitFrame, groupTrusted, HELLO_BATCH, HELLO_EVERY_MS, LinkEntry, Look, lookOf, lookSummary, mayAnswer, mayAsk, needsAsk, newBook, noteAnswer, noteAsk, notePush, PeerMessage, pushTargets, ShareLevel, SUB_MS, syncAllTargets, wearerRows
 } from "./core/peer";
+import { VERSION } from "./core/types";
+import { cleanVersion } from "./core/update";
 import { internalMarks, internalRequest } from "./guard";
-import { saveHeldCollars, savePeerHello, saveWearers, settings } from "./settings";
+import { saveHeldCollars, savePeerHello, savePeerVersions, saveWearers, settings } from "./settings";
 import { getState, subscribe } from "./state";
 import { redrawCollars } from "./ui/collar";
 
@@ -31,7 +33,7 @@ export const peerTuning = { askDelayMs: 1500, pushDelayMs: 20_000, deleteMs: 20_
 
 let book = newBook();
 /** asks sent and not yet answered, by their id */
-const asks = new Map<string, { to: string; button: boolean; sent?: Promise<string | undefined>; channelId: string; timer?: ReturnType<typeof setTimeout>; }>();
+const asks = new Map<string, { to: string; button: boolean; group?: boolean; sent?: Promise<string | undefined>; channelId: string; timer?: ReturnType<typeof setTimeout>; }>();
 const timers = new Set<ReturnType<typeof setTimeout>>();
 let stopWatching: (() => void) | undefined;
 let pushTimer: ReturnType<typeof setTimeout> | undefined;
@@ -40,6 +42,9 @@ const sentLook = new Map<string, string>();
 let opened: string | undefined;
 let lastLevel: ShareLevel | undefined;
 let count = 0;
+
+/** timers the link has running (asks waiting, deletions, pushes), for the readout */
+export const activeTimers = (): number => timers.size + asks.size + (pushTimer ? 1 : 0);
 
 // ---- what the link did, for the panel ----
 
@@ -99,7 +104,30 @@ function partnerOf(channelId: string): string | undefined {
     return channel?.type === ChannelType.DM ? channel.recipients?.[0] : undefined;
 }
 
+/** a group chat, and the people in it other than you */
+function groupOf(channelId: string): string[] | undefined {
+    const channel = ChannelStore.getChannel(channelId);
+    return channel?.type === ChannelType.GROUP_DM ? channel.recipients ?? [] : undefined;
+}
+
+/** A group chat where everybody is one of your keyholders (or your second account): the only kind a look is ever said in. */
+function trustedGroup(channelId: string): boolean {
+    const alt = settings.store.alertAccount;
+    return groupTrusted(groupOf(channelId), Object.keys(settings.store.keyholders), alt ? [alt] : []);
+}
+
+/** remembers which version of the plugin somebody said they run, for people you are tied to here */
+function noteVersion(userId: string, version: string | undefined) {
+    const clean = cleanVersion(version);
+    const { keyholders, wearers, heldCollars, peerVersions } = settings.store;
+    if (!clean || peerVersions?.[userId] === clean) return;
+    if (!(userId in keyholders || userId in wearers || userId in heldCollars)) return;
+    savePeerVersions({ ...peerVersions, [userId]: clean });
+}
+
 function post(channelId: string, message: PeerMessage): Promise<string | undefined> {
+    // every message says which version sent it, so the other side can tell when theirs is older
+    if (message.t !== "bye") message = { ...message, ver: VERSION };
     const content = fitFrame(message, (UserStore.getCurrentUser()?.premiumType === 2 ? 4000 : 2000) - 100);
     if (!content) return Promise.resolve(undefined);
     // the plugin's own: no gag, rule or counting applies to it
@@ -162,18 +190,24 @@ export function handleFrame(message: { channel_id: string; content?: string; aut
     if (!from || from === me()) return;
     const frame = decodeFrame(message.content);
     if (!frame) return;
-    // only in a direct chat with that very person
-    if (partnerOf(message.channel_id) !== from) return note("got", frame.t, from, "ignored: not in a direct chat with them");
+    // only in a direct chat with that very person, or in a group chat they are in
+    const direct = partnerOf(message.channel_id) === from;
+    const inGroup = !direct && !!groupOf(message.channel_id)?.includes(from);
+    if (!direct && !inGroup) return note("got", frame.t, from, "ignored: not in a direct chat with them");
     const now = Date.now();
     const { keyholders, wearers } = settings.store;
+    const version = "ver" in frame ? frame.ver : undefined;
+    noteVersion(from, version);
 
     switch (frame.t) {
         case "ask": {
             // only a keyholder gets an answer, and only while sharing is on
             if (level() === "off") return note("got", "ask", from, "ignored: sharing is off");
             if (!(from in keyholders)) return note("got", "ask", from, "ignored: not a keyholder");
+            // in a group, everybody in it reads the answer: so everybody in it has to be one of your keyholders
+            if (inGroup && !trustedGroup(message.channel_id)) return note("got", "ask", from, "ignored: somebody in that group isn't a keyholder");
             if (!mayAnswer(book, from, now)) return note("got", "ask", from, "ignored: too often");
-            note("got", "ask", from);
+            note("got", "ask", from, inGroup ? "in a group" : undefined);
             noteAnswer(book, from, now);
             const look = currentLook(now);
             sentLook.set(from, JSON.stringify(look));
@@ -182,10 +216,11 @@ export function handleFrame(message: { channel_id: string; content?: string; aut
         }
         case "look": {
             const ask = frame.id ? asks.get(frame.id) : undefined;
-            const answered = !!ask && ask.to === from;
+            const answered = !!ask && (ask.to === from || (!!ask.group && ask.channelId === message.channel_id && from in wearers));
             // an answer to something asked, or an update from somebody whose key you hold or whose look you accepted
             if (!answered && !(from in wearers) && !(from in settings.store.heldCollars)) return note("got", "look", from, "ignored: nobody asked");
-            if (answered) {
+            // a question put to a group stays open for the others to answer, until it times out
+            if (answered && !ask!.group) {
                 clearTimeout(ask!.timer);
                 asks.delete(frame.id);
                 remove(ask!.channelId, ask!.sent, Math.min(2000, peerTuning.deleteMs));
@@ -194,6 +229,7 @@ export function handleFrame(message: { channel_id: string; content?: string; aut
             note("got", "look", from, frame.look ? "kept" : "nothing worn");
             // who you hold keys for changes only when you pressed the button yourself: nothing that arrives can do it
             if (answered && ask!.button && !(from in settings.store.wearers)) saveWearers({ ...settings.store.wearers, [from]: now });
+            noteVersion(from, version);
             if (answered && ask!.button) showToast({ text: `Voicebox: synced with ${nameOf(from)}: ${lookSummary(frame.look, now)}.`, variant: "success" });
             return;
         }
@@ -202,8 +238,9 @@ export function handleFrame(message: { channel_id: string; content?: string; aut
             if (!settings.store.peerAsk) return note("got", "hello", from, "ignored: asking is off");
             const known = from in wearers || from in keyholders || !!RelationshipStore?.isFriend?.(from);
             if (!known) return note("got", "hello", from, "ignored: not a friend");
-            note("got", "hello", from);
-            askLook(from, false);
+            note("got", "hello", from, inGroup ? "in a group" : undefined);
+            if (inGroup) askGroup(message.channel_id);
+            else askLook(from, false);
             return;
         }
         case "bye": {
@@ -232,6 +269,27 @@ export function askLook(userId: string, button = false): string | undefined {
         asks.delete(id);
         remove(channelId, sent, 0);
         if (button) showToast({ text: `Voicebox: ${nameOf(userId)} didn't answer. They may be away, not running the plugin, or not sharing with you.`, variant: "critical" });
+    }, peerTuning.answerWaitMs);
+    asks.set(id, ask);
+    return undefined;
+}
+
+/**
+ * Asks in a group chat once, instead of in a direct chat with each of those you hold keys for who is in it. Whoever is
+ * a wearer of yours and shares with you answers there; the rest of the group ignores it.
+ */
+export function askGroup(channelId: string): string | undefined {
+    const members = groupOf(channelId);
+    if (!members?.some(id => id in settings.store.wearers)) return "Nobody in that group is somebody you hold keys for.";
+    const now = Date.now();
+    if (!mayAsk(book, `group${channelId}`, now, false)) return "Asked a moment ago.";
+    noteAsk(book, `group${channelId}`, now);
+    const id = Math.random().toString(36).slice(2, 10);
+    const sent = post(channelId, { t: "ask", id });
+    const ask = { to: "", button: false, group: true, sent, channelId, timer: undefined as ReturnType<typeof setTimeout> | undefined };
+    ask.timer = setTimeout(() => {
+        asks.delete(id);
+        remove(channelId, sent, 0);
     }, peerTuning.answerWaitMs);
     asks.set(id, ask);
     return undefined;
@@ -278,6 +336,14 @@ export function onWearerSeen(userId: string) {
 export function onChannelOpen(channelId: string | undefined) {
     if (!channelId || channelId === opened) return;
     opened = channelId;
+    // a group with somebody in it whose key you hold, and whose look is old: asked once for all of them
+    const members = groupOf(channelId);
+    if (members) {
+        if (!settings.store.peerAsk) return;
+        const stale = members.some(id => id in settings.store.wearers && needsAsk(settings.store.heldCollars[id], Date.now()));
+        if (stale) later(() => { if (opened === channelId) askGroup(channelId); }, peerTuning.askDelayMs);
+        return;
+    }
     const partner = partnerOf(channelId);
     if (!partner || !settings.store.peerAsk || !(partner in settings.store.wearers)) return;
     if (!needsAsk(settings.store.heldCollars[partner], Date.now())) return;
@@ -297,21 +363,27 @@ export function autoHello() {
     const now = Date.now();
     const done = { ...settings.store.peerHelloAt };
     const alt = settings.store.alertAccount;
-    // those not invited this week, whose chat was used most lately first
-    const due = Object.keys(settings.store.keyholders)
-        .filter(id => id !== alt && now - (done[id] ?? 0) >= HELLO_EVERY_MS && (book.subs[id] ?? 0) <= now)
-        .map(id => ({ id, channelId: ChannelStore.getDMFromUserId(id) }))
-        .filter((chat): chat is { id: string; channelId: string; } => !!chat.channelId)
-        .sort((a, b) => lastUsed(b.channelId) - lastUsed(a.channelId))
-        .slice(0, HELLO_BATCH);
-    due.forEach(({ id, channelId }, i) => {
+    // those not invited this week
+    const owed = Object.keys(settings.store.keyholders)
+        .filter(id => id !== alt && now - (done[id] ?? 0) >= HELLO_EVERY_MS && (book.subs[id] ?? 0) <= now);
+    // one invitation in the circle covers every keyholder in it, when everybody in it is one of yours
+    const circle = settings.store.circleChannel;
+    const covered = circle && trustedGroup(circle) ? groupOf(circle)! : [];
+    const inCircle = owed.filter(id => covered.includes(id));
+    // the others, whose chat was used most lately first
+    const direct = owed.filter(id => !covered.includes(id))
+        .map(id => ({ ids: [id], channelId: ChannelStore.getDMFromUserId(id) }))
+        .filter((chat): chat is { ids: string[]; channelId: string; } => !!chat.channelId)
+        .sort((a, b) => lastUsed(b.channelId) - lastUsed(a.channelId));
+    const due = [...inCircle.length ? [{ ids: inCircle, channelId: circle }] : [], ...direct].slice(0, HELLO_BATCH);
+    due.forEach(({ ids, channelId }, i) => {
         // marked when it is sent, so being interrupted doesn't lose the others' turn
         later(() => {
-            savePeerHello({ ...settings.store.peerHelloAt, [id]: Date.now() });
+            const at = Date.now();
+            savePeerHello({ ...settings.store.peerHelloAt, ...Object.fromEntries(ids.map(id => [id, at])) });
             remove(channelId, post(channelId, { t: "hello" }));
         }, i * peerTuning.helloGapMs);
     });
-
 }
 
 /** when a chat last had a message, as a number to compare */

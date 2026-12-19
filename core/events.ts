@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+import { wearAdd } from "./adapt";
 import { outOf, talkLeft } from "./budget";
 import { GAG_IDS, resolveLayers } from "./gags";
 import { activeGag, cornered, listsPlace, putSoftGag } from "./lock";
@@ -71,7 +72,7 @@ export function wornGag(state: GagState, gag: GagSetup, locked: boolean, now: nu
     // a strike muffle gags a step harder for each strike, an inflatable one for each recent message
     const muffle = locked && effectiveRestraints(state, now).strikemuffle ? state.lock?.strikes ?? 0 : 0;
     const swell = worn.layers.includes("inflatable") ? pressure(state.sent, now) : 0;
-    const full = Math.min(MAX_INTENSITY, worn.intensity + muffle + swell);
+    const full = Math.min(MAX_INTENSITY, worn.intensity + muffle + swell + wearAdd(state, locked));
     const intensity = Math.max(1, full - (gag.slack ?? 0));
     return intensity === worn.intensity ? worn : { ...worn, intensity };
 }
