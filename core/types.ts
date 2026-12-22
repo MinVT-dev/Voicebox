@@ -96,6 +96,20 @@ export interface KeyRules {
     title?: string;
 }
 
+/** A keyholder's rule that only applies sometimes: everything it names has to be true at once. */
+export interface CondRule {
+    id: string;
+    by: string;
+    /** one server, or one chat */
+    where?: { kind: "server" | "channel"; id: string; };
+    /** only in the direct chat with whoever set it */
+    dm?: boolean;
+    /** hours like "21:00-23:00" or "mon-fri 21:00-23:00" */
+    hours?: string;
+    rules: KeyRules;
+}
+export const COND_LIMIT = 10;
+
 export const PRESENCES = ["online", "idle", "dnd"] as const;
 export type Presence = typeof PRESENCES[number];
 
@@ -704,6 +718,8 @@ export interface GagState {
     /** the attention bar as it was last filled */
     meter?: { level: number; at: number; };
     keyRules?: KeyRules;
+    /** rules that only apply in some places, at some hours or with one keyholder */
+    condRules?: CondRule[];
     /** temporary effects that don't need a lock */
     timed?: Effect[];
     /** when gagged messages went out in the last hour */
@@ -1077,6 +1093,7 @@ export const unbound = () => ({
     dark: undefined,
     peekUntil: undefined,
     keyRules: undefined,
+    condRules: undefined,
     timed: [] as Effect[],
     granted: 0,
     worn: [] as Restraint[],

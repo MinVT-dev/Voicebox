@@ -11,7 +11,7 @@
 import { dropTimed } from "./binding";
 import { isCaptured, petStage } from "./extras";
 import { meter, plural, section, small } from "./format";
-import { addEvent } from "./lock";
+import { addEvent, timeUntold } from "./lock";
 import { formatDuration } from "./text";
 import { DAY, Effect, GagState, HOUR, PetType, Restraint, RESTRAINT_NAMES, Restraints } from "./types";
 
@@ -234,7 +234,7 @@ export function badgeOf(state: GagState, now: number, name: string, holder: stri
         name, holder, pet: state.petType, stage: petStage(state),
         days: Math.floor((state.collarDays?.[collar ?? ""]?.ms ?? 0) / DAY),
         gear: (Object.keys(RESTRAINT_NAMES) as Restraint[]).filter(key => worn[key]).map(key => RESTRAINT_NAMES[key]),
-        lock: !lock ? undefined : lock.hiddenTimer ? "hidden" : lock.remainingMs ?? "open"
+        lock: !lock ? undefined : lock.remainingMs === null ? "open" : timeUntold(lock) ? "hidden" : lock.remainingMs
     };
 }
 
@@ -245,9 +245,9 @@ export function badgeImage(badge: Badge): string {
     const line = (y: number, text: string, size = 15, fill = "#e8e6ee") => `<text x="22" y="${y}" font-family="sans-serif" font-size="${size}" fill="${fill}">${xml(text.slice(0, 40))}</text>`;
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="360" height="220" viewBox="0 0 360 220">'
         + '<rect width="360" height="220" rx="16" fill="#1e1b26"/><rect width="360" height="46" rx="16" fill="#9b59ff"/><rect y="30" width="360" height="16" fill="#9b59ff"/>'
-        + line(30, "GAGSPEAK ID", 17, "#fff") + line(80, badge.name, 24)
+        + line(30, "VOICEBOX ID", 17, "#fff") + line(80, badge.name, 24)
         + line(108, badge.holder ? `Held by ${badge.holder}` : "No collar", 15, "#c9b8ff")
-        + line(134, [badge.pet ? `Type: ${badge.pet}${badge.stage ? ` (${badge.stage})` : ""}` : "",`${plural(badge.days, "day")} in this collar`].filter(Boolean).join("  ·  "))
+        + line(134, [badge.pet ? `Type: ${badge.pet}${badge.stage ? ` (${badge.stage})` : ""}` : "", badge.holder ? `${plural(badge.days, "day")} in this collar` : ""].filter(Boolean).join("  ·  "))
         + line(160, badge.gear.length ? badge.gear.slice(0, 4).join(", ") : "Nothing worn")
         + line(196, lockLine(badge.lock), 14, "#9a96a8")
         + "</svg>";

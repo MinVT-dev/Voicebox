@@ -150,6 +150,9 @@ export * as peer from "${plugdir}/core/peer.ts";
 export * as peerRt from "${plugdir}/peer.ts";
 export * as update from "${plugdir}/core/update.ts";
 export * as adapt from "${plugdir}/core/adapt.ts";
+export * as heal from "${plugdir}/core/heal.ts";
+export * as healRt from "${plugdir}/heal.ts";
+export * as repair from "${plugdir}/core/repair.ts";
 export * as report from "${plugdir}/core/report.ts";
 export * as readoutRt from "${plugdir}/readout.ts";
 export * as updateRt from "${plugdir}/update.ts";
@@ -266,7 +269,7 @@ Object.assign(globalThis, {
 });
 
 const m = await import("data:text/javascript;base64," + Buffer.from(bundle.outputFiles[0].text).toString("base64"));
-const { ownerRt, peer, peerRt, update, updateRt, adapt, report, readoutRt, life, scenes, extras, text, gags, commands,lock, actions, outgoing, network, types, penalties, events, templates, binding, phone, help, ownSettings, words, lag, calls, wardrobe, sealed, selfcheck, permits, pets, toys, toyTick, pastGag, dark, conduct, pieces, play, alerts, bp, pat, addonCore, setup, fmt, stats, queue, bundles, packs, preview, looks, companion, testPictures, liveCards, watchdogLine, conn, prof, addonRt, nativeSide, saveKeyholders, device,ToysTab, applyBackup, takeBackup, screenRules, runSelfCheck, drills, budget, collarArt, phoneActions, restraintsSync, extraCss, thinking, state, engine, plugin } = m;
+const { heal, healRt, repair, ownerRt, peer, peerRt, update, updateRt, adapt, report, readoutRt, life, scenes, extras, text, gags, commands,lock, actions, outgoing, network, types, penalties, events, templates, binding, phone, help, ownSettings, words, lag, calls, wardrobe, sealed, selfcheck, permits, pets, toys, toyTick, pastGag, dark, conduct, pieces, play, alerts, bp, pat, addonCore, setup, fmt, stats, queue, bundles, packs, preview, looks, companion, testPictures, liveCards, watchdogLine, conn, prof, addonRt, nativeSide, saveKeyholders, device,ToysTab, applyBackup, takeBackup, screenRules, runSelfCheck, drills, budget, collarArt, phoneActions, restraintsSync, extraCss, thinking, state, engine, plugin } = m;
 
 // nothing checks for updates on its own while the tests run
 updateRt.updateTuning.firstMs = 1e9;
@@ -1794,7 +1797,7 @@ await test("every setting can be reached by name, with the right kind", () => {
     const elsewhere = ["collarPair", "panel", "lockTemplates", "wearers", "heldCollars", "keyholders", "presets", "keyholderNames", "keyholderColours", "macros", "state", "gaggedChannelsJson", "alertAccount",
         // how to reach a service is never set from a chat: addresses, keys, tokens and what was saved from them
         "addonNtfyServer", "addonNtfyTopic", "addonNtfyStatusTopic", "addonEmlaUser", "addonEmlaKey", "addonChasterToken", "addonHaUrl", "addonHaToken", "addonHaEntities", "addonHaNotify", "addonOpenShockToken", "addonOpenShockShocker",
-        "addonTally", "profileTests", "addonApis", "modes", "nicknames", "peerHelloAt", "peerVersions", "updateInfo", "starredSettings", "addonHaScenes"];
+        "addonTally", "profileTests", "addonApis", "modes", "nicknames", "peerHelloAt", "peerVersions", "peerSilent", "updateInfo", "starredSettings", "addonHaScenes"];
     const kinds = { BOOLEAN: "switch", NUMBER: "number", SLIDER: "number", SELECT: "choice", STRING: "words" };
     for (const [key, setting] of Object.entries(globalThis.def)) {
         if (elsewhere.includes(key)) continue;
@@ -11058,6 +11061,291 @@ await test("v1031: the plugin's own report and readout work, and hold no value y
     assert.ok(engine.beatStats().n > 0, "the beat has been timed");
     assert.ok(peerRt.activeTimers() >= 0);
     globalThis.store.forbiddenWords = "";
+    linkEnd();
+});
+
+// ---- V10.4: one broken part never takes the rest with it ----
+await test("v104: a part that keeps failing is left off alone, told once, and comes back when it works", () => {
+    const said = [];
+    const healer = heal.createHealer({ onError: label => said.push(`error ${label}`), onOff: label => said.push(`off ${label}`), onBack: label => said.push(`back ${label}`) });
+    let broken = true;
+    let ran = 0;
+    const work = () => { ran++; if (broken) throw new TypeError("x is not a function"); return "fine"; };
+    for (let i = 0; i < 10; i++) assert.equal(healer.run("Ears", work, NOW), undefined);
+    assert.equal(ran, heal.FAIL_LIMIT, "left off after a few failures");
+    assert.deepEqual(said, ["error Ears", "error Ears", "error Ears", "off Ears"]);
+    assert.deepEqual(healer.faults(), [{ label: "Ears", error: "TypeError: x is not a function", retryAt: NOW + heal.RETRY_MS }]);
+    assert.equal(healer.run("Camera", () => 1, NOW), 1, "the others carry on");
+    // still broken when it is tried again: it isn't told a second time
+    healer.run("Ears", work, NOW + heal.RETRY_MS);
+    assert.equal(ran, heal.FAIL_LIMIT + 1);
+    assert.equal(said.length, 4);
+    broken = false;
+    healer.wake();
+    assert.equal(healer.run("Ears", work, NOW + heal.RETRY_MS + 1), "fine");
+    assert.equal(said.at(-1), "back Ears");
+    assert.deepEqual(healer.faults(), []);
+    broken = true;
+    ran = 0;
+    for (let i = 0; i < 10; i++) healer.run("Clock", work, NOW, true);
+    assert.equal(ran, 10, "what has to be tried every time is");
+});
+await test("v104: an error's own words are only repeated when JavaScript wrote them", () => {
+    assert.equal(heal.errorLine(new TypeError("a.b is not a function")), "TypeError: a.b is not a function");
+    assert.equal(heal.errorLine(new SyntaxError("Unexpected token 'my secret'")), "SyntaxError");
+    assert.equal(heal.errorLine(new Error("my secret")), "Error");
+    assert.equal(heal.errorLine(undefined), "Error");
+});
+await test("v104: the plain clock counts down and ends a lock, whatever else is wrong with the state", () => {
+    const s = { ...locked({ durationMs: 10 * MINUTE }), log: null, queued: {}, timed: {}, collar: "7", collarStart: NOW };
+    const later = lock.plainTick(s, NOW + MINUTE, MINUTE);
+    assert.equal(later.lock.remainingMs, 9 * MINUTE);
+    const over = lock.plainTick(s, NOW + HOUR, HOUR);
+    assert.equal(over.lock, null);
+    assert.ok(over.released.includes("L1"));
+    assert.equal(over.collar, "7", "a collar stays when a lock ends, as always");
+    assert.equal(lock.plainTick({ ...s, lock: { ...s.lock, remainingMs: null } }, s.lock.hardReleaseAt, 0).lock, null, "and the hard release holds without a timer");
+    assert.equal(lock.plainTick(types.emptyState(), NOW, 0).lock, null);
+});
+/** a lock that is due the moment the plugin starts, with one of Discord's parts broken */
+const dueLock = () => ({ ...types.emptyState(), safewordOff: true, lock: { ...liveLock({ noSafeword: true }), remainingMs: 1, hardReleaseAt: Date.now() + 15 }, restraints: { ...types.noRestraints(), mitts: true } });
+await test("v104: a lock ends on time although a call Discord changed breaks the beat", async () => {
+    await unattended();
+    plugin.stop();
+    const { muted, call } = globalThis;
+    globalThis.call = "100";
+    Object.defineProperty(globalThis, "muted", { configurable: true, get() { throw new TypeError("isSelfMute is not a function"); } });
+    globalThis.db.delete("Voicebox_lock");
+    globalThis.store.state = { ...dueLock(), lock: { ...dueLock().lock, hardReleaseAt: Date.now() + 40 } };
+    try {
+        await plugin.start();
+        assert.ok(state.getState().lock, "still running at the start");
+        await pause(60);
+        plugin.stop();
+        await plugin.start();
+        assert.equal(state.getState().lock, null, "the hard release holds");
+        assert.equal(state.getState().restraints.mitts, false);
+    } finally {
+        Object.defineProperty(globalThis, "muted", { configurable: true, writable: true, value: muted });
+        globalThis.call = call;
+    }
+});
+await test("v104: the beat reaches the lock's clock past a step that throws", async () => {
+    await unattended();
+    const { muted, call } = globalThis;
+    globalThis.call = "100";
+    Object.defineProperty(globalThis, "muted", { configurable: true, get() { throw new TypeError("isSelfMute is not a function"); } });
+    const real = globalThis.setInterval;
+    const beats = [];
+    globalThis.setInterval = (fn, ms) => { if (ms === 10_000) beats.push(fn); return real(() => {}, 1e8); };
+    try {
+        plugin.stop();
+        await plugin.start();
+        // the lock runs out while the plugin is running
+        state.setState({ ...types.emptyState(), safewordOff: true, lock: { ...liveLock({ noSafeword: true }), hardReleaseAt: Date.now() - 1 }, restraints: { ...types.noRestraints(), mitts: true } });
+        globalThis.errors.length = 0;
+        beats.at(-1)();
+        assert.equal(state.getState().lock, null, "ended although the voice step before it failed");
+        assert.ok(globalThis.errors.some(e => /Voice and screen time failed/.test(e[0])), "and the failure is written down");
+        beats.at(-1)(); beats.at(-1)(); beats.at(-1)();
+        assert.ok(globalThis.alerts.includes("Voicebox: Something stopped working"), "you are told");
+        assert.ok(healRt.faults().some(f => f.label === "Voice and screen time"));
+        assert.ok(readoutRt.problemReport().includes("FAIL Voice and screen time"), "it is in the problem report");
+    } finally {
+        globalThis.setInterval = real;
+        Object.defineProperty(globalThis, "muted", { configurable: true, writable: true, value: muted });
+        globalThis.call = call;
+        healRt.clearParts();
+    }
+});
+await test("v104: one listener that fails doesn't keep a change from the others", () => {
+    const heard = [];
+    const stops = [state.subscribe(() => { throw new Error("no"); }), state.subscribe(next => heard.push(next))];
+    const next = { ...types.emptyState(), petName: "Kit" };
+    state.setState(next);
+    stops.forEach(stop => stop());
+    assert.deepEqual(heard, [next]);
+    state.setState(types.emptyState());
+});
+await test("v104: a safeword clears the screen although one thing can't be taken off", async () => {
+    await unattended();
+    state.setState({ ...types.emptyState(), restraints: { ...types.noRestraints(), blindfold: true } });
+    const { volume } = globalThis;
+    Object.defineProperty(globalThis, "volume", { configurable: true, get() { throw new TypeError("getOutputVolume is not a function"); } });
+    try {
+        engine.safeword();
+        assert.ok(!globalThis.classes["vc-voicebox-blindfold"] && !globalThis.classes["vc-voicebox-dark"]);
+        assert.equal(state.getState().restraints.blindfold, false);
+        assert.ok(!globalThis.elements.some(e => e.className === "vc-voicebox-darkness"), "the black comes off");
+    } finally {
+        Object.defineProperty(globalThis, "volume", { configurable: true, writable: true, value: volume });
+        healRt.clearParts();
+    }
+});
+
+// ---- V10.4: a damaged save ----
+await test("v104: a whole state comes back from the repair as it was", () => {
+    for (const s of [types.emptyState(), locked(), lookedAt(), { ...locked(), petName: "Kit", queued: [{ id: "a", by: "7", line: "!gag", at: NOW }] }]) {
+        const fixed = repair.repairState(s, NOW);
+        assert.deepEqual(fixed.dropped, []);
+        assert.deepEqual(fixed.state, s);
+    }
+});
+await test("v104: only what nothing can run on is left out", () => {
+    const good = { petName: "Kit", ringsFilled: 3, moods: [{ at: NOW, n: 4 }] };
+    for (const [key, value] of Object.entries({ timed: {}, queued: {}, orders: "x", toys: {}, swaps: [null], month: {} })) {
+        const fixed = repair.repairState({ ...types.emptyState(), ...good, [key]: value }, NOW);
+        assert.deepEqual(fixed.dropped, [key], key);
+        assert.ok(repair.works(fixed.state, NOW), key);
+        assert.deepEqual([fixed.state.petName, fixed.state.ringsFilled, fixed.state.moods.length], ["Kit", 3, 1], `${key}: the rest stays`);
+    }
+    const gags = repair.repairState({ ...types.emptyState(), soft: [null, { layers: ["ball"] }, ...gagged().soft] }, NOW);
+    assert.deepEqual([gags.state.soft.length, gags.dropped], [1, ["soft"]], "one damaged gag doesn't take the others");
+    assert.deepEqual(repair.repairState({ ...types.emptyState(), restraints: null, log: null, released: "x" }, NOW).state, types.emptyState());
+    const held = { ...locked(), queued: {} };
+    assert.ok(repair.repairState(held, NOW).state.lock, "a lock is kept when something else was damaged");
+});
+await test("v104: a lock with damaged rules still gags instead of stopping every message", () => {
+    const damaged = lock.sanitizeLock({ ...locked().lock, rules: {} }, NOW);
+    assert.deepEqual(damaged.rules.forbidden, []);
+    assert.equal(out({ ...types.emptyState(), lock: damaged }, "hello there").action, "gag");
+});
+await test("v104: starting on a damaged save says so, and everything runs", async () => {
+    await unattended();
+    plugin.stop();
+    globalThis.db.delete("Voicebox_lock");
+    globalThis.store.state = { ...types.emptyState(), petName: "Kit", timed: [null], soft: [null] };
+    globalThis.alerts.length = 0;
+    await plugin.start();
+    assert.ok(globalThis.alerts.includes("Voicebox: Saved data repaired"));
+    assert.equal(state.getState().petName, "Kit");
+    const { msg } = await type("hello there");
+    assert.equal(msg.content, "hello there", "nothing is worn, so nothing is stopped");
+    state.setState(types.emptyState());
+});
+
+// ---- V10.4: the safeword comes back when the second net fails ----
+await test("v104: a check that fails on the network side brings the safeword back too", async () => {
+    await unattended();
+    state.setState({ ...types.emptyState(), safewordOff: true, lock: liveLock({ noSafeword: true }) });
+    assert.equal(engine.safewordAvailable(), false);
+    const real = globalThis.channels[100];
+    Object.defineProperty(globalThis.channels, 100, { configurable: true, enumerable: true, get() { throw new Error("Discord changed"); } });
+    try {
+        await assert.rejects(globalThis.rest.post({ url: "/channels/100/threads", body: { name: "t", message: { content: "hello there" } } }));
+    } finally {
+        Object.defineProperty(globalThis.channels, 100, { configurable: true, enumerable: true, writable: true, value: real });
+    }
+    assert.equal(engine.safewordAvailable(), true);
+    engine.safeword();
+    assert.equal(state.getState().lock, null);
+    await unattended();
+});
+await test("v104: a status changed by hand during a lock that blocks it is put back", async () => {
+    await unattended();
+    globalThis.customStatus = { text: "just me" };
+    state.setState({ ...types.emptyState(), lock: liveLock({ level: "helpless", blockers: ["profile"] }) });
+    await pause(20);
+    globalThis.customStatus = { text: "let me out" };
+    plugin.flux.USER_SETTINGS_PROTO_UPDATE();
+    await pause(340);
+    assert.equal(globalThis.customStatus.text, "just me");
+    state.setState(types.emptyState());
+    await pause(20);
+});
+
+// ---- V10.4: times that aren't told ----
+await test("v104: a mystery lock and an ice lock keep their time on every card", () => {
+    for (const [padlock, share] of [["mystery", false], ["ice", true]]) {
+        const s = locked({ padlock, durationMs: 95 * MINUTE });
+        const told = [help.oneLine(s, here, NOW), help.statusCard(s, here, NOW), help.todayCard(s, NOW), help.rulesCard(s, NOW), help.badgeText(s, NOW), stats.calendarCard(stats.upcoming(s, NOW), NOW)].join("\n");
+        assert.ok(!told.includes("1h 35m") && !told.includes(`<t:${Math.round((NOW + 95 * MINUTE) / 1000)}`), `${padlock}: ${told}`);
+        assert.match(help.oneLine(s, here, NOW), /time hidden/);
+        assert.equal(/\*\*Progress\*\*/.test(help.statusCard(s, here, NOW)), share, "only ice shows how far it has come");
+        assert.equal(companion.badgeOf(s, NOW, "Kit", "", types.noRestraints()).lock, "hidden");
+        const look = peer.lookOf(s, NOW, "everything");
+        assert.deepEqual([look.x, look.h], [undefined, 1], "nor does the link tell it");
+        assert.match(peer.lookSummary(peer.cleanLook(look), NOW), /locked, time hidden/);
+    }
+    assert.match(help.oneLine(locked({ durationMs: 95 * MINUTE }), here, NOW), /1h 35m/, "an ordinary timer is told as before");
+});
+await test("v104: the ID badge says what it is, and no days in a collar that isn't there", () => {
+    const text = badge => decodeURIComponent(companion.badgeImage(badge));
+    const free = text(companion.badgeOf(types.emptyState(), NOW, "Kit", "", types.noRestraints()));
+    assert.ok(free.includes("VOICEBOX ID") && !free.includes("in this collar"));
+    assert.ok(text(companion.badgeOf({ ...types.emptyState(), collar: "7" }, NOW, "Kit", "boss", types.noRestraints())).includes("0 days in this collar"));
+});
+
+// ---- V10.4: words inside a waiting command ----
+await test("v104: words in !at, !when and !naming count as said, so they never pass a gag", async () => {
+    for (const line of ["!at 30m !order meet me at five", "!when strikes 3 !order meet me at five"]) assert.equal(parsedLine(line).command.text, "meet me at five", line);
+    assert.equal(parsedLine("!at 30m !gag ball").command.text, undefined, "a command without words still goes as it is");
+    assert.equal(out(locked(), "!at 30m !order meet me at five").action, "gag");
+    assert.equal(out(locked(), "!at 30m !gag ball").action, "pass");
+    assert.equal(out(locked(), "!naming meet me later").action, "gag");
+});
+
+// ---- V10.4: the link is quiet ----
+await test("v104: a lock that only counts down is not news", () => {
+    const at = (minutes, extra = {}) => peer.sentLookOf(peer.lookOf({ ...locked({ durationMs: 60 * MINUTE }), ...extra, lock: { ...locked().lock, remainingMs: (60 - minutes) * MINUTE } }, NOW, "everything"), NOW + minutes * MINUTE);
+    const first = at(0);
+    assert.equal(peer.isNews(undefined, first), true);
+    for (const minutes of [1, 10, 45]) assert.equal(peer.isNews(first, at(minutes)), false, `${minutes} minutes on`);
+    const added = peer.sentLookOf(peer.lookOf({ ...locked(), lock: { ...locked().lock, remainingMs: 80 * MINUTE } }, NOW, "everything"), NOW);
+    assert.equal(peer.isNews(first, added), true, "time added is");
+    assert.equal(peer.isNews(first, at(1, { restraints: { ...types.noRestraints(), hood: true } })), true, "and so is a new piece");
+    assert.match(peer.lookSummary({ x: 60 }, NOW + 20 * MINUTE, NOW), /locked, 40 min left/, "the other side counts down by itself");
+});
+await test("v104: a timed lock sends a keyholder its look once, not every minute", async () => {
+    await linkSetup();
+    state.setState({ ...types.emptyState(), lock: liveLock({ durationMs: 60 * MINUTE }) });
+    linkFrom("7", { t: "ask", id: "t1" });
+    await pause(30);
+    assert.equal(framesIn("900").length, 1);
+    for (let i = 1; i <= 3; i++) {
+        const now = state.getState();
+        state.setState({ ...now, lock: { ...now.lock, remainingMs: (60 - i) * MINUTE } });
+        await pause(12);
+    }
+    assert.equal(framesIn("900").length, 1, "counting down is not sent");
+    linkEnd();
+    state.setState(types.emptyState());
+});
+await test("v104: another bot's command makes nobody a wearer, and their plugin's answer does", async () => {
+    await linkSetup();
+    globalThis.store.ownCommands = true;
+    fromPhone("!rank <@8>", { mentions: [{ id: "8" }] });
+    const asked = String(id);
+    assert.deepEqual(globalThis.store.wearers, {});
+    plugin.flux.MESSAGE_CREATE({ message: { id: String(++id), channel_id: "100", content: "just chatting", author: { id: "8" }, type: 0 } });
+    await pause(20);
+    assert.equal(postsTo("910").length, 0, "nobody is written to");
+    const replyFrom = content => plugin.flux.MESSAGE_CREATE({ message: { id: String(++id), channel_id: "100", content, author: { id: "8" }, type: 19, message_reference: { message_id: asked } } });
+    replyFrom("nice rank");
+    assert.deepEqual(globalThis.store.wearers, {}, "somebody's own reply isn't an answer of the plugin");
+    replyFrom("✅ Gagged with ball.");
+    assert.deepEqual(Object.keys(globalThis.store.wearers), ["8"]);
+    linkEnd();
+});
+await test("v104: a plugin that never answers is only asked by the button after two tries", async () => {
+    await linkSetup();
+    globalThis.store.peerSilent = {};
+    peerRt.peerTuning.answerWaitMs = 5;
+    globalThis.store.wearers = { 8: Date.now() };
+    const chat = () => plugin.flux.MESSAGE_CREATE({ message: { id: String(++id), channel_id: "100", content: "hi", author: { id: "8" }, type: 0 } });
+    for (let i = 0; i < 5; i++) {
+        peerRt.stopPeer();
+        peerRt.startPeer();
+        chat();
+        await pause(25);
+    }
+    assert.equal(framesIn("910").filter(f => f.t === "ask").length, peer.SILENT_LIMIT);
+    peerRt.askLook("8", true);
+    await pause(25);
+    assert.equal(framesIn("910").filter(f => f.t === "ask").length, peer.SILENT_LIMIT + 1, "the button still asks");
+    linkFrom("8", { t: "look", id: "", look: null }, "910");
+    assert.deepEqual(globalThis.store.peerSilent, {}, "hearing from them starts it afresh");
+    globalThis.store.wearers = {};
     linkEnd();
 });
 

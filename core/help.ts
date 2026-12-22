@@ -14,7 +14,7 @@ import { allEffects, chokerLevel,effectiveRestraints, effectiveRules, pinnedTo, 
 import { anniversaryLine, bedLine } from "./extras";
 import { bar, bullets, ICON, meter, plural, quote, section, small, spoiler } from "./format";
 import { GAG_IDS, getGag } from "./gags";
-import { casualGags, cornered, describeEnd, safewordWorks, softGagFor } from "./lock";
+import { casualGags, cornered, describeEnd, safewordWorks, shareUntold, softGagFor, timeUntold } from "./lock";
 import { cleanTitle } from "./looks";
 import { meterLevel, MYSTERY_RULES } from "./pets";
 import { TestResult } from "./profile";
@@ -461,7 +461,7 @@ export function oneLine(state: GagState, place: Place, now: number): string {
     const gear = (Object.keys(RESTRAINT_NAMES) as Restraint[]).filter(k => on[k]).map(k => k as string);
     const more = gear.length > LINE_ITEMS ? ` +${gear.length - LINE_ITEMS}` : "";
     const until = cornered(state, now);
-    const left = !lock ? "" : lock.hiddenTimer ? "time hidden" : lock.remainingMs === null ? "until released" : formatDuration(lock.remainingMs);
+    const left = !lock ? "" : lock.remainingMs !== null && timeUntold(lock) ? "time hidden" : lock.remainingMs === null ? "until released" : formatDuration(lock.remainingMs);
     return [
         lock ? `🔒 ${lock.level} ${left} (max ${formatDuration(lock.hardReleaseAt - now)})`
             : soft ? `🤐 gagged${soft.expiresAt ? ` ${formatDuration(soft.expiresAt - now)}` : ""}` : "not gagged",
@@ -492,7 +492,7 @@ export function todayCard(state: GagState, now: number, looks: Looks = {}): stri
         .map(e => `<t:${Math.round(e.at / 1000)}:t> ${e.text}`);
     const curfew = state.keyCurfew && now < state.keyCurfew.until ? state.keyCurfew.text : "";
     const coming = [
-        lock && lock.remainingMs !== null && !lock.hiddenTimer ? `Timer ends ${chatTime(now + lock.remainingMs)} (paused while Discord is closed)` : "",
+        lock && lock.remainingMs !== null && !timeUntold(lock) ? `Timer ends ${chatTime(now + lock.remainingMs)} (paused while Discord is closed)` : "",
         lock ? `Hard release ${chatTime(lock.hardReleaseAt)}` : "",
         state.collar && state.collarUntil ? `Collar comes off ${chatTime(state.collarUntil)}` : "",
         state.renewal ? "A collar renewal is waiting for an answer: `!renew accept` or `!renew off`" : "",
@@ -595,7 +595,7 @@ export function statusCard(state: GagState, place: Place, now: number, base: Rul
     ].filter(Boolean);
     if (parts.length) add("rules", `**Rules** ${parts.join(" · ")}`, parts);
 
-    if (lock && lock.remainingMs !== null && !lock.hiddenTimer) {
+    if (lock && lock.remainingMs !== null && !shareUntold(lock)) {
         const gone = Math.max(0, now - lock.startedAt);
         add("time", `**Progress** ${meter(Math.round(100 * gone / Math.max(1, gone + lock.remainingMs)))}`);
     }
@@ -773,7 +773,7 @@ export function rulesCard(state: GagState, now: number, base: Rules = NO_RULES, 
     ];
     const movement = [...named(MOVE_GEAR), pin ? `${pin.pin === "kennel" ? "Kennel" : "Leash"} <#${pin.channelId}>` : "", corner ? `In the corner until ${chatTime(corner)}` : ""];
     const time = [
-        lock ? `Locked${lock.remainingMs !== null && !lock.hiddenTimer ? `, ends ${chatTime(now + lock.remainingMs)}` : ""}; hard release ${chatTime(lock.hardReleaseAt)}` : "",
+        lock ? `Locked${lock.remainingMs !== null && !timeUntold(lock) ? `, ends ${chatTime(now + lock.remainingMs)}` : ""}; hard release ${chatTime(lock.hardReleaseAt)}` : "",
         state.collar && state.collarUntil ? `Collar comes off ${chatTime(state.collarUntil)}` : "",
         state.keyCurfew && now < state.keyCurfew.until ? "Curfew hours" : "",
         state.bedtime ? `Bedtime ${state.bedtime}` : ""

@@ -10,8 +10,9 @@ import { useForceUpdater } from "@utils/react";
 import { useEffect } from "@webpack/common";
 
 import { GAG_IDS } from "./core/gags";
-import { addEvent, reconcileLock } from "./core/lock";
-import { emptyState, GagState, noRestraints, SoftGag, unbound } from "./core/types";
+import { addEvent, reconcileLock, sanitizeLock } from "./core/lock";
+import { repairState, works } from "./core/repair";
+import { emptyState, GagState, SoftGag, unbound } from "./core/types";
 import { defaultGag, settings } from "./settings";
 
 const logger = new Logger("Voicebox");
@@ -62,7 +63,14 @@ export function setState(next: GagState) {
     const previous = current;
     current = next;
     persist();
-    listeners.forEach(listener => listener(next, previous));
+    // whoever listens is on their own: one that fails keeps neither the others nor the change itself back
+    listeners.forEach(listener => {
+        try {
+            listener(next, previous);
+        } catch (error) {
+            logger.error("Something that follows your state failed", error);
+        }
+    });
 }
 
 /** V2 kept a JSON string of channel ID to { expiresAt, type }. */
@@ -83,6 +91,10 @@ function migrateLegacy(now: number): SoftGag[] {
     }
 }
 
+/** what was left out of your saved state at the last load, because nothing could run on it */
+let dropped: string[] = [];
+export const droppedAtLoad = () => dropped;
+
 /**
  * Loads the settings copy at once, so nothing slips out while IndexedDB answers, then checks it
  * against the backup copy. Resolves to true when the backup had to restore a lock.
@@ -91,17 +103,9 @@ export async function loadState(): Promise<boolean> {
     const now = Date.now();
     mirrorRead = false;
     const raw: Partial<GagState> | null = settings.store.state ? JSON.parse(JSON.stringify(settings.store.state)) : null;
-    const base = emptyState();
-    const stored: GagState = {
-        ...base,
-        ...raw,
-        version: 1,
-        soft: Array.isArray(raw?.soft) ? raw.soft : [],
-        released: Array.isArray(raw?.released) ? raw.released : [],
-        restraints: { ...noRestraints(), ...raw?.restraints },
-        log: { ...base.log, ...raw?.log }
-    };
-    stored.soft = [...stored.soft, ...migrateLegacy(now)];
+    const repaired = repairState({ ...raw, version: 1, lock: sanitizeLock(raw?.lock, now) }, now);
+    dropped = repaired.dropped;
+    const stored: GagState = { ...repaired.state, soft: [...repaired.state.soft, ...migrateLegacy(now)] };
     settings.store.gaggedChannelsJson = "{}";
 
     current = { ...stored, lock: reconcileLock(stored.lock, null, stored.released, now).lock };
@@ -117,11 +121,18 @@ export async function loadState(): Promise<boolean> {
 
     const released = [...new Set([...current.released, ...mirror?.released ?? []])].slice(-100);
     // read `current` again: a command may have changed things while we waited
-    const { lock, restored } = reconcileLock(current.lock, mirror?.lock, released, now);
+    let { lock, restored } = reconcileLock(current.lock, mirror?.lock, released, now);
+    // a backup copy nothing can run on is no lock either
+    if (lock && !works({ ...current, lock }, now)) {
+        lock = null;
+        restored = false;
+        dropped = [...dropped, "lock"];
+    }
     let next: GagState = { ...current, lock, released };
 
-    if (stored.lock && !lock) {
-        next = addEvent({ ...next, ...unbound(), released: [...released, stored.lock.id] }, "A lock ran out while Discord was closed.", now);
+    if (raw?.lock && !lock) {
+        next = addEvent({ ...next, ...unbound(), released: [...released, ...typeof raw.lock.id === "string" ? [raw.lock.id] : []] },
+            dropped.includes("lock") ? "A lock was damaged and couldn't be kept, so it ended." : "A lock ran out while Discord was closed.", now);
     }
     setState(next);
     return restored;

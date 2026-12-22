@@ -318,12 +318,14 @@ export const settings = definePluginSettings({
     peerHelloAt: { type: OptionType.CUSTOM, default: {} as Record<string, number> },
     /** the version of the plugin each person last said they run */
     peerVersions: { type: OptionType.CUSTOM, default: {} as Record<string, string> },
+    /** how many automatic questions in a row each person's plugin has left unanswered */
+    peerSilent: { type: OptionType.CUSTOM, default: {} as Record<string, number> },
     circleChannel: { type: OptionType.STRING, description: "Keyholder circle: the ID of a group chat or channel with all my keyholders. What would go to one keyholder goes there instead, pinging each of them (empty = off)", default: "" },
     updateCheck: bool("Updates: look once a day on GitHub whether a newer Voicebox is out, and tell me once", true),
     updateInfo: { type: OptionType.CUSTOM, default: {} as { latest?: string; at?: number; told?: string; } },
     /** the settings you starred in the panel */
     starredSettings: { type: OptionType.CUSTOM, default: [] as string[] },
-    peerAsk: bool("Link: ask the plugins of people I hold keys for what they wear, when I open their chat", true),
+    peerAsk: bool("Link: ask the plugins of people I hold keys for what they wear, when I open their chat or see them write", true),
 
     showDecoration: { type: OptionType.BOOLEAN, description: "Mark my gagged messages (only I see it)", default: true },
     showActivity: bool("Show \"Gagged\" and the time left as my activity, visible to others", false),
@@ -506,6 +508,10 @@ export function saveTemplates(templates: Record<string, LockTemplate>) {
 
 export function savePeerHello(sent: Record<string, number>) {
     settings.store.peerHelloAt = plain(sent);
+}
+
+export function savePeerSilent(silent: Record<string, number>) {
+    settings.store.peerSilent = plain(silent);
 }
 
 export function savePeerVersions(versions: Record<string, string>) {

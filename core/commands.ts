@@ -399,7 +399,8 @@ function parseAt(args: string[]): Parsed {
     if (!CLOCK.test(when) && delay === null) return fail("!at needs a time like 21:00 or a delay like 30m, then a command");
     const line = queueable(inner.join(" "));
     if (!line) return fail("!at needs a command that works by itself, without a mention or a code");
-    return { ok: true, command: { name: "at", styles: [], ...target ? { target } : {}, ...delay !== null ? { durationMs: delay } : {}, queue: { line, ...CLOCK.test(when) ? { clock: when } : {} } } };
+    const said = wordsIn(line);
+    return { ok: true, command: { name: "at", styles: [], ...target ? { target } : {}, ...delay !== null ? { durationMs: delay } : {}, ...said ? { text: said } : {}, queue: { line, ...CLOCK.test(when) ? { clock: when } : {} } } };
 }
 
 /** "!when strikes 3 !corner 10m": a command that runs once the strikes reach a number. */
@@ -412,7 +413,7 @@ function parseWhen(args: string[]): Parsed {
     if (first.toLowerCase() !== "strikes" || !Number.isInteger(strikes) || strikes < 1) return fail("!when needs strikes and a number, then a command");
     const line = queueable(inner.join(" "));
     if (!line) return fail("!when needs a command that works by itself, without a mention or a code");
-    return { ok: true, command: { name: "when", styles: [], ...target ? { target } : {}, queue: { line, strikes } } };
+    return { ok: true, command: { name: "when", styles: [], ...target ? { target } : {}, ...wordsIn(line) ? { text: wordsIn(line) } : {}, queue: { line, strikes } } };
 }
 
 /** The command a waiting one would run, or nothing when it isn't one that may wait: no mention, no code, nothing of the wearer's own, never another wait. */
@@ -422,6 +423,12 @@ function queueable(text: string): string | null {
     const { command } = parsed;
     if (command.target || command.padlock === "code" || NOT_IN_MACROS.has(command.name) || OWNER_COMMANDS.has(command.name)) return null;
     return text.trim().slice(0, 200);
+}
+
+/** The words of a command inside another one. They count as said: without them the outer one would carry them past a gag. */
+function wordsIn(line: string): string | undefined {
+    const parsed = parseCommand(line);
+    return parsed?.ok ? parsed.command.text : undefined;
 }
 
 /** an answer as it is compared: letters and numbers in lower case, one space between words */
@@ -461,7 +468,7 @@ function parseNaming(args: string[]): Parsed {
     const names = words.map(cleanNickname).filter(Boolean);
     const reason = "!naming needs two or three names, one word each";
     if (names.length < 2 || words.length > 3 || names.length !== words.length) return { ok: false, name: "naming", target, reason, safe: reason };
-    return { ok: true, command: { name: "naming", styles: [], names, ...target ? { target } : {} } };
+    return { ok: true, command: { name: "naming", styles: [], names, text: names.join(" "), ...target ? { target } : {} } };
 }
 
 /** "!trick sit" and "!jingle trill" or "!jingle off": one word off a fixed list */

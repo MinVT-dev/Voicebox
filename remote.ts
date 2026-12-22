@@ -16,7 +16,7 @@ import { closestCommand, Command, isOwnerName, parseCommand,Parsed } from "./cor
 import { learn, pickName } from "./core/companion";
 import { counted, nextNumber } from "./core/drills";
 import { armsBound, effectiveRestraints, holdsCollar, speaksFreely, worksBound } from "./core/events";
-import { dress } from "./core/format";
+import { dress, isPluginAnswer } from "./core/format";
 import { BOARD, BOARD_TITLE, collarSummary, commandHelp, MENU_TITLE, ownHelp, readCollar } from "./core/help";
 import { activeGag, addEvent, listsPlace, releaseLock, spoke } from "./core/lock";
 import { processOutgoing } from "./core/outgoing";
@@ -365,7 +365,8 @@ function onOwnMessage(message: RawMessage) {
     if (target && target !== me) {
         sentCommands.set(id, target);
         if (sentCommands.size > 100) sentCommands.delete(sentCommands.keys().next().value!);
-        saveWearers({ ...settings.store.wearers, [target]: Date.now() });
+        // other bots share these words, so a command alone makes nobody a wearer of yours: their plugin's answer does
+        if (target in settings.store.wearers) saveWearers({ ...settings.store.wearers, [target]: Date.now() });
         return;
     }
     if (!parsed) return;
@@ -545,6 +546,7 @@ export function onMessageCreate({ message, optimistic }: { message: RawMessage; 
     if (!isOwn && !message.author.bot) {
         const answered = message.message_reference?.message_id;
         if (answered && sentCommands.get(answered) === message.author.id) {
+            if (isPluginAnswer(message.content)) saveWearers({ ...settings.store.wearers, [message.author.id]: Date.now() });
             wearerReplies.set(message.author.id, { text: (message.content ?? "").slice(0, 500), at: Date.now() });
             replyListeners.forEach(listener => listener());
         }

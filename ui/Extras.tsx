@@ -104,7 +104,7 @@ export function WheelSection({ locked, ask }: { locked: boolean; ask: Ask; }) {
     return (
         <Section title="Spin the wheel">
             <div className="vc-voicebox-pointer">▼</div>
-            <div className="vc-voicebox-wheel" style={{ background: wheelFace, transform: `rotate(${turn}deg)` }} />
+            <div className="vc-voicebox-spinner" style={{ background: wheelFace, transform: `rotate(${turn}deg)` }} />
             <Button variant="dangerSecondary" disabled={locked || spinning} onClick={spin}>Spin</Button>
             {result && (
                 <>

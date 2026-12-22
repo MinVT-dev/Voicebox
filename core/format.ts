@@ -93,6 +93,9 @@ export function splitCard(text: string, limit = 1900): string[] {
 /** what is already styled, or a message other plugins read exactly as it is, is left as it is */
 const AS_IS = /^(?:\*\*|#|-#|>|- |\[(?:Voicebox|GagSpeak)\]|Collar off\.|[\p{Extended_Pictographic}☀-➿]|`)/u;
 
+/** Whether a reply reads like this plugin's own answer to a command: a card, or a line with the mark every answer gets. */
+export const isPluginAnswer = (text: string | undefined): boolean => /^(?:\*\*\S|[✅⚠❌🔒🤐🎡🎲]|\[(?:Voicebox|GagSpeak)\])/u.test(text ?? "");
+
 /**
  * A short plain answer gets one mark: ✅ for what worked, ⚠️ for what didn't. Cards, protocol lines and anything
  * already marked are not touched.

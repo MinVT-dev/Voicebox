@@ -17,12 +17,13 @@ import { effectiveRestraints, holdOn, micHeld, pinnedTo } from "./core/events";
 import { bubbleCss, padlockCss, timeLeftShare } from "./core/extras";
 import { badgeText, hints } from "./core/help";
 import { createLag, lagKey } from "./core/lag";
-import { casualGags, cornered, listsPlace } from "./core/lock";
+import { casualGags, cornered, isWearing, listsPlace, timeUntold } from "./core/lock";
 import { Point, trail } from "./core/looks";
 import { hushOf } from "./core/pets";
 import { Move } from "./core/pieces";
 import { formatDuration, splitList } from "./core/text";
 import { GagState, HOBBLE_MS, HOUR, MUFFLE_DEFAULT, MUZZLE_LEVEL, Noise, noRestraints, Restraints, SHACKLE_HOPS, TORCH_RADIUS, ZAP_GAP_MS } from "./core/types";
+import { part } from "./heal";
 import { startRinging, stopRinging } from "./ringing";
 import { holdBottom, screenCss, stopShortcut } from "./screen";
 import { settings } from "./settings";
@@ -301,7 +302,7 @@ function activityText(): string {
     const { lock, soft } = getState();
     if (!settings.store.showActivity || (!lock && !soft.length)) return "";
     if (!lock) return "Wearing a gag";
-    if (lock.remainingMs === null || lock.padlock === "mystery") return "Locked";
+    if (lock.remainingMs === null || timeUntold(lock)) return "Locked";
     // whole minutes, so the status is not rewritten on every tick
     return `${formatDuration(Math.ceil(lock.remainingMs / 60000) * 60000)} left`;
 }
@@ -776,8 +777,20 @@ function watchExpiry(now: number) {
     if (cornered(getState(), now)) countdownTimer = setInterval(showCorner, 1000);
 }
 
+/**
+ * Brings the screen and the call in line with what is worn. If that fails while nothing is worn, whatever was drawn
+ * comes off all the same.
+ */
 export function syncRestraints() {
     if (!running) return;
+    const done = part("Restraints on your screen", () => {
+        applyRestraints();
+        return true;
+    }, true);
+    if (!done && !isWearing(getState(), Date.now())) clearRestraints();
+}
+
+function applyRestraints() {
     const now = Date.now();
     // the blindfold's record is brought up to date before anything is drawn from it
     const settled = settleDark(pruneDark(getState(), mayBlindfold), now, settings.store.blindfoldStrength, settings.store.blindfoldHeavyPercent);
@@ -842,15 +855,15 @@ export function syncRestraints() {
     const strength = percent ? strengthOf(percent) : settings.store.blindfoldStrength ?? "medium";
     for (const level of ["light", "heavy"]) toggle(`blind-${level}`, strength === level);
     toggle("noavatars", restraints.blindfold && settings.store.blindfoldHideAvatars && !here && !peeking);
-    setExtraCss(extraCss());
+    part("Looks that name people and channels", () => setExtraCss(extraCss()));
     for (const key of ["blindfold", "earmuffs", "blinkers", "hood", "blinders", "straitjacket", "lights", "shortsight", "eyesdown", "blindtype", "nosearch",
         "faceless", "narrow", "peephole", "noreactions", "spotlight", "sack", "armbinder"] as const)
         toggle(key, restraints[key] && !here && !(key === "blindfold" && (peeking || torch)));
     showDark(state, blacked, torch);
     toggle("dark", blacked > 0);
     // a heartbeat, rain or a clock, while the screen is black; not while it is shared, and your switch silences it
-    setDarkSound(blacked >= HEAVY_PERCENT.min && settings.store.blindfoldSounds && !screenShared() ? state.dark?.sound?.kind ?? "off" : "off");
-    darkenPopups(restraints.blindfold && !peeking);
+    part("Sounds in the dark", () => setDarkSound(blacked >= HEAVY_PERCENT.min && settings.store.blindfoldSounds && !screenShared() ? state.dark?.sound?.kind ?? "off" : "off"));
+    part("Pop-ups under a blindfold", () => darkenPopups(restraints.blindfold && !peeking));
     // covered pictures can be shown for a while
     toggle("covered", restraints.covered && !here && !(state.shownUntil && state.shownUntil > now));
     const inCorner = !!cornered(state, now);
@@ -864,7 +877,7 @@ export function syncRestraints() {
 
     showCorner();
     setBanner("padlock", settings.store.screenPadlock && !spared && timeLeftShare(state.lock, now) >= 0 ? " " : "");
-    showTaskbar(settings.store.taskbarTime ? timeLeftShare(state.lock, now) : -1);
+    part("The bar on the taskbar", () => showTaskbar(settings.store.taskbarTime ? timeLeftShare(state.lock, now) : -1));
     setBanner("badge", settings.store.statusBadge ? badgeText(state, now) : "");
     toggle("collared", !!state.collar);
     const holder = state.collar && ([state.collar, state.collarCo, state.collarCo2].filter(Boolean) as string[])
@@ -878,62 +891,58 @@ export function syncRestraints() {
     const call = SelectedChannelStore.getVoiceChannelId();
     const inCall = !!call && !isExcluded(call);
     // what plays under the earmuffs, unless you're somewhere left alone
-    setHush(here ? "off" : hushOf(state, restraints, (settings.store.hushNoise ?? "off") as Noise));
+    part("Noise under earmuffs", () => setHush(here ? "off" : hushOf(state, restraints, (settings.store.hushNoise ?? "off") as Noise)));
     // a call somewhere the lock leaves alone gets your own volume and voice mode
-    enforceSound(call && !inCall ? noRestraints() : restraints, state);
-    enforceCamera(restraints.nocamera, inCall);
-    if (restraints.callban && inCall && now - lastHangup > 3000) {
+    part("Muffled ears, muzzled mic and push-to-talk", () => enforceSound(call && !inCall ? noRestraints() : restraints, state));
+    part("No camera", () => enforceCamera(restraints.nocamera, inCall));
+    part("Call ban", () => {
+        if (!restraints.callban || !inCall || now - lastHangup <= 3000) return;
         lastHangup = now;
         VoiceChannels.selectVoiceChannel(null);
         restraintHooks.onBlocked("Call ban: you can't join calls.");
-    }
+    });
     const held = micHeld(state, now);
     enforceVoice(mute, held && inCall, held);
     enforceVoice(deafen, restraints.deafen && inCall, restraints.deafen);
-    setActivity(activityText());
+    part("The activity line", () => setActivity(activityText()));
 }
 
+/** Takes everything off the screen and the call. Each step stands alone: one that Discord has broken keeps nothing else on. */
 export function clearRestraints() {
-    document.body.classList.remove(...BODY_CLASSES.map(name => `vc-voicebox-${name}`));
-    clearTimeout(expiryTimer);
+    [expiryTimer, hobbleTimer, praiseTimer, cameraTimer, joltTimer, previewTimer, walkTimer].forEach(clearTimeout);
     clearInterval(countdownTimer);
-    clearTimeout(hobbleTimer);
-    clearTimeout(praiseTimer);
-    clearTimeout(cameraTimer);
-    clearTimeout(joltTimer);
-    lastJolt = 0;
-    clearTimeout(previewTimer);
-    clearTimeout(walkTimer);
-    lastReturn = 0;
-    setBanner("preview", "");
-    setBanner("hints", "");
-    cameraTries = 0;
-    // switching the plugin off hands back the volume and voice mode too
-    enforceSound(noRestraints(), getState());
-    setBanner("praise", "");
-    endCeremony();
-    endPiece();
-    endWheel();
-    endTrail();
-    setHush("off");
-    lag.clear();
-    lateTimers.forEach(clearTimeout);
-    lateTimers.clear();
-    late.clear();
-    setBanner("corner", "");
-    setBanner("orders", "");
-    setBanner("collar", "");
-    setBanner("badge", "");
-    setBanner("call", "");
-    setBanner("padlock", "");
-    showTaskbar(-1);
-    setExtraCss("");
-    showDark(getState(), 0);
-    setDarkSound("off");
-    darkenPopups(false);
-    mute.lastToggle = deafen.lastToggle = 0;
-    mute.held = deafen.held = false;
-    enforceVoice(mute, false, false);
-    enforceVoice(deafen, false, false);
-    setActivity("");
+    lastJolt = lastReturn = cameraTries = 0;
+    const steps = [
+        () => document.body.classList.remove(...BODY_CLASSES.map(name => `vc-voicebox-${name}`)),
+        () => showDark(getState(), 0),
+        () => setExtraCss(""),
+        ...(["preview", "hints", "praise", "corner", "orders", "collar", "badge", "call", "padlock"] as const).map(name => () => setBanner(name, "")),
+        endCeremony, endPiece, endWheel, endTrail,
+        () => setHush("off"),
+        () => setDarkSound("off"),
+        () => darkenPopups(false),
+        () => showTaskbar(-1),
+        () => {
+            lag.clear();
+            lateTimers.forEach(clearTimeout);
+            lateTimers.clear();
+            late.clear();
+        },
+        // switching the plugin off hands back the volume and voice mode too
+        () => enforceSound(noRestraints(), getState()),
+        () => {
+            mute.lastToggle = deafen.lastToggle = 0;
+            mute.held = deafen.held = false;
+            enforceVoice(mute, false, false);
+            enforceVoice(deafen, false, false);
+        },
+        () => setActivity("")
+    ];
+    for (const step of steps) {
+        try {
+            step();
+        } catch (error) {
+            logger.error("Something that was on couldn't be taken off", error);
+        }
+    }
 }

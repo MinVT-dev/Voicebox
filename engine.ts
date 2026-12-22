@@ -33,7 +33,7 @@ import { dress, setIconTheme, splitCard } from "./core/format";
 import { GAGS, getGag, resolveLayers } from "./core/gags";
 import { BOARD, statusCard, todayCard } from "./core/help";
 import { dueReminders, jointAnniversary } from "./core/life";
-import { activeGag, addEvent, cornered, createLock, isWearing, listsPlace, LockRequest, mirrorCall, putSoftGag, releaseEverything, safewordWorks, tickState } from "./core/lock";
+import { activeGag, addEvent, cornered, createLock, isWearing, listsPlace, LockRequest, mirrorCall, plainTick, putSoftGag, releaseEverything, safewordWorks, tickState } from "./core/lock";
 import { Decision, OutgoingConfig, OutgoingMessage, processOutgoing } from "./core/outgoing";
 import { asTheirs, holderMaySet, OWN_SETTINGS, SAFEWORD, searchSettings, showValue } from "./core/ownSettings";
 import { addPenalty, workOff } from "./core/penalties";
@@ -54,6 +54,7 @@ Place,
 PROTOCOLS, Queued, Restraint, RESTRAINTS, REVIEW_LIMIT, REVIEW_MS, Rules, Scope, ScopeKind, SURPRISES, VERSION } from "./core/types";
 import { whatsNewCard } from "./core/whatsnew";
 import { ensureGuard, installGuard, internalMarks, internalRequest, isGuardAttached, marks, uninstallGuard } from "./guard";
+import { clearParts, healHooks, part, wakeParts } from "./heal";
 import { runHealthChecks } from "./health";
 import { postBoard, startIdentity, stopIdentity, syncIdentity } from "./identity";
 import { peerTick } from "./peer";
@@ -62,7 +63,7 @@ import { clearRestraints, dmPartner, hasTalkKey, isExcluded, isKeyholderDm, jolt
 import { postOwn, postThroughGuard } from "./send";
 import { BLOCKER_SETTINGS, defaultGag, PROTOCOL_SETTINGS, saveKeyholderColours, saveKeyholderNames, saveMacros, savePresets, settings, settingsHooks, SURPRISE_SETTINGS } from "./settings";
 import { playSound } from "./sound";
-import { getState, loadState, setState, stateHooks, subscribe } from "./state";
+import { droppedAtLoad, getState, loadState, setState, stateHooks, subscribe } from "./state";
 import { dropHeld, holdBack } from "./thinkFirst";
 import { deviceStatus, stopPattern } from "./toyDevice";
 import { advanceToys, screenShared, startToyRunner, stopToyRunner, toyHooks } from "./toys";
@@ -909,6 +910,8 @@ function tellKeyholders(first = "self") {
 function releaseNow() {
     // each step stands alone: nothing here may be able to stop the release
     const steps = [
+        // whatever was left off gets another try, so what it holds can be given back
+        () => wakeParts(),
         () => stopPattern(),
         () => setState(releaseEverything(getState(), Date.now(), broken)),
         () => dropHeld(),
@@ -1299,63 +1302,90 @@ function tick() {
     }
 }
 
+/** the lock's own clock: the one part that is tried every time, and has a plain one to fall back on */
+const CLOCK = "Your lock's timer";
+
+/**
+ * Everything the regular beat does, each part by itself (see heal.ts): one that Discord has broken is left off and told,
+ * and never keeps the lock from counting down or ending.
+ */
 function tickBeat() {
     const now = Date.now();
     const active = Math.min(now - lastTick, MAX_ACTIVE_MS);
     lastTick = now;
-    listenLast();
-    meter(active, now);
-    const drilled = tickDrills(getState(), now, Math.random);
-    setState(drilled.state);
-    drilled.notices.forEach(notice => alertUser("Daily draw", notice));
-    const conducted = tickConduct(getState(), now, Math.random);
-    if (conducted.state !== getState()) setState(conducted.state);
-    conducted.events.forEach(event => alertUser(/dare/i.test(event) ? "Dare" : "Curse", event));
-    const raced = tickRace(getState(), now);
-    if (raced.state !== getState()) setState(raced.state);
-    raced.events.forEach(event => alertUser("Race", event));
-    syncAlertLog();
-    sendSummaryIfDue(now);
-    flushAlerts(now);
-    void refreshLiveCard(now);
-    tickAddons(now);
-    peerTick();
-    tickGagChange(now);
-    tickMySide(now);
-    holdSeal();
-    checkDare(now);
-    const ringBy = getState().obedience?.by;
-    const ringed = tickObedience(getState(), active, now, !!ringBy && !!settings.store.keyholders[ringBy]?.adjust);
-    setState(ringed.state);
-    if (ringed.notice) {
-        alertUser("Obedience ring", ringed.notice);
-        sendPlain(ringed.state.obedience!.by, "[Voicebox] The obedience ring filled.");
-    }
+    part("Gagging what you type", listenLast, true);
+    part("Voice and screen time", () => meter(active, now));
+    part("The daily draw and counting", () => {
+        const drilled = tickDrills(getState(), now, Math.random);
+        setState(drilled.state);
+        drilled.notices.forEach(notice => alertUser("Daily draw", notice));
+    });
+    part("Curses, dares and the jar", () => {
+        const conducted = tickConduct(getState(), now, Math.random);
+        if (conducted.state !== getState()) setState(conducted.state);
+        conducted.events.forEach(event => alertUser(/dare/i.test(event) ? "Dare" : "Curse", event));
+    });
+    part("Races", () => {
+        const raced = tickRace(getState(), now);
+        if (raced.state !== getState()) setState(raced.state);
+        raced.events.forEach(event => alertUser("Race", event));
+    });
+    part("Alerts to your phone", () => {
+        syncAlertLog();
+        sendSummaryIfDue(now);
+        flushAlerts(now);
+        void refreshLiveCard(now);
+    });
+    part("Addons", () => tickAddons(now));
+    part("The link between plugins", peerTick);
+    part("Wearing in and the gag of the day", () => tickGagChange(now));
+    part("Your own side", () => tickMySide(now));
+    part("Sealed switches", holdSeal);
+    part("Dares you accepted", () => checkDare(now));
+    part("The obedience ring", () => {
+        const ringBy = getState().obedience?.by;
+        const ringed = tickObedience(getState(), active, now, !!ringBy && !!settings.store.keyholders[ringBy]?.adjust);
+        setState(ringed.state);
+        if (ringed.notice) {
+            alertUser("Obedience ring", ringed.notice);
+            sendPlain(ringed.state.obedience!.by, "[Voicebox] The obedience ring filled.");
+        }
+    });
 
-    const events = tickEvents(tickState(getState(), now, active), now, Math.random);
-    setState(tickSchedule(events.state, settings.store.schedule, now, {
+    let ticked = part(CLOCK, () => tickState(getState(), now, active), true);
+    if (!ticked) {
+        ticked = plainTick(getState(), now, active);
+        markBroken("Your lock's timer stopped working, so a plain one counts instead.");
+    }
+    const clock = ticked;
+    const events = part("Shuffles and surprises", () => tickEvents(clock, now, Math.random)) ?? { state: clock, notices: [] };
+    setState(part("Scheduled gags", () => tickSchedule(events.state, settings.store.schedule, now, {
         defaultGag: defaultGag(),
         intensity: settings.store.intensity,
         excluded: splitList(settings.store.excludedPlaces),
         rng: Math.random
-    }));
+    })) ?? events.state);
     events.notices.forEach(notice => alertUser("Your lock", notice));
-    advanceToys(now);
-    tellReleaseLine();
-    dropOrphanCollar();
-    checkCall(now);
-    const due = report(getState(), now);
-    if (due && settings.store.collarReport && sendPlain(getState().collar!, due.text)) setState(due.state);
+    part("Toys", () => advanceToys(now));
+    part("Calls, reports and the release line", () => {
+        tellReleaseLine();
+        dropOrphanCollar();
+        checkCall(now);
+        const due = report(getState(), now);
+        if (due && settings.store.collarReport && sendPlain(getState().collar!, due.text)) setState(due.state);
+    });
 
-    if (!ensureGuard() && getState().lock) {
-        alertUser("Enforcement was interrupted", "The network guard came off during your lock and was put back.");
-        recordTamper("The network guard came off during a lock.");
-    }
+    part("The network guard", () => {
+        if (!ensureGuard() && getState().lock) {
+            alertUser("Enforcement was interrupted", "The network guard came off during your lock and was put back.");
+            recordTamper("The network guard came off during a lock.");
+        }
+    }, true);
     // reviews nobody answered are forgotten, words and all
     const { held } = getState();
     if (held?.some(h => now - h.at >= REVIEW_MS)) setState({ ...getState(), held: held.filter(h => now - h.at < REVIEW_MS) });
     syncRestraints();
-    syncIdentity();
+    part("Your nickname, status and bio", syncIdentity);
 }
 
 /** which lock has already been told its time is up */
@@ -1486,6 +1516,8 @@ export async function startEngine() {
     };
     startIdentity();
     broken = false;
+    clearParts();
+    healHooks.tell = alertUser;
     stateHooks.onSaveFailed = () => {
         notify("Your gag state couldn't be saved. Restart Discord.", "critical");
         markBroken("Your gag state couldn't be saved.");
@@ -1507,6 +1539,8 @@ export async function startEngine() {
             reached.run.forEach(waiting => queueMicrotask(() => runQueued(waiting)));
         }
         if (previous.lock && !next.lock) {
+            // a part that was left off may be holding something of yours: it is tried again now that you're free
+            wakeParts();
             // what it came to, shown once and kept in the log
             const ended = next.log.history[0]?.endedBy;
             if (ended) {
@@ -1539,7 +1573,7 @@ export async function startEngine() {
             const change = count(next.restraints) - count(previous.restraints);
             if (change) playSound(change > 0 ? "buckle" : "unbuckle");
         }
-        playPutOn(previous, next);
+        part("Put-on animations", () => playPutOn(previous, next));
         const until = cornered(next, Date.now());
         if (until && until !== cornered(previous, Date.now())) playSound("corner");
         // a collar is felt when it goes on and when it comes off, however that happens
@@ -1567,6 +1601,7 @@ export async function startEngine() {
             soundName: (soundId: string) => (SoundboardStore as any)?.getSoundById?.(soundId)?.name
         }),
         isAnythingActive,
+        onFailed: () => markBroken("A message couldn't be checked."),
         onBlocked: (reason, penalty) => {
             notify(reason, "critical");
             if (penalty) penalize(penalty);
@@ -1578,8 +1613,14 @@ export async function startEngine() {
         .catch(error => logger.warn("Could not read the message marks", error));
     loadWallpaper().then(syncRestraints).catch(error => logger.warn("Could not read the wallpaper", error));
 
-    const restored = await loadState();
+    const restored = await loadState().catch(error => {
+        logger.error("Could not read your saved state", error);
+        markBroken("Your saved state couldn't be read.");
+        return false;
+    });
     if (!running) return;
+    const lost = droppedAtLoad();
+    if (lost.length) alertUser("Saved data repaired", `Part of what was saved was damaged and has been left out: ${lost.join(", ")}. Everything else is as it was.`);
 
     const { lock } = getState();
     engineHooks.setRequired(lock?.level === "helpless");
@@ -1597,13 +1638,15 @@ export async function startEngine() {
         }
     }
 
-    present();
+    lastTick = Date.now();
+    // first of all, so nothing that fails to start can leave a lock without its clock
+    timer = setInterval(tick, TICK_MS);
     toyHooks.tell = text => alertUser("Toys", text);
     addonHooks.tell = text => alertUser("Addons", text);
-    startAddons();
-    startToyRunner();
+    part("Presenting yourself", present);
+    part("Addons", startAddons);
+    part("Toys", startToyRunner);
     lastTick = Date.now();
-    timer = setInterval(tick, TICK_MS);
     healthTimer = setTimeout(checkHealth, 20_000);
     tick();
 }
