@@ -24,6 +24,10 @@ Newest first. What the plugin does today is in the [README](README.md).
   [PACKS.md](PACKS.md).
 - **Calm mode:** one switch for no flashing, shaking, moving pictures or sounds from the plugin. What you wear still works.
 - **Labels:** every choice and number in the panel has a name a screen reader can say.
+- **A new look:** a logo, and a chat bar icon that says how you are by its shape: an empty speech bubble when you're free, an open
+  lock when you're gagged, a shut one when you're locked. Everything drawn on your avatar, the big pictures when something goes
+  on, the wheel, the ID badge, the pointers and the ice, candle and wand effects are redrawn. They are still drawn by the plugin
+  itself: no picture files are loaded.
 - **All settings:** the groups are folded until you open one or search.
 - **One broken part stays one broken part:** when a Discord update breaks something, that part is left off, tried again every
   ten minutes, and you are told which. The rest goes on, and a lock's clock always runs. A damaged save is repaired at the

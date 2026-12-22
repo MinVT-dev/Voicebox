@@ -1,3 +1,5 @@
+<img src="assets/logo.svg" width="112" align="right" alt="The Voicebox logo: a padlock whose body is a speech bubble with a voice wave in it">
+
 # Voicebox
 
 A [Vencord](https://vencord.dev) plugin for consensual gag and restriction roleplay on Discord. While you're gagged,

@@ -154,6 +154,9 @@ export * as adapt from "${plugdir}/core/adapt.ts";
 export * as heal from "${plugdir}/core/heal.ts";
 export * as backupCore from "${plugdir}/core/backup.ts";
 export * as emergency from "${plugdir}/core/emergency.ts";
+export * as logo from "${plugdir}/core/logo.ts";
+export * as screenCore from "${plugdir}/core/screen.ts";
+export * as looksCore from "${plugdir}/core/looks.ts";
 export * as condRules from "${plugdir}/core/condRules.ts";
 export * as roles from "${plugdir}/core/roles.ts";
 export * as welcome from "${plugdir}/core/welcome.ts";
@@ -281,7 +284,7 @@ Object.assign(globalThis, {
 });
 
 const m = await import("data:text/javascript;base64," + Buffer.from(bundle.outputFiles[0].text).toString("base64"));
-const { backupCore, emergency, condRules, roles, welcome, hotkeys, styles, packsRt, why, whyNote, soundRt, heal, healRt, repair, ownerRt, peer, peerRt, update, updateRt, adapt, report, readoutRt, life, scenes, extras, text, gags, commands,lock, actions, outgoing, network, types, penalties, events, templates, binding, phone, help, ownSettings, words, lag, calls, wardrobe, sealed, selfcheck, permits, pets, toys, toyTick, pastGag, dark, conduct, pieces, play, alerts, bp, pat, addonCore, setup, fmt, stats, queue, bundles, packs, preview, looks, companion, testPictures, liveCards, watchdogLine, conn, prof, addonRt, nativeSide, saveKeyholders, device,ToysTab, applyBackup, takeBackup, screenRules, runSelfCheck, drills, budget, collarArt, phoneActions, restraintsSync, extraCss, thinking, state, engine, plugin } = m;
+const { backupCore, logo, screenCore, looksCore, emergency, condRules, roles, welcome, hotkeys, styles, packsRt, why, whyNote, soundRt, heal, healRt, repair, ownerRt, peer, peerRt, update, updateRt, adapt, report, readoutRt, life, scenes, extras, text, gags, commands,lock, actions, outgoing, network, types, penalties, events, templates, binding, phone, help, ownSettings, words, lag, calls, wardrobe, sealed, selfcheck, permits, pets, toys, toyTick, pastGag, dark, conduct, pieces, play, alerts, bp, pat, addonCore, setup, fmt, stats, queue, bundles, packs, preview, looks, companion, testPictures, liveCards, watchdogLine, conn, prof, addonRt, nativeSide, saveKeyholders, device,ToysTab, applyBackup, takeBackup, screenRules, runSelfCheck, drills, budget, collarArt, phoneActions, restraintsSync, extraCss, thinking, state, engine, plugin } = m;
 
 // nothing checks for updates on its own while the tests run
 updateRt.updateTuning.firstMs = 1e9;
@@ -11737,6 +11740,55 @@ await test("v104: your custom gag can be saved as a pack, and a backup holds pac
     const restored = backupCore.readBackup({ version: 1, at: 1, data: { hotkeys: { "alt+g": "!gag", bad: "x" }, stylePacks: [JSON.parse(packFile()), { name: "junk" }] } });
     assert.deepEqual(restored.hotkeys, { "alt+g": "!gag" });
     assert.deepEqual(restored.stylePacks.map(pack => pack.name), ["test"]);
+});
+
+// ---- V10.4: the drawings ----
+/** what would leave a drawing blank or broken: a tag left open, a number that isn't one, or a colour that was never defined */
+const faultsIn = svg => {
+    const faults = [...svg.matchAll(/NaN|undefined|Infinity|\[object/g)].map(m => `${m[0]} at ${m.index}`);
+    const open = [];
+    for (const [, end, name, own] of svg.matchAll(/<(\/?)([a-zA-Z]+)(?:\s(?:"[^"]*"|'[^']*'|[^>"'])*?)?(\/?)>/g)) {
+        if (own) continue;
+        if (!end) open.push(name);
+        else if (open.pop() !== name) faults.push(`</${name}> out of place`);
+    }
+    const known = new Set([...svg.matchAll(/\sid=["']([^"']+)["']/g)].map(m => m[1]));
+    return [...faults, ...open.map(name => `<${name}> left open`), ...[...svg.matchAll(/url\(#([^)]+)\)/g)].filter(m => !known.has(m[1])).map(m => `${m[1]} isn't defined`)];
+};
+const unpacked = address => decodeURIComponent(address.slice(address.indexOf(",") + 1).replace(/"\).*$/, ""));
+await test("v104: every drawing is whole, in every style, colour and state", () => {
+    const base = types.emptyState();
+    const collared = extra => ({ ...base, collar: "7", collarStart: NOW, collarLevel: "leather", ...extra });
+    const states = [
+        ...["leather", "steel", "velvet", "ribbon", "spiked", "gold", "crystal", "heart", "chain"].flatMap(collarStyle => [collared({ collarStyle }), collared({ collarStyle, collarColour: "#12ab9f", collarTight: 3, collarName: "Pixel", lock: liveLock({ strikes: 4 }) })]),
+        ...Object.keys(types.PET_KINDS ?? { kitten: 1, puppy: 1, bunny: 1, fox: 1, wolf: 1, deer: 1, raccoon: 1, doll: 1 }).flatMap(petType => [["ears", "tail", "bow", "bell"], ["bow"]].map(accessories => ({ ...base, petType, accessories }))),
+        ...gags.GAGS.map(gag => ({ ...gagged({ layers: [gag.id] }) })),
+        ...types.RESTRAINTS.map(key => ({ ...base, restraints: { ...types.noRestraints(), [key]: true } })),
+        { ...base, nap: { until: NOW + HOUR } }
+    ];
+    let drawn = 0;
+    for (const s of states) for (const view of [{}, { motion: false, pattern: "hearts", initial: "A" }]) {
+        const image = collarArt.collarImage(s, { now: NOW, ...view });
+        if (!image) continue;
+        drawn++;
+        assert.deepEqual(faultsIn(unpacked(image)), []);
+        assert.ok(image.length < 32_000, `${image.length} is a lot for one avatar`);
+    }
+    assert.ok(drawn > 100, String(drawn));
+    for (const frame of ["chains", "ribbons", "sparkles"]) for (const motion of [true, false]) assert.deepEqual(faultsIn(unpacked(collarArt.collarImage(base, { now: NOW, frame, motion }))), [], frame);
+    for (const piece of pieces.PIECES) for (const colour of [undefined, "#12ab9f"]) assert.deepEqual(faultsIn(unpacked(pieces.pieceImage(piece, colour))), [], piece);
+    for (const cursor of ["paw", "chain"]) assert.deepEqual(faultsIn(unpacked(screenCore.cursorValue(cursor))), [], cursor);
+    for (const s of [base, collared({ petType: "fox", lock: liveLock() })]) assert.deepEqual(faultsIn(unpacked(companion.badgeImage(companion.badgeOf(s, NOW, "Kit", s.collar ? "boss" : "", types.noRestraints())))), []);
+});
+await test("v104: the logo in the repo is the one the plugin draws", () => {
+    assert.equal(readFileSync(new URL("../assets/logo.svg", import.meta.url), "utf8"), `${logo.logoSvg(512)}\n`);
+    assert.deepEqual([faultsIn(logo.logoSvg(512)), faultsIn(logo.logoSvg(20, false))], [[], []]);
+});
+await test("v104: a wheel's face goes round exactly once, whatever is on it", () => {
+    for (const count of [1, 2, 6, 24]) {
+        const at = [...looksCore.wheelFace(Array(count).fill("#ffffff")).matchAll(/([\d.]+)deg/g)].map(m => Number(m[1]));
+        assert.ok(at[0] === 0 && Math.abs(at.at(-1) - 360) < 0.001 && at.every((deg, i) => !i || deg >= at[i - 1]), String(count));
+    }
 });
 
 plugin.stop();

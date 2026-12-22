@@ -15,6 +15,7 @@ import { Outcome } from "../core/actions";
 import { randomGags } from "../core/events";
 import { CODE_HINT } from "../core/emergency";
 import { isWearing } from "../core/lock";
+import { wheelFace } from "../core/looks";
 import { lookOf, lookSummary, WearerRow, wearerRows } from "../core/peer";
 import { parseLadder } from "../core/penalties";
 import { BUILT_IN_TEMPLATES, LockTemplate, PENALTY_PROFILES } from "../core/templates";
@@ -78,7 +79,6 @@ export function TemplateSection({ locked, ask }: { locked: boolean; ask: Ask; })
 }
 
 const SLICES = ["#5865f2", "#eb459e", "#57f287", "#fee75c", "#ed4245", "#9b59b6"];
-const wheelFace = `conic-gradient(${SLICES.map((c, i) => `${c} ${i * 60}deg ${(i + 1) * 60}deg`).join(", ")})`;
 
 export function WheelSection({ locked, ask }: { locked: boolean; ask: Ask; }) {
     const [turn, setTurn] = useState(0);
@@ -104,8 +104,8 @@ export function WheelSection({ locked, ask }: { locked: boolean; ask: Ask; }) {
 
     return (
         <Section title="Spin the wheel">
-            <div className="vc-voicebox-pointer">▼</div>
-            <div className="vc-voicebox-spinner" style={{ background: wheelFace, transform: `rotate(${turn}deg)` }} />
+            <div className="vc-voicebox-pointer" />
+            <div className="vc-voicebox-spinner" style={{ background: wheelFace(SLICES), transform: `rotate(${turn}deg)` }} />
             <Button variant="dangerSecondary" disabled={locked || spinning} onClick={spin}>Spin</Button>
             {result && (
                 <>

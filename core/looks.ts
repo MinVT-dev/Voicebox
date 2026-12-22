@@ -34,3 +34,10 @@ const TRAIL_MS = 600;
 export function trail(points: Point[], next: Point): Point[] {
     return [...points.filter(point => next.at - point.at <= TRAIL_MS), next].slice(-TRAIL_LENGTH);
 }
+
+/** The face of a wheel: its slices in turn, with a dark line between them. */
+export function wheelFace(colours: string[]): string {
+    const slice = 360 / colours.length;
+    const line = "rgb(20 12 30 / 85%)";
+    return `conic-gradient(${colours.map((colour, i) => `${line} ${i * slice}deg ${i * slice + 0.7}deg, ${colour} ${i * slice + 0.7}deg ${(i + 1) * slice - 0.7}deg, ${line} ${(i + 1) * slice - 0.7}deg ${(i + 1) * slice}deg`).join(", ")})`;
+}

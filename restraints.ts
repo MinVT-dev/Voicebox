@@ -18,7 +18,7 @@ import { bubbleCss, padlockCss, timeLeftShare } from "./core/extras";
 import { badgeText, hints } from "./core/help";
 import { createLag, lagKey } from "./core/lag";
 import { casualGags, cornered, isWearing, listsPlace, timeUntold } from "./core/lock";
-import { Point, trail } from "./core/looks";
+import { Point, trail, wheelFace } from "./core/looks";
 import { hushOf } from "./core/pets";
 import { Move } from "./core/pieces";
 import { formatDuration, splitList } from "./core/text";
@@ -440,7 +440,7 @@ export function showWheel(labels: string[], picked: number) {
     wheel.className = "vc-voicebox-wheel";
     const disc = document.createElement("div");
     disc.className = "vc-voicebox-wheel-disc";
-    disc.style.background = `conic-gradient(${labels.map((_, i) => `${WHEEL_COLOURS[i % WHEEL_COLOURS.length]} ${i * slice}deg ${(i + 1) * slice}deg`).join(", ")})`;
+    disc.style.background = wheelFace(labels.map((_, i) => WHEEL_COLOURS[i % WHEEL_COLOURS.length]));
     const said = document.createElement("div");
     said.className = "vc-voicebox-wheel-said";
     said.textContent = "…";

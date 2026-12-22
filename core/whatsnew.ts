@@ -18,6 +18,7 @@ const NEW: string[] = [
     "Hotkeys (My side tab) run your own commands",
     "Style packs: gags and themes from a file, checked before they are added (PACKS.md in the repo)",
     "Calm mode: no flashing, shaking or sounds. Every control in the panel has a name for screen readers, and All settings is folded into groups",
+    "A new look: a logo, an icon that shows free, gagged or locked by its shape, and everything worn redrawn",
     "When a Discord update breaks something, only that part stops, and you are told which"
 ];
 
