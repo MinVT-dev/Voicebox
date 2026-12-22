@@ -11,13 +11,14 @@ import { GAG_IDS, GAGS, MYSTERY } from "./core/gags";
 import { addNote, calendarCard, cleanNickname, dropNote, notesCard, upcoming, weeklyCard } from "./core/stats";
 import { parseDuration, splitList } from "./core/text";
 import { LockLevel, MAX_LAYERS, RESTRAINTS, ScopeKind } from "./core/types";
-import { applyPreset, askMercy, engineHooks, placeOf, runCommand, safeword, savePreset, scopeFor, testAlert } from "./engine";
+import { applyPreset, askMercy, codedSafeword, engineHooks, placeOf, runCommand, safeword, safewordAvailable, safewordResult, savePreset, scopeFor, testAlert, whyCard } from "./engine";
 import { saveNicknames, savePresets, settings, settingsHooks } from "./settings";
 import { getState, setState } from "./state";
 
 const HELP = [
     "**Voicebox** (only you can see this)",
-    "`/safeword` or `!safeword` releases everything, unless you switched it off (panel, Safety).",
+    "`/safeword` or `!safeword` releases everything, unless you switched it off (panel, Safety). Your emergency code after it works even then.",
+    "`/gag why` says which rule stopped the last thing, who set it and when it ends.",
     "Wearer: `!done` reports a task. Keyholders also: `!task !approve !reject !spin !forbid !unforbid !ending !slow !wordlimit !clearrules`",
     "`/gag on [styles] [time] [scope]`, `/gag off`, `/gag status`, `/gag panel`",
     "`/gag lock [level] [time] [styles]` asks you to confirm first.",
@@ -62,9 +63,14 @@ export const gagCommands = [
         name: "safeword",
         description: "Release every gag, lock and restraint at once",
         inputType: ApplicationCommandInputType.BUILT_IN,
-        execute: (_: any, ctx: any) => {
+        options: [option("code", "Your emergency code, for when the safeword is switched off")],
+        execute: (args: any[] | undefined, ctx: any) => {
+            const code = args?.length ? findOption<string>(args, "code", "").trim() : "";
+            const coded = code ? codedSafeword(`!safeword ${code}`) : null;
+            if (coded !== null) return void sendBotMessage(ctx.channel.id, { content: coded });
+            const works = safewordAvailable();
             safeword();
-            sendBotMessage(ctx.channel.id, { content: "Safeword: everything is released." });
+            sendBotMessage(ctx.channel.id, { content: works ? safewordResult() : "Your safeword is switched off. If you set an emergency code, add it: `/safeword code`." });
         }
     },
     {
@@ -79,6 +85,7 @@ export const gagCommands = [
             ]),
             sub("off", "Remove your gag here"),
             sub("status", "What you're wearing"),
+            sub("why", "Which rule stopped the last thing, and who set it"),
             sub("help", "Commands and gag names"),
             sub("panel", "Open the control panel"),
             sub("mercy", "Ask your keyholder to let you off"),
@@ -110,6 +117,7 @@ export const gagCommands = [
 
             if (name === "help") return say(HELP);
             if (name === "panel") return settingsHooks.openPanel();
+            if (name === "why") return say(whyCard());
             if (name === "mercy") return say(askMercy());
             if (name === "alerttest") return say(testAlert());
             if (name === "off") return run({ name: "ungag", styles: [] });

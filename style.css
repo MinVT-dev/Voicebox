@@ -237,6 +237,36 @@
     pointer-events: auto;
 }
 
+/* why something was blocked: offered for a moment, and told when pressed */
+.vc-voicebox-banner.vc-voicebox-why {
+    left: 320px;
+    bottom: 140px;
+    max-width: min(50vw, 480px);
+    pointer-events: auto;
+}
+
+.vc-voicebox-why button {
+    min-height: 24px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.vc-voicebox-why button:focus-visible {
+    outline: 2px solid currentcolor;
+    outline-offset: 4px;
+}
+
+/* calm mode: whatever of ours would still move or ease holds still */
+.vc-voicebox-calm :is(.vc-voicebox-toy, .vc-voicebox-piece, .vc-voicebox-ceremony, .vc-voicebox-darkline, .vc-voicebox-spinner) {
+    animation: none !important;
+    transition: none !important;
+}
+
 /* faceless: everyone is "someone", with no picture. Keyholders are let off by rules naming them */
 .vc-voicebox-faceless [data-list-id="chat-messages"] [id^="message-username-"] > span {
     font-size: 0 !important;

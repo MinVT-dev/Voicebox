@@ -123,15 +123,15 @@ function Chaster() {
             <VaultField label="Developer token" name="addonChasterToken" id="chaster" />
             <FormSwitch title="A gag follows my lock, two levels tighter while it is frozen" hideBorder value={s.addonChasterGag} onChange={v => { settings.store.addonChasterGag = v; }} />
             <Paragraph>The gag's level while my lock runs:</Paragraph>
-            <NumberBox value={s.addonChasterGagLevel} min={1} onChange={v => { settings.store.addonChasterGagLevel = v; }} />
+            <NumberBox label="The gag's level while my Chaster lock runs" value={s.addonChasterGagLevel} min={1} onChange={v => { settings.store.addonChasterGagLevel = v; }} />
             <FormSwitch title="Tell me what happens on my lock" hideBorder value={s.addonChasterFeed} onChange={v => { settings.store.addonChasterFeed = v; }} />
             <FormSwitch title="Every strike adds time to my real lock" hideBorder value={s.addonChasterTime} onChange={v => { settings.store.addonChasterTime = v; }} />
             <Paragraph>Minutes one strike adds:</Paragraph>
-            <NumberBox value={s.addonChasterStrikeMinutes} min={1} onChange={v => { settings.store.addonChasterStrikeMinutes = v; }} />
+            <NumberBox label="Minutes a strike adds to my Chaster lock" value={s.addonChasterStrikeMinutes} min={1} onChange={v => { settings.store.addonChasterStrikeMinutes = v; }} />
             <Paragraph>The most that is ever added at once, in minutes (0 = nothing):</Paragraph>
-            <NumberBox value={s.addonChasterMaxMinutes} onChange={v => { settings.store.addonChasterMaxMinutes = v; }} />
+            <NumberBox label="Most minutes added to my Chaster lock at once" value={s.addonChasterMaxMinutes} onChange={v => { settings.store.addonChasterMaxMinutes = v; }} />
             <Paragraph>The most added in a day, in minutes (0 = nothing):</Paragraph>
-            <NumberBox value={s.addonChasterDayMinutes} onChange={v => { settings.store.addonChasterDayMinutes = v; }} />
+            <NumberBox label="Most minutes added to my Chaster lock in a day" value={s.addonChasterDayMinutes} onChange={v => { settings.store.addonChasterDayMinutes = v; }} />
             <Paragraph>This is the one thing here that changes something real. Time is only ever added, never taken off, and only inside these limits.</Paragraph>
         </Controls>
     );
@@ -189,11 +189,11 @@ function OpenShock() {
             <VaultField label="Token" name="addonOpenShockToken" id="openshock" />
             <VaultField label="Device id" name="addonOpenShockShocker" id="openshock" secret={false} placeholder="The device's id, a long code with dashes" />
             <Paragraph>The strongest action ever sent, in percent (1-100):</Paragraph>
-            <NumberBox value={s.addonOpenShockIntensity} min={1} onChange={v => { settings.store.addonOpenShockIntensity = Math.min(100, v); }} />
+            <NumberBox label="Strongest OpenShock action, in percent" value={s.addonOpenShockIntensity} min={1} onChange={v => { settings.store.addonOpenShockIntensity = Math.min(100, v); }} />
             <Paragraph>How long one action lasts, in seconds:</Paragraph>
-            <NumberBox value={s.addonOpenShockSeconds} min={1} onChange={v => { settings.store.addonOpenShockSeconds = v; }} />
+            <NumberBox label="Seconds one OpenShock action lasts" value={s.addonOpenShockSeconds} min={1} onChange={v => { settings.store.addonOpenShockSeconds = v; }} />
             <Paragraph>The rest between two actions, in seconds (at least 5):</Paragraph>
-            <NumberBox value={s.addonOpenShockCooldown} min={5} onChange={v => { settings.store.addonOpenShockCooldown = v; }} />
+            <NumberBox label="Seconds of rest between OpenShock actions" value={s.addonOpenShockCooldown} min={5} onChange={v => { settings.store.addonOpenShockCooldown = v; }} />
             <FormSwitch title="Also allow the shock action (off unless I switch it on)" hideBorder value={s.addonOpenShockShock} onChange={v => { settings.store.addonOpenShockShock = v; }} />
         </Controls>
     );
@@ -208,9 +208,9 @@ function Intiface() {
             <Paragraph>Intiface server address (this computer only):</Paragraph>
             <TextInput value={s.toyDeviceUrl} onChange={v => { settings.store.toyDeviceUrl = v; }} placeholder="ws://127.0.0.1:12345" />
             <Paragraph>The strongest the device ever runs, in percent (5-100):</Paragraph>
-            <NumberBox value={s.toyDeviceStrength} min={5} onChange={v => { settings.store.toyDeviceStrength = Math.min(100, v); }} />
+            <NumberBox label="The strongest my device ever runs, in percent" value={s.toyDeviceStrength} min={5} onChange={v => { settings.store.toyDeviceStrength = Math.min(100, v); }} />
             <Paragraph>The longest it runs without a rest, in minutes:</Paragraph>
-            <NumberBox value={s.toyDeviceMinutes} min={1} onChange={v => { settings.store.toyDeviceMinutes = v; }} />
+            <NumberBox label="The longest my device runs without a rest, in minutes" value={s.toyDeviceMinutes} min={1} onChange={v => { settings.store.toyDeviceMinutes = v; }} />
         </Section>
     );
 }

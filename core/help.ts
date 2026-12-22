@@ -9,16 +9,18 @@
 
 import { allowanceNow, talkLeft, usedToday } from "./budget";
 import { careLines, stickerLine } from "./companion";
+import { condLine } from "./condRules";
 import { drainSass, sassBar } from "./conduct";
 import { allEffects, chokerLevel,effectiveRestraints, effectiveRules, pinnedTo, sentLastHour, wornGag } from "./events";
 import { anniversaryLine, bedLine } from "./extras";
 import { bar, bullets, ICON, meter, plural, quote, section, small, spoiler } from "./format";
-import { GAG_IDS, getGag } from "./gags";
+import { allGags, GAGS, getGag, MYSTERY } from "./gags";
 import { casualGags, cornered, describeEnd, safewordWorks, shareUntold, softGagFor, timeUntold } from "./lock";
 import { cleanTitle } from "./looks";
 import { meterLevel, MYSTERY_RULES } from "./pets";
 import { TestResult } from "./profile";
 import { describeQueued } from "./queue";
+import { ROLE_NAMES } from "./roles";
 import { clearLeft, kneeling } from "./speech";
 import { badgesOf, cleanNickname, statusExtras, streakDays } from "./stats";
 import { formatDuration } from "./text";
@@ -81,7 +83,7 @@ const TOPICS: Record<HelpTopic, { title: string; blurb: string; lines: Line[]; }
             [any("adjust"), "`!tighten` `!loosen` `!shuffle 5m` change how hard it is"],
             [any("settings"), "`!config` what you can change; `!config rules` explains each, then `!config penaltyCapMinutes 90`; `!config safeword off` while they are free"],
             [any("release"), "`!ungag` take it off"],
-            [any("gag", "lock", "helpless"), `Up to ${MAX_LAYERS} styles at once: ${[...GAG_IDS].join(", ")}`]
+            [any("gag", "lock", "helpless"), `Up to ${MAX_LAYERS} styles at once: ${[...GAGS.map(gag => gag.id), MYSTERY].join(", ")}`]
         ]
     },
     locks: {
@@ -183,6 +185,7 @@ const TOPICS: Record<HelpTopic, { title: string; blurb: string; lines: Line[]; }
             [any("rules"), "`!emoji 🐾`, `!signoff m`, `!pack kitten` (puppy, butler, silly); each takes off"],
             [any("rules"), "`!opening Yes Sir` every message starts with it (or off)"],
             [any("rules"), "`!slow 30` `!wordlimit 10` `!ration 10` `!grant 3`"],
+            [any("rules"), "`!onlyif here !slow 30` a rule for one chat; or `server`, `dm` (our chat) or hours first: `!onlyif server 21:00-23:00 !ending Miss`; `!onlyif` lists them, `!onlyif off 2` removes one"],
             [any("rules"), "`!letters 500` an hour; `!curfew 23:00-07:00` (or off)"],
             [any("rules"), "`!allowance messages 100` a day, or `voice 30`, `screen 120` in minutes (or off)"],
             [any("rules"), "`!draw on` three cards each morning; `!deck hood slow` chooses them"],
@@ -358,10 +361,11 @@ export function ownHelp(topic?: HelpTopic, page = 1, usage: Record<string, numbe
         "`!health` is your PC enforcing? `!health live` adds this session",
         "`!set` see and change every setting",
         "`!log` what happened lately",
+        "`!why` which rule stopped the last thing, who set it and when it ends",
         "`!exclude here 2h` leaves this place alone for a while (only while you're free); `!exclude off`, `!exclude list`",
         "`!bundle save weekday` keeps your settings under a name; `!bundle weekday` puts them back; `!bundle list`, `!bundle delete name` (`!set modeSchedule weekday=mon-fri, weekend=sat-sun` does it by itself)",
-        `\`!permit\` \`!revoke\` what a keyholder may do: ${PERMISSION_NAMES.join(", ")}, all`,
-        "`!keyholder add` or `remove` your keyholders",
+        `\`!permit\` \`!revoke\` what a keyholder may do: ${PERMISSION_NAMES.join(", ")}, all; or a role: \`!permit ${ROLE_NAMES.join("`, `!permit ")}\``,
+        "`!keyholder add` or `remove` your keyholders; `!keyholder welcome` sends one a card to start with",
         "`!petserver on` or `off` where your pet name applies",
         "`!backup save` or `restore` your setup",
         "`!try hood` an item for 30 seconds",
@@ -375,6 +379,7 @@ export function ownHelp(topic?: HelpTopic, page = 1, usage: Record<string, numbe
     ];
     const notes = [
         "Every command works on you too, unless your arms are bound (straitjacket, armbinder)",
+        "`!safeword` ends everything. While it is switched off, your emergency code after it does (panel, Safety, set beforehand)",
         "No way past your gag: `!ending` `!opening` `!keep` `!gagrule` `!phrase` `!kneel` `!releaseline` words come from keyholders only",
         "**While gagged, locked or collared** they still work. Yours never undo more than your safeword could: switched off, they only add. A keyholder's collar stays on. `!set ownCommands off` goes back to the stricter way"
     ];
@@ -517,9 +522,11 @@ export function keyholderHelp(perms: Permissions, topic?: HelpTopic): string {
         const { title, blurb, lines } = TOPICS[topic];
         const shut = lines.filter(([allow]) => !allow(perms));
         const open = visible(topic, perms);
+        // the ones from the wearer's style packs, which can come and go
+        const packed = topic === "gags" && open.length ? allGags().slice(GAGS.length).map(gag => gag.id) : [];
         return [
             `**${title}** · ${blurb}`,
-            ...open.length ? bullets(open) : ["You aren't allowed anything here. Send `!help` for what you can do."],
+            ...open.length ? bullets([...open, ...packed.length ? [`From a style pack: ${packed.join(", ")}`] : []]) : ["You aren't allowed anything here. Send `!help` for what you can do."],
             // what they lack stays in sight, struck through, so they know it exists and what it needs
             ...shut.length ? [small("Not yours yet"), ...bullets(shut.map(([allow, text]) => `~~${text}~~ (${needsNote(allow)})`))] : []
         ].join("\n");
@@ -590,6 +597,7 @@ export function statusCard(state: GagState, place: Place, now: number, base: Rul
         rules.protocol?.length ? plural(rules.protocol.length, "protocol rule") : "",
         rules.ration ? `${Math.max(0, rules.ration - sentLastHour(state, now)) + (state.granted ?? 0)} of ${rules.ration} messages left` : "",
         rules.letters ? `${rules.letters} letters an hour` : "",
+        state.condRules?.length ? `${plural(state.condRules.length, "rule")} for some places or times` : "",
         state.keyCurfew && now < state.keyCurfew.until ? "curfew hours" : "",
         on.mayi ? `${state.allowed ?? 0} allowed` : ""
     ].filter(Boolean);
@@ -783,6 +791,7 @@ export function rulesCard(state: GagState, now: number, base: Rules = NO_RULES, 
         ...section("🚶", "Movement", quote(movement.filter(Boolean))).map(unquoted),
         ...section("👁️", "Senses", quote(named(SENSE_GEAR))).map(unquoted),
         ...section(ICON.time, "Time", quote(time.filter(Boolean))).map(unquoted),
+        ...section("📍", "Only sometimes", quote((state.condRules ?? []).map(condLine))).map(unquoted),
         ...section(ICON.worn, "Other", quote(other)).map(unquoted)
     ];
     return [

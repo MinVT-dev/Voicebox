@@ -16,7 +16,7 @@ type Tighter = "on" | "off" | "more" | "less" | "grow";
 const FREE = new Set([
     "hardReleaseHours", "lockedTheme", "blindfoldStrength", "blindfoldHeavyPercent", "blindfoldLine", "blindfoldSounds", "soundEffects", "soundVolume",
     "showDecoration", "showActivity",
-    "statusBadge", "strikeHeat", "collarMotion", "putOnMotion", "theme", "hushNoise",
+    "calmMode", "statusBadge", "strikeHeat", "collarMotion", "putOnMotion", "theme", "hushNoise",
     "toyWords", "toyWordsNsfw", "toyEffects", "toySounds", "toyDevice", "toyDeviceUrl", "toyDeviceStrength", "toyDeviceMinutes",
     // addons only reach services outside this plugin; none of them loosens a gag or a lock
     "addonNtfy", "addonEmla", "addonChaster", "addonChasterGag", "addonChasterGagLevel", "addonChasterFeed", "addonChasterTime",

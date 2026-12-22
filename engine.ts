@@ -27,10 +27,11 @@ import { tickStickers, tidyCompanions } from "./core/companion";
 import { tickConduct } from "./core/conduct";
 import { DARK_KEPT, keptDark } from "./core/dark";
 import { tickDare, tickDrills, tickObedience, wrapUp } from "./core/drills";
+import { codeIn, setEmergency, useEmergency } from "./core/emergency";
 import { effectiveRestraints, effectiveRules, holdsCollar, tickEvents, tickSchedule } from "./core/events";
 import { tickAnniversary } from "./core/extras";
 import { dress, setIconTheme, splitCard } from "./core/format";
-import { GAGS, getGag, resolveLayers } from "./core/gags";
+import { allGags, getGag, resolveLayers } from "./core/gags";
 import { BOARD, statusCard, todayCard } from "./core/help";
 import { dueReminders, jointAnniversary } from "./core/life";
 import { activeGag, addEvent, cornered, createLock, isWearing, listsPlace, LockRequest, mirrorCall, plainTick, putSoftGag, releaseEverything, safewordWorks, tickState } from "./core/lock";
@@ -53,10 +54,13 @@ import {
 Place,
 PROTOCOLS, Queued, Restraint, RESTRAINTS, REVIEW_LIMIT, REVIEW_MS, Rules, Scope, ScopeKind, SURPRISES, VERSION } from "./core/types";
 import { whatsNewCard } from "./core/whatsnew";
+import { whyBlocked, whyLines } from "./core/why";
 import { ensureGuard, installGuard, internalMarks, internalRequest, isGuardAttached, marks, uninstallGuard } from "./guard";
 import { clearParts, healHooks, part, wakeParts } from "./heal";
 import { runHealthChecks } from "./health";
+import { startHotkeys, stopHotkeys } from "./hotkeys";
 import { postBoard, startIdentity, stopIdentity, syncIdentity } from "./identity";
+import { loadPacks } from "./packs";
 import { peerTick } from "./peer";
 import { resetQueue } from "./phoneActions";
 import { clearRestraints, dmPartner, hasTalkKey, isExcluded, isKeyholderDm, jolt, restraintHooks, showCeremony, showPiece, showPraise, showWheel, startRestraints, stopRestraints, syncRestraints } from "./restraints";
@@ -68,6 +72,7 @@ import { dropHeld, holdBack } from "./thinkFirst";
 import { deviceStatus, stopPattern } from "./toyDevice";
 import { advanceToys, screenShared, startToyRunner, stopToyRunner, toyHooks } from "./toys";
 import { hangWallpaper, loadWallpaper } from "./wallpaper";
+import { hideWhy, offerWhy } from "./whyNote";
 
 const SoundboardStore = findStoreLazy("SoundboardStore");
 
@@ -228,6 +233,25 @@ export function testAlert(): string {
     sendAlert("Test", "If you can read this, alerts reach this account.", "important", true);
     return settings.store.alertLevel === "off" ? "Test alert sent. Alerts are switched off, so only this one goes." : "Test alert sent.";
 }
+
+/** what stopped the last thing, for !why: kept until the next one, and never saved */
+let lastWhy: string[] | undefined;
+
+/** Says that something was stopped, and offers to explain which rule it was. */
+export function blocked(reason: string, channelId?: string) {
+    notify(reason, "critical");
+    // an explanation that can't be worked out is no reason to let anything through
+    lastWhy = part("Explaining what was blocked", () => {
+        const state = getState();
+        const safe = safewordAvailable();
+        const place = placeOf(channelId ?? SelectedChannelStore.getChannelId() ?? "");
+        const context = { state, place, now: Date.now(), curfew: settings.store.curfew, name: (id: string) => id === "self" || id === UserStore.getCurrentUser()?.id ? "you" : nameOf(id), safeword: safe };
+        return whyLines(whyBlocked(reason, context), safe);
+    });
+    if (lastWhy) offerWhy(lastWhy);
+}
+
+export const whyCard = (): string => lastWhy ? ["**Why that was blocked**", ...lastWhy.map(line => `- ${line}`)].join("\n") : "Nothing has been blocked since Voicebox started.";
 
 const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
@@ -907,17 +931,65 @@ function tellKeyholders(first = "self") {
     channels.forEach(channelId => reply(channelId!, `[Voicebox] I used my safeword.${stayed}`));
 }
 
-function releaseNow() {
+/** what a code typed after the safeword says when nothing needs ending */
+const NOTHING_ON = "Nothing is on you, so your code is kept.";
+
+/** Your emergency code: it ends everything once, whatever the safeword's switch says. Returns what happened. */
+export function tryEmergency(code: string): string {
+    const before = getState();
+    const now = Date.now();
+    if (!isWearing(before, now)) return NOTHING_ON;
+    const result = useEmergency(before, code, now);
+    if (!result.ok) {
+        setState(result.state);
+        return result.reason;
+    }
+    releaseNow(() => result.state);
+    alertUser("Your emergency code is used up", "It ended everything and switched your safeword on. Set a new one in the panel, under Safety.");
+    if (settings.store.tellOnSafeword) tellKeyholders(before.lock?.startedBy);
+    return safewordResult();
+}
+
+/**
+ * "!safeword blue-lantern": the safeword with something after it. With the safeword on that is still the safeword; with it
+ * off, what follows is tried as the emergency code. Null when it is neither, like "!safeword off".
+ */
+export function codedSafeword(content: string): string | null {
+    const word = /^\s*!safeword\s+(\S[^]*)$/i.exec(content)?.[1].trim();
+    if (!word || /^(?:on|off|help)$/i.test(word)) return null;
+    if (!safewordAvailable()) {
+        try {
+            return tryEmergency(codeIn(content) ?? "");
+        } catch (e) {
+            // a way out that fails gives the other one back
+            logger.error("Trying the emergency code failed", e);
+            markBroken("Your emergency code couldn't be checked.");
+            return "Your code couldn't be checked, so your safeword is on again: type !safeword.";
+        }
+    }
+    safeword();
+    return safewordResult();
+}
+
+/** Sets your emergency code, or takes it away. Says what went wrong, if anything. */
+export function setEmergencyCode(code: string | undefined): string | null {
+    const result = setEmergency(getState(), code, newId(), Date.now());
+    if (!result.reason) setState(result.state);
+    return result.reason ?? null;
+}
+
+function releaseNow(release = () => releaseEverything(getState(), Date.now(), broken)) {
     // each step stands alone: nothing here may be able to stop the release
     const steps = [
         // whatever was left off gets another try, so what it holds can be given back
         () => wakeParts(),
         () => stopPattern(),
-        () => setState(releaseEverything(getState(), Date.now(), broken)),
+        () => setState(release()),
         () => dropHeld(),
         () => engineHooks.setRequired(false),
         () => clearRestraints(),
-        () => marks.clear()
+        () => marks.clear(),
+        () => hideWhy()
     ];
     for (const step of steps) {
         try {
@@ -1087,6 +1159,12 @@ function handleTyped(channelId: string, message: { content: string; }, extra: Pa
         safeword();
         return { cancel: true };
     }
+    // a code is never sent, right or wrong
+    const coded = codedSafeword(message.content);
+    if (coded !== null) {
+        notify(coded);
+        return { cancel: true };
+    }
     try {
         const original = message.content;
         const now = Date.now();
@@ -1097,7 +1175,7 @@ function handleTyped(channelId: string, message: { content: string; }, extra: Pa
         const decision = processMessage({ place: placeOf(channelId), content: original, now, ...extra });
         if (decision.action === "block") {
             playSound("denied");
-            notify(decision.reason, "critical");
+            blocked(decision.reason, channelId);
             return { cancel: true };
         }
         // think first: plain messages wait, and leave later by themselves
@@ -1124,7 +1202,7 @@ function handleTyped(channelId: string, message: { content: string; }, extra: Pa
         logger.error("Could not gag a message", error);
         if (isAnythingActive()) {
             markBroken("A message couldn't be gagged.");
-            notify("This couldn't be gagged, so it wasn't sent.", "critical");
+            blocked("This couldn't be gagged, so it wasn't sent.");
             return { cancel: true };
         }
     }
@@ -1264,6 +1342,12 @@ function tickMySide(now: number) {
         const kept = waiting.filter(q => q.by in settings.store.keyholders);
         setState({ ...getState(), queued: kept.length ? kept : undefined });
     }
+    // so does a rule for some places or times
+    const rulesHere = getState().condRules;
+    if (rulesHere?.some(rule => rule.by !== UserStore.getCurrentUser()?.id && !(rule.by in settings.store.keyholders))) {
+        const kept = rulesHere.filter(rule => rule.by === UserStore.getCurrentUser()?.id || rule.by in settings.store.keyholders);
+        setState({ ...getState(), condRules: kept.length ? kept : undefined });
+    }
     // a game a keyholder started goes with them
     const games = getState().life;
     if ((games?.rps && !(games.rps.by in settings.store.keyholders)) || (games?.memory && !(games.memory.by in settings.store.keyholders))) {
@@ -1287,7 +1371,7 @@ function tickGagChange(now: number) {
     const mode = s.gagOfDay as DayMode;
     const key = gagDayKey(mode, now, session.startedAt);
     if (!dayGagDue(getState(), mode, key)) return;
-    const chosen = pickDayGag(Math.random, splitList(s.gagOfDayPool).map(name => name.toLowerCase()), GAGS.map(gag => gag.id), s.gagOfDayMin, s.gagOfDayMax);
+    const chosen = pickDayGag(Math.random, splitList(s.gagOfDayPool).map(name => name.toLowerCase()), allGags().map(gag => gag.id), s.gagOfDayMin, s.gagOfDayMax);
     if (!chosen) return;
     setState(putDayGag(getState(), chosen, mode, key, now));
     showNotification({ title: "Voicebox: Gag of the day", body: `${chosen.layers.join(" + ")}, strength ${chosen.intensity}${mode === "daily" ? ", until midnight" : ""}.` });
@@ -1498,6 +1582,9 @@ function playPutOn(previous: GagState, next: GagState) {
 export async function startEngine() {
     running = true;
     lastTick = Date.now();
+    // before the saved state is read, since a gag that is on may come from one
+    part("Style packs", loadPacks);
+    startHotkeys();
     startRestraints();
     restraintHooks.onUndone = () => penalize("unmute");
     restraintHooks.onFailure = text => notify(text, "critical");
@@ -1507,7 +1594,7 @@ export async function startEngine() {
     restraintHooks.onKeep = kept => setState({ ...getState(), ...kept });
     restraintHooks.onDark = next => setState(next);
     settingsHooks.recheckWorn = () => syncRestraints();
-    restraintHooks.onBlocked = text => notify(text, "critical");
+    restraintHooks.onBlocked = text => blocked(text);
     restraintHooks.preview = (channelId, content) => {
         const now = Date.now();
         const decision = processOutgoing(getState(), { place: placeOf(channelId), content, now, lastSentAt }, outgoingConfig());
@@ -1603,7 +1690,7 @@ export async function startEngine() {
         isAnythingActive,
         onFailed: () => markBroken("A message couldn't be checked."),
         onBlocked: (reason, penalty) => {
-            notify(reason, "critical");
+            blocked(reason);
             if (penalty) penalize(penalty);
         }
     });
@@ -1668,6 +1755,9 @@ export function stopEngine() {
     // only reached when the plugin is switched off; closing Discord never calls this
     if (state.lock) setState({ ...state, lock: { ...state.lock, stoppedAt: Date.now() } });
     engineHooks.setRequired(false);
+    stopHotkeys();
+    hideWhy();
+    lastWhy = undefined;
     stopRestraints();
     stopIdentity();
     resetQueue();

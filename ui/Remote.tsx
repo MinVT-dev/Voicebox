@@ -167,48 +167,48 @@ function Remote({ modal, user }: { modal: RenderModalProps; user: User; }) {
             ]}
         >
             <div className="vc-voicebox-section">
-                <Pick value={name} onChange={v => setName(v as CommandName)} options={COMMANDS} />
-                {name === "restrain" && <Pick value={restraint} onChange={setRestraint} options={RESTRAINTS.map(r => [r, RESTRAINT_NAMES[r]] as [string, string])} />}
-                {name === "protocol" && <Pick value={protocol} onChange={setProtocol}
+                <Pick label="Command" value={name} onChange={v => setName(v as CommandName)} options={COMMANDS} />
+                {name === "restrain" && <Pick label="Restraint" value={restraint} onChange={setRestraint} options={RESTRAINTS.map(r => [r, RESTRAINT_NAMES[r]] as [string, string])} />}
+                {name === "protocol" && <Pick label="Protocol" value={protocol} onChange={setProtocol}
                     options={[["thirdperson", "Third person only"], ["noquestions", "No questions"], ["please", "Questions need a please"]]} />}
-                {name === "choker" && <Pick value={level} onChange={setLevel}
+                {name === "choker" && <Pick label="Choker level" value={level} onChange={setLevel}
                     options={[...CHOKER_LIMITS.map((limit, i) => [String(i + 1), `Level ${i + 1}: ${limit} characters`] as [string, string]), ["off", "Take it off"]]} />}
-                {name === "darktimer" && <Pick value={timerKind} onChange={setTimerKind}
+                {name === "darktimer" && <Pick label="Timer to show" value={timerKind} onChange={setTimerKind}
                     options={[["real", "The real time"], ["troll", "A troll timer"], ["off", "No timer"]]} />}
-                {name === "darksound" && <Pick value={darkSound} onChange={setDarkSound}
+                {name === "darksound" && <Pick label="Sound" value={darkSound} onChange={setDarkSound}
                     options={[["heartbeat", "A heartbeat"], ["rain", "Rain"], ["clock", "A ticking clock"], ["off", "No sound"]]} />}
-                {name === "torch" && <Pick value={torchSize} onChange={setTorchSize}
+                {name === "torch" && <Pick label="Torch size" value={torchSize} onChange={setTorchSize}
                     options={[...["1", "2", "3", "4", "5"].map(n => [n, `Size ${n}`] as [string, string]), ["off", "Put it out"]]} />}
-                {name === "noise" && <Pick value={noise} onChange={setNoise}
+                {name === "noise" && <Pick label="Noise" value={noise} onChange={setNoise}
                     options={[["white", "White noise"], ["purr", "Purring"], ["rain", "Rain"], ["ocean", "The sea"], ["wind", "Wind"], ["heartbeat", "A heartbeat"],
                         ["clock", "A ticking clock"], ["fire", "A crackling fire"], ["off", "Their own choice"]]} />}
-                {name === "collar" && <Pick value={collarLevel} onChange={setCollarLevel} options={[["leather", "Leather"], ["steel", "Steel"]]} />}
-                {name === "presence" && <Pick value={presence} onChange={setPresence}
+                {name === "collar" && <Pick label="Kind of collar" value={collarLevel} onChange={setCollarLevel} options={[["leather", "Leather"], ["steel", "Steel"]]} />}
+                {name === "presence" && <Pick label="Online status" value={presence} onChange={setPresence}
                     options={[["online", "Online"], ["idle", "Idle"], ["dnd", "Do not disturb"], ["off", "Give it back"]]} />}
-                {TAKES_ON_OFF.includes(name) && <Pick value={onOff} onChange={setOnOff} options={[["on", "On"], ["off", "Off"]]} />}
+                {TAKES_ON_OFF.includes(name) && <Pick label="On or off" value={onOff} onChange={setOnOff} options={[["on", "On"], ["off", "Off"]]} />}
                 {TAKES_TIME.includes(name) && <TextInput value={time} onChange={setTime} placeholder="Time, like 15m or 1h30m" />}
                 {name === "toy" && <>
-                    <Pick value={toyPick} onChange={setToyPick} options={TOY_PICKS} />
-                    {toyRuns && <Pick value={strength} onChange={setStrength} options={["1", "2", "3", "4", "5"].map(n => [n, `Strength ${n}`] as [string, string])} />}
-                    {toyRuns && <Pick value={pattern} onChange={setPattern} options={TOY_PATTERNS.map(p => [p, p[0].toUpperCase() + p.slice(1)] as [string, string])} />}
+                    <Pick label="Toy" value={toyPick} onChange={setToyPick} options={TOY_PICKS} />
+                    {toyRuns && <Pick label="Strength" value={strength} onChange={setStrength} options={["1", "2", "3", "4", "5"].map(n => [n, `Strength ${n}`] as [string, string])} />}
+                    {toyRuns && <Pick label="Pattern" value={pattern} onChange={setPattern} options={TOY_PATTERNS.map(p => [p, p[0].toUpperCase() + p.slice(1)] as [string, string])} />}
                     {(toyRuns || toyPick === "clicker" || toyPick === "surprise") && <TextInput value={time} onChange={setTime}
                         placeholder={toyPick === "surprise" ? "How often, like 20m" : toyPick === "clicker" ? "Time to answer, like 30s" : "How long, like 5m (up to 30m)"} />}
                     {toyPick in TOY_WORDS && <TextInput value={words} onChange={setWords} placeholder={TOY_WORDS[toyPick]} />}
                 </>}
                 {TAKES_WORDS.includes(name) && <TextInput value={words} onChange={setWords} placeholder="The word, phrase, task or number (or off)" />}
                 {name === "punish" && (
-                    <Pick value={punishment} onChange={setPunishment} options={[["", "Their usual punishment"], ...PUNISHMENTS.map(p => [p, PUNISHMENT_LABELS[p]] as [string, string])]} />
+                    <Pick label="Punishment" value={punishment} onChange={setPunishment} options={[["", "Their usual punishment"], ...PUNISHMENTS.map(p => [p, PUNISHMENT_LABELS[p]] as [string, string])]} />
                 )}
                 {(name === "lock" || name === "helpless") && <>
-                    <Pick value={padlock} onChange={setPadlock} options={[["", "Normal padlock"], ["code", "Code"], ["quota", "Quota"], ["ice", "Ice"], ["dice", "Dice (give two times)"], ["roulette", "Roulette"], ["still", "Stillness (quiet time only)"], ["mirror", "Mirror (call time is added)"]]} />
+                    <Pick label="Padlock" value={padlock} onChange={setPadlock} options={[["", "Normal padlock"], ["code", "Code"], ["quota", "Quota"], ["ice", "Ice"], ["dice", "Dice (give two times)"], ["roulette", "Roulette"], ["still", "Stillness (quiet time only)"], ["mirror", "Mirror (call time is added)"]]} />
                     {(padlock === "code" || padlock === "quota") && <TextInput value={words} onChange={setWords} placeholder={padlock === "code" ? "3 to 8 digits (they can see this message)" : "Number of messages"} />}
                 </>}
                 {TAKES_GAG.includes(name) && (
-                    <Pick value={gag} onChange={setGag} options={[
+                    <Pick label="Gag" value={gag} onChange={setGag} options={[
                         ["", "Their default gag"], ...GAGS.map(g => [g.id, g.label] as [string, string]), [MYSTERY, "Mystery"]
                     ]} />
                 )}
-                <Pick value={channel} onChange={setChannel} options={[
+                <Pick label="Where to send it" value={channel} onChange={setChannel} options={[
                     ...(dm ? [[dm, "In our DM"] as [string, string]] : []),
                     ...(here && here !== dm ? [[here, "In the channel I'm looking at"] as [string, string]] : [])
                 ]} />

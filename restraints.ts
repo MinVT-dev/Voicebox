@@ -24,9 +24,10 @@ import { Move } from "./core/pieces";
 import { formatDuration, splitList } from "./core/text";
 import { GagState, HOBBLE_MS, HOUR, MUFFLE_DEFAULT, MUZZLE_LEVEL, Noise, noRestraints, Restraints, SHACKLE_HOPS, TORCH_RADIUS, ZAP_GAP_MS } from "./core/types";
 import { part } from "./heal";
+import { packTheme } from "./packs";
 import { startRinging, stopRinging } from "./ringing";
 import { holdBottom, screenCss, stopShortcut } from "./screen";
-import { settings } from "./settings";
+import { calm, settings } from "./settings";
 import { playSound, rattle, setDarkSound, setHush } from "./sound";
 import { getState } from "./state";
 import { screenShared } from "./toys";
@@ -87,7 +88,7 @@ const hidden = new Set<string>();
 const BODY_CLASSES = [
     "blindfold", "earmuffs", "noavatars", "blinkers", "hood", "blinders", "corner", "held", "straitjacket", "lights",
     "shortsight", "eyesdown", "hobbled", "themed", "blindtype", "collared", "nosearch", "jolt",
-    "faceless", "narrow", "covered", "peephole", "noreactions", "spotlight", "walking", "dark", "sack", "armbinder"
+    "faceless", "narrow", "covered", "peephole", "noreactions", "spotlight", "walking", "dark", "sack", "armbinder", "calm"
 ];
 /** the longest a timer here can wait: anything further off is looked at again by then */
 const MAX_DELAY = 2_147_483_647;
@@ -408,7 +409,7 @@ let ceremonyTimer: ReturnType<typeof setTimeout> | undefined;
 
 /** A collar closing, shown large in the middle of the screen for a moment. Clicks pass through it. */
 export function showCeremony(image: string | null) {
-    if (!running || !image) return;
+    if (!running || !image || calm()) return;
     endCeremony();
     ceremony = document.createElement("div");
     ceremony.className = "vc-voicebox-ceremony";
@@ -432,7 +433,7 @@ let wheelTimers: ReturnType<typeof setTimeout>[] = [];
 
 /** The gag wheel spinning in the middle of your screen, then naming where it stopped. Clicks pass through it. */
 export function showWheel(labels: string[], picked: number) {
-    if (!running || !labels.length) return;
+    if (!running || !labels.length || calm()) return;
     endWheel();
     const slice = 360 / labels.length;
     wheel = document.createElement("div");
@@ -475,7 +476,7 @@ function endTrail() {
 
 /** On a leash, a chain trails your pointer for a moment. Nothing is drawn while your screen is shared. */
 function dragLeash(event: MouseEvent) {
-    if (!settings.store.leashTrail || pinnedTo(getState(), Date.now())?.pin !== "leash" || screenShared()) {
+    if (!settings.store.leashTrail || calm() || pinnedTo(getState(), Date.now())?.pin !== "leash" || screenShared()) {
         if (leash) endTrail();
         return;
     }
@@ -503,7 +504,7 @@ let pieceTimer: ReturnType<typeof setTimeout> | undefined;
  * One at a time, and the next replaces it. Clicks pass through both.
  */
 export function showPiece(image: string, move: Move, more: number) {
-    if (!running) return;
+    if (!running || calm()) return;
     endPiece();
     sweep = document.createElement("div");
     sweep.className = `vc-voicebox-sweep vc-voicebox-sweep-${move}`;
@@ -557,7 +558,7 @@ export function extraCss(): string {
     }
     // what your collar's holder says stands out, in gold unless a colour was chosen
     if (collar && DIGITS.test(collar)) rules.push(edged(collar, real(collarColour) ?? real(colours[collar]) ?? tint ?? "#d4a017"));
-    const theme = THEME_COLOURS[settings.store.theme as keyof typeof THEME_COLOURS];
+    const theme = packTheme() ?? THEME_COLOURS[settings.store.theme as keyof typeof THEME_COLOURS];
     if (theme) {
         const [accent, back] = theme;
         rules.push(`.vc-voicebox-banner { border-color: ${accent} !important; background: ${back} !important; color: #f5f5f5 !important; box-shadow: 0 0 14px rgb(${rgb(accent)} / 35%) !important; }`);
@@ -641,6 +642,8 @@ export function jolt() {
     const now = Date.now();
     if (!running || now - lastJolt < ZAP_GAP_MS) return;
     lastJolt = now;
+    // felt all the same, without the shake and the buzz
+    if (calm()) return showPraise("⚡ Zap");
     playSound("zap");
     document.body.classList.toggle("vc-voicebox-jolt", true);
     joltTimer = setTimeout(() => document.body.classList.toggle("vc-voicebox-jolt", false), JOLT_MS);
@@ -861,6 +864,9 @@ function applyRestraints() {
         toggle(key, restraints[key] && !here && !(key === "blindfold" && (peeking || torch)));
     showDark(state, blacked, torch);
     toggle("dark", blacked > 0);
+    toggle("calm", calm());
+    // switched on halfway, it also ends what was still moving
+    if (calm()) [endCeremony, endPiece, endWheel, endTrail].forEach(end => end());
     // a heartbeat, rain or a clock, while the screen is black; not while it is shared, and your switch silences it
     part("Sounds in the dark", () => setDarkSound(blacked >= HEAVY_PERCENT.min && settings.store.blindfoldSounds && !screenShared() ? state.dark?.sound?.kind ?? "off" : "off"));
     part("Pop-ups under a blindfold", () => darkenPopups(restraints.blindfold && !peeking));

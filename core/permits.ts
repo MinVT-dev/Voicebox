@@ -9,10 +9,11 @@
 
 import { holderOnlyCollar } from "./events";
 import { plural } from "./format";
+import { ROLE_NAMES, roleOf, ROLES } from "./roles";
 import { GagState, PERMISSION_NAMES, Permissions } from "./types";
 
 export const PERMIT_USAGE = "Use `!permit rename` or `!revoke rename` in your keyholder's DM, or add their mention. "
-    + `\`!permit\` alone shows what they may do. Names: ${PERMISSION_NAMES.join(", ")}, all.`;
+    + `\`!permit\` alone shows what they may do. Names: ${PERMISSION_NAMES.join(", ")}, all. A role sets them in one go: ${ROLE_NAMES.map(name => `\`!permit ${name}\``).join(", ")}.`;
 
 export function setPermissions(
     holders: Record<string, Permissions>, id: string, names: (keyof Permissions)[], allowed: boolean
@@ -26,7 +27,8 @@ export function setPermissions(
 export function permissionCard(id: string, permissions: Permissions): string {
     const list = (allowed: boolean) => PERMISSION_NAMES.filter(name => !!permissions[name] === allowed).join(", ") || "nothing";
     // a mention in a reply shows their name without pinging them
-    return `<@${id}> may: ${list(true)}\nMay not: ${list(false)}`;
+    const role = roleOf(permissions);
+    return `<@${id}> may: ${list(true)}\nMay not: ${list(false)}${role ? `\nThat is the ${ROLES[role].label} role.` : ""}`;
 }
 
 /**

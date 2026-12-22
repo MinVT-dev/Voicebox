@@ -40,12 +40,13 @@ const LISTS = [
 export function works(state: GagState, now: number): boolean {
     // a list, with nothing missing in it
     if (LISTS.some(key => state[key] !== undefined && !(Array.isArray(state[key]) && (state[key] as unknown[]).every(item => item !== null && item !== undefined)))) return false;
+    if ((state.condRules ?? []).some(rule => !Array.isArray(rule.rules?.forbidden))) return false;
     try {
         const ticked = tickEvents(tickState(state, now, 0, half), now, half).state;
         for (const each of [state, ticked]) {
             allEffects(each, now);
             effectiveRestraints(each, now);
-            effectiveRules(each, each.lock?.rules ?? RULES, now);
+            effectiveRules(each, each.lock?.rules ?? RULES, now, PLACE);
             holdOn(each, PLACE, now, []);
             processOutgoing(each, { place: PLACE, content: "hello there", now }, { rules: RULES, custom: { swaps: [], fillers: [] }, vocabulary: [], limit: 2000 });
             describeState(each, PLACE, now);

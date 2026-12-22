@@ -8,11 +8,13 @@
 // anything being worn, so restoring one can't undo what is on.
 
 import { BUNDLE_LIMIT, BUNDLE_NAME, fits } from "./bundles";
+import { readHotkeys } from "./hotkeys";
 import { OWN_SETTINGS, SettingValue } from "./ownSettings";
+import { readPacks } from "./packs";
 import { cleanNickname } from "./stats";
 import { DEFAULT_PERMISSIONS, PERMISSION_NAMES, Permissions } from "./types";
 
-const OBJECTS = ["keyholders", "presets", "lockTemplates", "wearers", "modes", "nicknames"] as const;
+const OBJECTS = ["keyholders", "presets", "lockTemplates", "wearers", "modes", "nicknames", "hotkeys", "stylePacks"] as const;
 
 export interface Backup {
     version: 1;
@@ -66,6 +68,9 @@ export function readBackup(backup: unknown): Record<string, unknown> | null {
             .map(([name, values]) => [name, Object.fromEntries(Object.entries(values as Record<string, unknown>)
                 .filter(([key, value]) => key in OWN_SETTINGS && fits(OWN_SETTINGS[key], value)))]));
     }
+    // both are read the way they are when they are added, so nothing gets in here that couldn't there
+    if (isRecord(data.hotkeys)) result.hotkeys = readHotkeys(data.hotkeys);
+    if (Array.isArray(data.stylePacks)) result.stylePacks = readPacks(data.stylePacks);
     if (isRecord(data.nicknames)) {
         result.nicknames = Object.fromEntries(Object.entries(data.nicknames)
             .filter(([id, name]) => /^\d+$/.test(id) && typeof name === "string" && cleanNickname(name))

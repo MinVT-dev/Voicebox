@@ -22,6 +22,7 @@ import { saveModes, saveNicknames, settings } from "../settings";
 import { setState } from "../state";
 import { pictureOf } from "../testPictures";
 import { Section } from "./controls";
+import { Hotkeys } from "./Hotkeys";
 import { TestPicture, useTestPictures } from "./Pictures";
 import { Preview } from "./Preview";
 
@@ -153,6 +154,7 @@ export function MySideTab({ state, now, place }: { state: GagState; now: number;
             <Notes state={state} />
             <Nicknames />
             <Bundles />
+            <Hotkeys />
             <Cards state={state} now={now} place={place} />
         </>
     );

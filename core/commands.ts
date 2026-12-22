@@ -9,7 +9,9 @@ import { JINGLES, TRICKS } from "./companion";
 import { BED } from "./extras";
 import { GAG_IDS } from "./gags";
 import { isLife, LIFE_COUNTED, LIFE_TEXT, LIFE_TIMED, LifeName } from "./life";
+import { COND_COMMANDS } from "./condRules";
 import { closestSetting, findSetting, readValue, SETTING_GROUPS, SettingGroup, SettingValue, specOf } from "./ownSettings";
+import { ROLE_NAMES, RoleName } from "./roles";
 import { cleanNickname } from "./stats";
 import { editDistance, parseDuration } from "./text";
 import {
@@ -214,6 +216,10 @@ const GRAMMAR = {
     at: [],
     when: [],
     agree: [],
+    // a rule for one place, some hours or one direct chat, read on its own
+    onlyif: [],
+    // yours alone: which rule stopped the last thing
+    why: [],
     // a wheel that picks a gag, a riddle that takes time off when solved, and a box with common or rare pieces
     gagwheel: ["duration", "styles"],
     riddle: [],
@@ -304,11 +310,11 @@ const GRAMMAR = {
 } satisfies Record<string, Arg[]>;
 
 /** Commands only the wearer may use, from any device and even during a lock. */
-const OWNER_COMMANDS = new Set(["permit", "revoke", "keyholder", "petserver", "set", "health", "backup", "try", "mood", "exclude", "bundle", "usage"]);
+const OWNER_COMMANDS = new Set(["permit", "revoke", "keyholder", "petserver", "set", "health", "backup", "try", "mood", "exclude", "bundle", "usage", "why"]);
 export const isOwnerName = (name: string) => OWNER_COMMANDS.has(name);
 
 const ACTIONS: Partial<Record<string, readonly string[]>> = {
-    keyholder: ["add", "remove"], backup: ["save", "restore"], jar: ["empty"], renew: ["accept"], teasemeter: ["stop"],
+    keyholder: ["add", "remove", "welcome"], backup: ["save", "restore"], jar: ["empty"], renew: ["accept"], teasemeter: ["stop"],
     darktimer: ["real", "troll"], darksound: DARK_SOUNDS, sass: ["chaos"], tax: ["cap"], dares: ["add", "clear"], conduct: ["fade"],
     status: ["short", "full"], whatsnew: ["all"], month: ["last"], exclude: ["here", "off", "list"], health: ["live"]
 };
@@ -414,6 +420,41 @@ function parseWhen(args: string[]): Parsed {
     const line = queueable(inner.join(" "));
     if (!line) return fail("!when needs a command that works by itself, without a mention or a code");
     return { ok: true, command: { name: "when", styles: [], ...target ? { target } : {}, ...wordsIn(line) ? { text: wordsIn(line) } : {}, queue: { line, strikes } } };
+}
+
+const COND_DAYS = /^(?:mon|tue|wed|thu|fri|sat|sun)(?:[-,](?:mon|tue|wed|thu|fri|sat|sun))*$/;
+
+/** "!onlyif here !slow 30", "!onlyif server mon-fri 21:00-23:00 !ending Miss", "!onlyif", "!onlyif off 2". */
+function parseOnlyIf(args: string[]): Parsed {
+    const [target, words] = splitMention(args);
+    const command: Command = { name: "onlyif", styles: [], ...target ? { target } : {} };
+    const fail = (reason: string): Parsed => ({ ok: false, name: "onlyif", target, reason, safe: reason });
+    if (!words.length) return { ok: true, command: { ...command, action: "list" } };
+    if (words[0].toLowerCase() === "off") {
+        return words.length === 1 ? { ok: true, command: { ...command, action: "clear" } }
+            : words.length === 2 && /^\d{1,2}$/.test(words[1]) ? { ok: true, command: { ...command, action: "clear", value: Number(words[1]) } }
+                : fail("!onlyif off takes nothing more, or the number of one rule");
+    }
+    const start = words.findIndex(word => word.startsWith("!"));
+    const onlyIf: NonNullable<Command["onlyIf"]> = {};
+    let days = "";
+    for (const raw of start === -1 ? words : words.slice(0, start)) {
+        const word = raw.toLowerCase();
+        const channel = /^<#(\d+)>$/.exec(raw)?.[1];
+        const placed = onlyIf.here || onlyIf.server || onlyIf.channelId;
+        if (channel && !placed) onlyIf.channelId = channel;
+        else if ((word === "here" || word === "server") && !placed) onlyIf[word] = true;
+        else if (word === "dm" && !onlyIf.dm) onlyIf.dm = true;
+        else if (COND_DAYS.test(word) && !days && !onlyIf.hours) days = `${word} `;
+        else if (HOURS.test(word) && !onlyIf.hours) onlyIf.hours = `${days}${word}`;
+        else return fail("!onlyif needs here, server, dm, a channel or hours like 21:00-23:00, then a rule");
+    }
+    if (days && !onlyIf.hours) return fail("!onlyif needs hours after the days, like mon-fri 21:00-23:00");
+    const line = start > 0 ? queueable(words.slice(start).join(" ")) : null;
+    const inner = line ? parseCommand(line) : null;
+    if (!line || !inner?.ok || !COND_COMMANDS.includes(inner.command.name) || inner.command.toggle === false)
+        return fail(`!onlyif needs where or when, then one of: ${COND_COMMANDS.map(each => `!${each}`).join(", ")}`);
+    return { ok: true, command: { ...command, onlyIf, queue: { line }, ...inner.command.text ? { text: inner.command.text } : {} } };
 }
 
 /** The command a waiting one would run, or nothing when it isn't one that may wait: no mention, no code, nothing of the wearer's own, never another wait. */
@@ -598,7 +639,7 @@ function parseSet(args: string[]): Parsed {
 /** how many commands one macro may hold */
 export const MACRO_LINES = 10;
 /** what can't be put in a macro: another macro, and anything only the wearer sends */
-const NOT_IN_MACROS = new Set(["macro", "safeword", "done", "code", "confirm", "help", "at", "when", "agree", "handover", "riddle", "solve", "usage", "ootd", "higher", "lower", "guess", "double", "escape"]);
+const NOT_IN_MACROS = new Set(["macro", "safeword", "done", "code", "confirm", "help", "at", "when", "agree", "handover", "riddle", "solve", "usage", "ootd", "higher", "lower", "guess", "double", "escape", "onlyif"]);
 
 /** "!macro", "!macro bed", "!macro delete bed" or "!macro save bed !slow 30 ; !restrain hood on". */
 function parseMacro(args: string[]): Parsed {
@@ -758,7 +799,7 @@ export interface Command {
     permissions?: (keyof Permissions)[];
     /** add or remove for !keyholder, save or restore for !backup, and what !macro or !toy does */
     action?: "add" | "remove" | "save" | "restore" | "delete" | "run" | "list" | "empty" | "accept" | "stop" | "mystery" | "surprise" | "reward" | "jar"
-        | "all" | "real" | "troll" | "heartbeat" | "rain" | "clock" | "chaos" | "cap" | "clear" | "fade" | "short" | "full" | "here" | "copy" | "off" | "live" | "last" | "share";
+        | "all" | "real" | "troll" | "heartbeat" | "rain" | "clock" | "chaos" | "cap" | "clear" | "fade" | "short" | "full" | "here" | "copy" | "off" | "live" | "last" | "share" | "welcome";
     toyName?: string;
     /** what !riddle asks and what answers it */
     riddle?: { question: string; answer: string; };
@@ -768,6 +809,10 @@ export interface Command {
     recipient?: string;
     /** what !at and !when wait for: a clock time or a delay, or a number of strikes, and the command to run then */
     queue?: { line: string; clock?: string; strikes?: number; };
+    /** !onlyif: where and when its rule applies. here and server mean the place it was sent in */
+    onlyIf?: { here?: boolean; server?: boolean; dm?: boolean; channelId?: string; hours?: string; };
+    /** !permit trainer: a ready-made set of permissions */
+    role?: RoleName;
     /** what !addon asks for, or the wearer's own dry run of an addon */
     addon?: Intent | AddonTest;
     /** a toy's strength, 1 to 5 */
@@ -856,6 +901,7 @@ export function parseCommand(content: string): Parsed | null {
     if (name === "bundle") return parseBundle(args);
     if (name === "at") return parseAt(args);
     if (name === "when") return parseWhen(args);
+    if (name === "onlyif") return parseOnlyIf(args);
     if (name === "riddle") return parseRiddle(args);
     if (name === "solve") return parseSolve(args);
     if (name === "naming") return parseNaming(args);
@@ -898,6 +944,7 @@ export function parseCommand(content: string): Parsed | null {
             const named = word === "all" ? PERMISSION_NAMES : [word as keyof Permissions];
             command.permissions = [...new Set([...command.permissions ?? [], ...named])];
         }
+        else if (name === "permit" && oneOf(ROLE_NAMES, word) && !command.role) command.role = word;
         else if (allowed.includes("action") && ACTIONS[name]?.includes(word) && !command.action) command.action = word as Command["action"];
         else if (allowed.includes("server") && /^\d{15,21}$/.test(word) && !command.serverId) command.serverId = word;
         else if (allowed.includes("presence") && (PRESENCES as readonly string[]).includes(word) && !command.presence) command.presence = word as Presence;
@@ -957,6 +1004,7 @@ export function parseCommand(content: string): Parsed | null {
         reason = `!${name} needs a time, like 15m or 1h30m`;
     if (!reason && (name === "slow" || name === "wordlimit" || name === "ration" || name === "letters") && command.toggle !== false && !command.value)
         reason = `!${name} needs a number, or off`;
+    if (!reason && command.role && command.permissions) reason = "!permit takes a role by itself, or permissions";
     if (!reason && name === "try" && !command.restraints) reason = `!try needs one or more of: ${RESTRAINTS.join(", ")}`;
     if (!reason && name === "darktimer" && !command.action && command.toggle !== false) reason = "!darktimer needs real, troll or off";
     if (!reason && name === "darksound" && !command.action && command.toggle !== false) reason = `!darksound needs ${DARK_SOUNDS.join(", ")} or off`;

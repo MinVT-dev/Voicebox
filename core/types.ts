@@ -43,7 +43,7 @@ export interface GagSetup {
     daily?: boolean;
 }
 
-export const VERSION = "10.3.1";
+export const VERSION = "10.4";
 
 /** a timer is a countdown to somewhere: this long from now is as far as one reaches, which is no limit at all */
 export const LONGEST_MS = 100 * 365 * DAY;
@@ -685,6 +685,8 @@ export interface GagState {
     log: WearLog;
     /** the schedule window already acted on, so ungagging during it sticks */
     scheduleKey?: string;
+    /** a code set beforehand that ends everything once, safeword on or off: only its hash is kept */
+    emergency?: import("./emergency").Emergency;
     /** the wearer switched the safeword off; only possible while wearing nothing */
     safewordOff?: boolean;
     /** whether a steel collar stays through the safeword: yes unless set to false. Switched only while free */

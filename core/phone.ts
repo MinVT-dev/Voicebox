@@ -57,7 +57,7 @@ export function phoneVerdict(state: GagState, message: PhoneMessage, config: Pho
     const active = activeGag(state, place, now);
     const on = effectiveRestraints(state, now);
     const blockers = effectiveBlockers(state, now, !!active?.lock);
-    const rules = active ? effectiveRules(state, active.lock?.rules ?? config.rules, now) : undefined;
+    const rules = active ? effectiveRules(state, active.lock?.rules ?? config.rules, now, place) : undefined;
 
     const speech = speechVerdict(state, content, place, now, config);
     const confined = !!state.lock?.confinement.length && !listsPlace(state.lock.confinement, place);
