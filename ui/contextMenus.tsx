@@ -8,8 +8,11 @@ import { NavContextMenuPatchCallback } from "@api/ContextMenu";
 import { Channel, Guild, Message, User } from "@vencord/discord-types";
 import { Menu, SelectedChannelStore, UserStore } from "@webpack/common";
 
+import { ROLE_NAMES, roleOf, ROLES } from "../core/roles";
 import { splitList } from "../core/text";
 import { DEFAULT_PERMISSIONS, Permissions } from "../core/types";
+import { notify } from "../engine";
+import { giveRole, sendWelcome } from "../owner";
 import { inviteButton, syncButton } from "../peer";
 import { saveKeyholders, settings } from "../settings";
 import { getState } from "../state";
@@ -27,7 +30,9 @@ const PERMISSIONS: [keyof Permissions, string][] = [
     ["punish", "May punish me"],
     ["rules", "May set rules"],
     ["restrain", "May restrain me at any time"],
-    ["rename", "May set my pet name and status"]
+    ["rename", "May set my pet name and status"],
+    ["toys", "May use toys on me"],
+    ["settings", "May change some of my settings"]
 ];
 
 function UserMenu(user: User) {
@@ -59,6 +64,13 @@ function UserMenu(user: User) {
                     action={() => save({ ...perms, [key]: !perms[key] })}
                 />
             ))}
+            {perms && ROLE_NAMES.map(role => (
+                <Menu.MenuItem id={`vc-voicebox-role-${role}`} key={role} label={`Make them ${ROLES[role].label}`} disabled={disabled || roleOf(perms) === role} action={() => giveRole(user.id, role)} />
+            ))}
+            {perms && <Menu.MenuItem id="vc-voicebox-welcome" label="Send a welcome card" action={() => {
+                const { ok, text } = sendWelcome(user.id);
+                notify(text, ok ? "success" : "critical");
+            }} />}
             <Menu.MenuItem id="vc-voicebox-sync" label="Sync their look (ask their plugin)" action={() => syncButton(user.id)} />
             {perms && <Menu.MenuItem id="vc-voicebox-invite" label="Invite their plugin to sync" action={() => inviteButton(user.id)} />}
         </Menu.MenuItem>

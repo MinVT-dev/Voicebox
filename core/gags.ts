@@ -74,6 +74,17 @@ const pick = <T>(list: T[], ctx: GagContext) => list[Math.floor(ctx.rng() * list
 const interject = (text: string, ctx: GagContext, noises: string[], chance: number) =>
     text.replace(/ +/g, gap => ctx.rng() < chance * ctx.level ? ` ${pick(noises, ctx)} ` : gap);
 
+/** for the gags in style packs: the same tools the built-in ones are made with */
+export const interjectNoises = interject;
+export const swapWords = (text: string, ctx: GagContext, noises: string[]) => words(text, ctx, word => matchCase(pick(noises, ctx), word));
+export function swapLetters(text: string, ctx: GagContext, pairs: [from: string, to: string][]): string {
+    if (!pairs.length) return text;
+    // longest first and in one pass, so one swap never rewrites another's output
+    const sorted = [...pairs].sort((a, b) => b[0].length - a[0].length);
+    return text.replace(new RegExp(sorted.map(([from]) => from).join("|"), "giu"), found => ctx.hit()
+        ? matchCase(sorted.find(([from]) => from.toLowerCase() === found.toLowerCase())![1], found) : found);
+}
+
 const animal = (id: string, label: string, noises: string[]): Gag => ({
     id, label,
     description: `Words become ${noises.join(", ")}`,
@@ -290,10 +301,7 @@ export const GAGS: Gag[] = [
         apply: (text, ctx) => {
             // with no rules made yet it would gag nothing at all
             if (!ctx.letterRules?.length) return vowelsTo("m")(text, ctx);
-            const rules = [...ctx.letterRules].sort((a, b) => b[0].length - a[0].length);
-            const pattern = new RegExp(rules.map(([from]) => from).join("|"), "giu");
-            return text.replace(pattern, found => ctx.hit()
-                ? matchCase(rules.find(([from]) => from.toLowerCase() === found.toLowerCase())![1], found) : found);
+            return swapLetters(text, ctx, ctx.letterRules);
         }
     },
     {
@@ -337,9 +345,25 @@ export const GAGS: Gag[] = [
 ];
 
 export const MYSTERY = "mystery";
-export const GAG_IDS: ReadonlySet<string> = new Set([...GAGS.map(g => g.id), MYSTERY]);
+const BUILT_IN: ReadonlySet<string> = new Set([...GAGS.map(g => g.id), MYSTERY]);
+const ids = new Set(BUILT_IN);
+/** every name a gag can be asked for by, those of your style packs included */
+export const GAG_IDS: ReadonlySet<string> = ids;
 
-export const getGag = (id: string) => GAGS.find(g => g.id === id);
+/** the gags your style packs added */
+let packGags: Gag[] = [];
+
+/** Takes the place of the gags that came from packs. One that is worn while its pack goes away gags like a muffled one. */
+export function setPackGags(gags: Gag[]) {
+    packGags = gags.filter(gag => !BUILT_IN.has(gag.id));
+    ids.clear();
+    for (const id of [...BUILT_IN, ...packGags.map(gag => gag.id)]) ids.add(id);
+}
+
+/** every gag there is to choose from */
+export const allGags = (): Gag[] => packGags.length ? [...GAGS, ...packGags] : GAGS;
+
+export const getGag = (id: string) => GAGS.find(g => g.id === id) ?? packGags.find(g => g.id === id);
 
 /** Turns requested gag names into the layers actually worn. A mystery gag is decided here, once. */
 export function resolveLayers(requested: string[], fallback: string, rng: () => number = Math.random) {

@@ -13,13 +13,15 @@ import { ChannelStore, IconUtils, showToast, TextInput, useEffect, UserStore, us
 
 import { Outcome } from "../core/actions";
 import { randomGags } from "../core/events";
+import { CODE_HINT } from "../core/emergency";
 import { isWearing } from "../core/lock";
+import { wheelFace } from "../core/looks";
 import { lookOf, lookSummary, WearerRow, wearerRows } from "../core/peer";
 import { parseLadder } from "../core/penalties";
 import { BUILT_IN_TEMPLATES, LockTemplate, PENALTY_PROFILES } from "../core/templates";
 import { formatDuration } from "../core/text";
 import { GagState, MINUTE, PUNISHMENTS, RESTRAINTS, VERSION, WHEEL_MINUTES } from "../core/types";
-import { notify, safewordAvailable, setSafeword } from "../engine";
+import { notify, safewordAvailable, setEmergencyCode, setSafeword, tryEmergency } from "../engine";
 import { syncAll, syncButton } from "../peer";
 import { subscribeReplies, wearerReplies } from "../remote";
 import { saveTemplates, saveWearers, settings } from "../settings";
@@ -77,7 +79,6 @@ export function TemplateSection({ locked, ask }: { locked: boolean; ask: Ask; })
 }
 
 const SLICES = ["#5865f2", "#eb459e", "#57f287", "#fee75c", "#ed4245", "#9b59b6"];
-const wheelFace = `conic-gradient(${SLICES.map((c, i) => `${c} ${i * 60}deg ${(i + 1) * 60}deg`).join(", ")})`;
 
 export function WheelSection({ locked, ask }: { locked: boolean; ask: Ask; }) {
     const [turn, setTurn] = useState(0);
@@ -103,8 +104,8 @@ export function WheelSection({ locked, ask }: { locked: boolean; ask: Ask; }) {
 
     return (
         <Section title="Spin the wheel">
-            <div className="vc-voicebox-pointer">▼</div>
-            <div className="vc-voicebox-wheel" style={{ background: wheelFace, transform: `rotate(${turn}deg)` }} />
+            <div className="vc-voicebox-pointer" />
+            <div className="vc-voicebox-spinner" style={{ background: wheelFace(SLICES), transform: `rotate(${turn}deg)` }} />
             <Button variant="dangerSecondary" disabled={locked || spinning} onClick={spin}>Spin</Button>
             {result && (
                 <>
@@ -130,7 +131,7 @@ export function ProfileSection({ locked }: { locked: boolean; }) {
                 ))}
             </div>
             <Paragraph>Ladder: "strike: punishments". They stack, and the last step repeats. Choose from {PUNISHMENTS.join(", ")}.</Paragraph>
-            <TextInput value={penaltyLadder} disabled={locked} onChange={(v: string) => { settings.store.penaltyLadder = v; }} />
+            <TextInput aria-label="The penalty ladder" value={penaltyLadder} disabled={locked} onChange={(v: string) => { settings.store.penaltyLadder = v; }} />
             {!!bad.length && <Paragraph>Not understood: {bad.join("; ")}</Paragraph>}
         </Section>
     );
@@ -149,7 +150,7 @@ export function SafetySection({ state }: { state: GagState; }) {
     return (
         <Section title="Safeword and controls">
             <Paragraph>
-                Safeword: {state.safewordOff ? "switched OFF" : "on"}{state.safewordOff && safewordAvailable() ? " (working again because something broke)" : ""}.
+                Safeword: {state.safewordOff ? "switched off" : "on"}{state.safewordOff && safewordAvailable() ? " (working again because something broke)" : ""}.
                 {wearing ? " It can only be switched when you aren't gagged, restrained or collared." : ""}
             </Paragraph>
             {state.safewordOff
@@ -162,6 +163,7 @@ export function SafetySection({ state }: { state: GagState; }) {
                         locks your keyholders start. A lock then ends only by its timer, a keyholder, or the hard release
                         ({settings.store.hardReleaseHours} hours). Outside this app you can still use your phone or browser, or remove Vencord.
                         It comes back by itself if Voicebox breaks.
+                        {state.emergency ? " Your emergency code still works." : " Set an emergency code below first if you want a way out of your own."}
                     </Paragraph>
                     <div className="vc-voicebox-row">
                         <Button variant="dangerPrimary" disabled={wearing} onClick={() => change(false)}>I understand, switch it off</Button>
@@ -169,6 +171,7 @@ export function SafetySection({ state }: { state: GagState; }) {
                     </div>
                 </>
             )}
+            <EmergencyCode state={state} wearing={wearing} />
             <FormSwitch title="Tell my keyholders when I use my safeword" value={tellOnSafeword} hideBorder
                 onChange={v => { settings.store.tellOnSafeword = v; }} />
             <FormSwitch title="Keyholders can control me by reacting: 🤐 🔓 🔒 ⏱️ 🙈 🔇 ⬆️ ⬇️ ⚡ ❓ ⛓️ 👂 🧤 👁️ 🎭 🧥 💪 📵 🌑 🐕 🙋 📖 🤫, toys (🪄 🪶 🏓 🧊 🕯️ 🛑, with the Toys permission), and the board" value={reactionControls} hideBorder
@@ -178,6 +181,46 @@ export function SafetySection({ state }: { state: GagState; }) {
                 playSound("gag");
             }} />
         </Section>
+    );
+}
+
+/** Shown by the safeword button while that is switched off: the way out set up beforehand. */
+export function EmergencyExit() {
+    const [code, setCode] = useState("");
+    const use = () => {
+        const said = tryEmergency(code.trim());
+        setCode("");
+        notify(said);
+    };
+    return (
+        <div className="vc-voicebox-row">
+            <TextInput value={code} onChange={setCode} placeholder="Your emergency code" />
+            <Button size="small" variant="dangerSecondary" disabled={!code.trim()} onClick={use}>End everything</Button>
+        </div>
+    );
+}
+
+/** A code set while free, which ends everything once even with the safeword off. */
+function EmergencyCode({ state, wearing }: { state: GagState; wearing: boolean; }) {
+    const [draft, setDraft] = useState("");
+    const save = (code: string | undefined) => {
+        const problem = setEmergencyCode(code);
+        notify(problem ?? (code ? "Emergency code set. Write it down: it can't be shown again." : "Emergency code removed."), problem ? "critical" : "success");
+        if (!problem) setDraft("");
+    };
+    return (
+        <>
+            <Paragraph>
+                Emergency code: {state.emergency ? "set" : "none yet"}. A code ends everything at once, a steel collar too, even with your safeword off.
+                Type !safeword and the code, or enter it at the top of this panel. It works once.
+                {wearing ? " It can only be changed when you aren't gagged, restrained or collared." : ""}
+            </Paragraph>
+            {!wearing && <div className="vc-voicebox-row">
+                <TextInput value={draft} onChange={setDraft} placeholder={`${state.emergency ? "A new code" : "A code"}: ${CODE_HINT}`} />
+                <Button size="small" variant="secondary" disabled={!draft.trim()} onClick={() => save(draft.trim())}>{state.emergency ? "Change the code" : "Set the code"}</Button>
+                {state.emergency && <Button size="small" variant="secondary" onClick={() => save(undefined)}>Remove the code</Button>}
+            </div>}
+        </>
     );
 }
 

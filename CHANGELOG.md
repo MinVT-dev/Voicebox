@@ -2,6 +2,48 @@
 
 Newest first. What the plugin does today is in the [README](README.md).
 
+## V10.4
+
+- **Emergency code:** for when the safeword is switched off. Set one beforehand in the panel, under Safety. Then
+  `!safeword your-code`, `/safeword` with the code, or the box at the top of the panel ends everything at once, a steel
+  collar too, also from your phone. It works once. Only a hash of it is kept, and a code typed on your PC is never sent.
+  Five wrong tries mean a wait of 30 seconds, never longer.
+- **Rules for some places and times:** `!onlyif here !slow 30`, `!onlyif server mon-fri 21:00-23:00 !ending Miss`,
+  `!onlyif dm !title Sir`. `!onlyif` lists them, `!onlyif off 2` removes one. They work with forbidden words, endings,
+  openings, slow mode, a word limit, protocols, titles, an emoji and a sign-off, and need the Rules permission.
+- **Why was that blocked?** A note appears beside the message. Press it, or type `!why`, to read which rule it was, who
+  set it, when it ends, and whether your safeword ends it.
+- **Roles:** Caretaker, Trainer and Owner set everything a keyholder may do in one go: buttons on the Keys tab, the
+  right-click menu, or `!permit trainer`. Single permissions can still be changed after.
+- **Welcome card:** `!keyholder welcome`, or a button on the Keys tab, sends a keyholder one message with what they may do,
+  how to start, and how a lock can end.
+- **Hotkeys:** up to 12 key combinations for your own commands and macros, in the My side tab. A press runs the same checks as
+  typing. Gloves stop them, except `!safeword` and `!toy stop`.
+- **Style packs:** gags and colour themes from a file, up to 8 packs. A pack holds letters, noises and colours, never code,
+  and one with anything wrong in it is not added. Your own custom gag can be saved as one. The format is in
+  [PACKS.md](PACKS.md).
+- **Calm mode:** one switch for no flashing, shaking, moving pictures or sounds from the plugin. What you wear still works.
+- **Labels:** every choice and number in the panel has a name a screen reader can say.
+- **A new look:** a logo, and a chat bar icon that says how you are by its shape: an empty speech bubble when you're free, an open
+  lock when you're gagged, a shut one when you're locked. Everything drawn on your avatar, the big pictures when something goes
+  on, the wheel, the ID badge, the pointers and the ice, candle and wand effects are redrawn. They are still drawn by the plugin
+  itself: no picture files are loaded.
+- **All settings:** the groups are folded until you open one or search.
+- **One broken part stays one broken part:** when a Discord update breaks something, that part is left off, tried again every
+  ten minutes, and you are told which. The rest goes on, and a lock's clock always runs. A damaged save is repaired at the
+  start instead of stopping the plugin.
+
+**Fixed**
+
+- A lock could outlive its hard release when something else in the plugin failed.
+- Typing `!rank @somebody` for another bot made them a wearer, and the link then wrote to them. Now only an answer from their
+  plugin does. A plugin that leaves two automatic questions unanswered is asked only when you press the button.
+- A lock that was only counting down was sent to every keyholder each minute.
+- The safeword now comes back when the check on what leaves your PC fails, not only the check on what you type.
+- Mystery and ice locks no longer show their time on some cards or over the link.
+- Words inside `!at`, `!when` and `!naming` could get past a gag.
+- The wheel in the Locks tab was in the wrong place, and the ID badge had the plugin's old name.
+
 ## V10.3.1
 
 - **Version nudge:** every link message says which version sent it. The keyholder dashboard and the Keys tab say when

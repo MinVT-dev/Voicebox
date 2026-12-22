@@ -2,6 +2,7 @@
 // Voicebox tests: bundles the real plugin against stand-in Discord modules.
 // Run from the plugin folder: node tests/run.mjs
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -150,6 +151,23 @@ export * as peer from "${plugdir}/core/peer.ts";
 export * as peerRt from "${plugdir}/peer.ts";
 export * as update from "${plugdir}/core/update.ts";
 export * as adapt from "${plugdir}/core/adapt.ts";
+export * as heal from "${plugdir}/core/heal.ts";
+export * as backupCore from "${plugdir}/core/backup.ts";
+export * as emergency from "${plugdir}/core/emergency.ts";
+export * as logo from "${plugdir}/core/logo.ts";
+export * as screenCore from "${plugdir}/core/screen.ts";
+export * as looksCore from "${plugdir}/core/looks.ts";
+export * as condRules from "${plugdir}/core/condRules.ts";
+export * as roles from "${plugdir}/core/roles.ts";
+export * as welcome from "${plugdir}/core/welcome.ts";
+export * as hotkeys from "${plugdir}/core/hotkeys.ts";
+export * as styles from "${plugdir}/core/packs.ts";
+export * as packsRt from "${plugdir}/packs.ts";
+export * as why from "${plugdir}/core/why.ts";
+export * as whyNote from "${plugdir}/whyNote.ts";
+export * as soundRt from "${plugdir}/sound.ts";
+export * as healRt from "${plugdir}/heal.ts";
+export * as repair from "${plugdir}/core/repair.ts";
 export * as report from "${plugdir}/core/report.ts";
 export * as readoutRt from "${plugdir}/readout.ts";
 export * as updateRt from "${plugdir}/update.ts";
@@ -244,7 +262,7 @@ Object.assign(globalThis, {
         hasFocus: () => globalThis.focused !== false,
         createElement: () => {
             const without = list => list.filter(e => e !== el);
-            const el = { textContent: "", style: {}, remove: () => { globalThis.elements = without(globalThis.elements); globalThis.styles = without(globalThis.styles); } };
+            const el = { textContent: "", style: {}, children: [], appendChild: child => void el.children.push(child), setAttribute: (name, value) => void (el[name] = value), remove: () => { globalThis.elements = without(globalThis.elements); globalThis.styles = without(globalThis.styles); } };
             return el;
         },
         head: { appendChild: el => globalThis.styles.push(el) },
@@ -266,7 +284,7 @@ Object.assign(globalThis, {
 });
 
 const m = await import("data:text/javascript;base64," + Buffer.from(bundle.outputFiles[0].text).toString("base64"));
-const { ownerRt, peer, peerRt, update, updateRt, adapt, report, readoutRt, life, scenes, extras, text, gags, commands,lock, actions, outgoing, network, types, penalties, events, templates, binding, phone, help, ownSettings, words, lag, calls, wardrobe, sealed, selfcheck, permits, pets, toys, toyTick, pastGag, dark, conduct, pieces, play, alerts, bp, pat, addonCore, setup, fmt, stats, queue, bundles, packs, preview, looks, companion, testPictures, liveCards, watchdogLine, conn, prof, addonRt, nativeSide, saveKeyholders, device,ToysTab, applyBackup, takeBackup, screenRules, runSelfCheck, drills, budget, collarArt, phoneActions, restraintsSync, extraCss, thinking, state, engine, plugin } = m;
+const { backupCore, logo, screenCore, looksCore, emergency, condRules, roles, welcome, hotkeys, styles, packsRt, why, whyNote, soundRt, heal, healRt, repair, ownerRt, peer, peerRt, update, updateRt, adapt, report, readoutRt, life, scenes, extras, text, gags, commands,lock, actions, outgoing, network, types, penalties, events, templates, binding, phone, help, ownSettings, words, lag, calls, wardrobe, sealed, selfcheck, permits, pets, toys, toyTick, pastGag, dark, conduct, pieces, play, alerts, bp, pat, addonCore, setup, fmt, stats, queue, bundles, packs, preview, looks, companion, testPictures, liveCards, watchdogLine, conn, prof, addonRt, nativeSide, saveKeyholders, device,ToysTab, applyBackup, takeBackup, screenRules, runSelfCheck, drills, budget, collarArt, phoneActions, restraintsSync, extraCss, thinking, state, engine, plugin } = m;
 
 // nothing checks for updates on its own while the tests run
 updateRt.updateTuning.firstMs = 1e9;
@@ -1794,7 +1812,7 @@ await test("every setting can be reached by name, with the right kind", () => {
     const elsewhere = ["collarPair", "panel", "lockTemplates", "wearers", "heldCollars", "keyholders", "presets", "keyholderNames", "keyholderColours", "macros", "state", "gaggedChannelsJson", "alertAccount",
         // how to reach a service is never set from a chat: addresses, keys, tokens and what was saved from them
         "addonNtfyServer", "addonNtfyTopic", "addonNtfyStatusTopic", "addonEmlaUser", "addonEmlaKey", "addonChasterToken", "addonHaUrl", "addonHaToken", "addonHaEntities", "addonHaNotify", "addonOpenShockToken", "addonOpenShockShocker",
-        "addonTally", "profileTests", "addonApis", "modes", "nicknames", "peerHelloAt", "peerVersions", "updateInfo", "starredSettings", "addonHaScenes"];
+        "addonTally", "profileTests", "addonApis", "modes", "nicknames", "peerHelloAt", "peerVersions", "peerSilent", "hotkeys", "stylePacks", "packTheme", "updateInfo", "starredSettings", "addonHaScenes"];
     const kinds = { BOOLEAN: "switch", NUMBER: "number", SLIDER: "number", SELECT: "choice", STRING: "words" };
     for (const [key, setting] of Object.entries(globalThis.def)) {
         if (elsewhere.includes(key)) continue;
@@ -3968,7 +3986,7 @@ await test("every new command is in the help, and every page still fits one mess
     assert.match(allOwnHelp(), /!struggle/);
     for (const page of [...pages, help.ownHelp(), ...types.HELP_TOPICS.map(topic => help.ownHelp(topic))])
         assert.ok(fmt.splitCard(page).every(part => part.length <= 2000), `${page.length}: ${page.slice(0, 60)}`);
-    assert.equal(types.VERSION, "10.3.1");
+    assert.equal(types.VERSION, "10.4");
     assert.ok(plugin.description.includes(`V${types.VERSION}.`), "the plugin list says the same version");
 });
 // ---- V5 batch F: self-check, log file and phone reactions ----
@@ -5161,7 +5179,7 @@ await test("v7: the panel's Toys page stops everything and takes a made toy away
     assert.equal(state.getState().customToys, undefined);
 });
 await test("v7: version, help page and your own help name the toys", () => {
-    assert.equal(types.VERSION, "10.3.1");
+    assert.equal(types.VERSION, "10.4");
     const page = help.ownHelp("toys");
     assert.ok(page.length < 2000, String(page.length));
     assert.match(page, /!toy stop/);
@@ -8434,9 +8452,9 @@ await test("v96: the watchdog's last restart and how to start it are known", () 
     assert.equal(t(undefined, NOW).hint, undefined);
 });
 await test("v97: the version is 9.7 everywhere it shows", () => {
-    assert.equal(types.VERSION, "10.3.1");
-    assert.ok(help.keyholderHelp(types.DEFAULT_PERMISSIONS).startsWith("**Voicebox V10.3.1**"));
-    assert.ok(plugin.description.includes("V10.3."));
+    assert.equal(types.VERSION, "10.4");
+    assert.ok(help.keyholderHelp(types.DEFAULT_PERMISSIONS).startsWith("**Voicebox V10.4**"));
+    assert.ok(plugin.description.includes("V10.4."));
 });
 await test("v96: counts read as 1 day and 2 days, with no (s) anywhere", () => {
     assert.deepEqual([fmt.plural(1, "day"), fmt.plural(2, "day"), fmt.plural(0, "day"), fmt.plural(1, "key", "keys")], ["1 day", "2 days", "0 days", "1 key"]);
@@ -8446,7 +8464,7 @@ await test("v96: counts read as 1 day and 2 days, with no (s) anywhere", () => {
 });
 await test("v96: your help comes in three pages, most used first, topics one per line", () => {
     const one = help.ownHelp();
-    assert.match(one, /^\*\*Voicebox V10\.3\.1\*\* · your commands/);
+    assert.match(one, /^\*\*Voicebox V10\.4\*\* · your commands/);
     assert.equal(one.split("\n").filter(l => l.startsWith("- ")).length, 8);
     assert.match(one, /-# Page 1 of 3 · `!help 2`/);
     const two = help.ownHelp(undefined, 2);
@@ -8571,7 +8589,7 @@ await test("v96: a mystery box draws common or rare pieces, and says which only 
 });
 await test("v96: what's new is a card anyone may ask for", () => {
     const out = run(types.emptyState(), "!whatsnew", holder());
-    assert.match(out.reply, /^\*\*What's new in V10.3.1\*\*\n- /);
+    assert.match(out.reply, /^\*\*What's new in V10.4\*\*\n- /);
 });
 await test("v96: your pet accessories are yours to choose per pet", () => {
     assert.deepEqual(looks.petAccessoriesFor("kitten=ears,bell; puppy=tail", "kitten"), ["ears", "bell"]);
@@ -8994,11 +9012,12 @@ const paired = () => run(run(locked(), "!collar steel 2d", A, cfg).state, "!coow
 const seq = values => { let i = 0; return () => values[i++ % values.length]; };
 const SUN = NOW + ((7 - new Date(NOW).getDay()) % 7) * types.DAY;
 await test("v10: the version and the whatsnew card", () => {
-    assert.equal(types.VERSION, "10.3.1");
+    assert.equal(types.VERSION, "10.4");
     const card = run(types.emptyState(), "!whatsnew").reply;
-    assert.match(card, /V10.3/);
-    for (const word of ["group chat", "Gag of the day", "Wearing in", "Setup codes", "problem report"]) assert.ok(card.includes(word), word);
+    assert.match(card, /V10\.4/);
+    for (const word of ["Emergency code", "!onlyif", "!why", "Roles", "Hotkeys", "Style packs", "Calm mode"]) assert.ok(card.includes(word), word);
     const all = run(types.emptyState(), "!whatsnew all").reply;
+    for (const word of ["V10.3.1", "group chat", "Gag of the day", "Wearing in", "Setup codes", "problem report"]) assert.ok(all.includes(word), word);
     assert.ok(all.includes("V10.2") && all.includes("UPDATING.md") && all.includes("V10.1") && all.includes("!whisper") && all.includes("V10.0") && all.includes("!scene") && all.includes("V9.9") && all.includes("V7") && all.length > card.length);
     assert.ok(fmt.splitCard(all).every(part => part.length <= 1900));
 });
@@ -11059,6 +11078,717 @@ await test("v1031: the plugin's own report and readout work, and hold no value y
     assert.ok(peerRt.activeTimers() >= 0);
     globalThis.store.forbiddenWords = "";
     linkEnd();
+});
+
+// ---- V10.4: one broken part never takes the rest with it ----
+await test("v104: a part that keeps failing is left off alone, told once, and comes back when it works", () => {
+    const said = [];
+    const healer = heal.createHealer({ onError: label => said.push(`error ${label}`), onOff: label => said.push(`off ${label}`), onBack: label => said.push(`back ${label}`) });
+    let broken = true;
+    let ran = 0;
+    const work = () => { ran++; if (broken) throw new TypeError("x is not a function"); return "fine"; };
+    for (let i = 0; i < 10; i++) assert.equal(healer.run("Ears", work, NOW), undefined);
+    assert.equal(ran, heal.FAIL_LIMIT, "left off after a few failures");
+    assert.deepEqual(said, ["error Ears", "error Ears", "error Ears", "off Ears"]);
+    assert.deepEqual(healer.faults(), [{ label: "Ears", error: "TypeError: x is not a function", retryAt: NOW + heal.RETRY_MS }]);
+    assert.equal(healer.run("Camera", () => 1, NOW), 1, "the others carry on");
+    // still broken when it is tried again: it isn't told a second time
+    healer.run("Ears", work, NOW + heal.RETRY_MS);
+    assert.equal(ran, heal.FAIL_LIMIT + 1);
+    assert.equal(said.length, 4);
+    broken = false;
+    healer.wake();
+    assert.equal(healer.run("Ears", work, NOW + heal.RETRY_MS + 1), "fine");
+    assert.equal(said.at(-1), "back Ears");
+    assert.deepEqual(healer.faults(), []);
+    broken = true;
+    ran = 0;
+    for (let i = 0; i < 10; i++) healer.run("Clock", work, NOW, true);
+    assert.equal(ran, 10, "what has to be tried every time is");
+});
+await test("v104: an error's own words are only repeated when JavaScript wrote them", () => {
+    assert.equal(heal.errorLine(new TypeError("a.b is not a function")), "TypeError: a.b is not a function");
+    assert.equal(heal.errorLine(new SyntaxError("Unexpected token 'my secret'")), "SyntaxError");
+    assert.equal(heal.errorLine(new Error("my secret")), "Error");
+    assert.equal(heal.errorLine(undefined), "Error");
+});
+await test("v104: the plain clock counts down and ends a lock, whatever else is wrong with the state", () => {
+    const s = { ...locked({ durationMs: 10 * MINUTE }), log: null, queued: {}, timed: {}, collar: "7", collarStart: NOW };
+    const later = lock.plainTick(s, NOW + MINUTE, MINUTE);
+    assert.equal(later.lock.remainingMs, 9 * MINUTE);
+    const over = lock.plainTick(s, NOW + HOUR, HOUR);
+    assert.equal(over.lock, null);
+    assert.ok(over.released.includes("L1"));
+    assert.equal(over.collar, "7", "a collar stays when a lock ends, as always");
+    assert.equal(lock.plainTick({ ...s, lock: { ...s.lock, remainingMs: null } }, s.lock.hardReleaseAt, 0).lock, null, "and the hard release holds without a timer");
+    assert.equal(lock.plainTick(types.emptyState(), NOW, 0).lock, null);
+});
+/** a lock that is due the moment the plugin starts, with one of Discord's parts broken */
+const dueLock = () => ({ ...types.emptyState(), safewordOff: true, lock: { ...liveLock({ noSafeword: true }), remainingMs: 1, hardReleaseAt: Date.now() + 15 }, restraints: { ...types.noRestraints(), mitts: true } });
+await test("v104: a lock ends on time although a call Discord changed breaks the beat", async () => {
+    await unattended();
+    plugin.stop();
+    const { muted, call } = globalThis;
+    globalThis.call = "100";
+    Object.defineProperty(globalThis, "muted", { configurable: true, get() { throw new TypeError("isSelfMute is not a function"); } });
+    globalThis.db.delete("Voicebox_lock");
+    globalThis.store.state = { ...dueLock(), lock: { ...dueLock().lock, hardReleaseAt: Date.now() + 40 } };
+    try {
+        await plugin.start();
+        assert.ok(state.getState().lock, "still running at the start");
+        await pause(60);
+        plugin.stop();
+        await plugin.start();
+        assert.equal(state.getState().lock, null, "the hard release holds");
+        assert.equal(state.getState().restraints.mitts, false);
+    } finally {
+        Object.defineProperty(globalThis, "muted", { configurable: true, writable: true, value: muted });
+        globalThis.call = call;
+    }
+});
+await test("v104: the beat reaches the lock's clock past a step that throws", async () => {
+    await unattended();
+    const { muted, call } = globalThis;
+    globalThis.call = "100";
+    Object.defineProperty(globalThis, "muted", { configurable: true, get() { throw new TypeError("isSelfMute is not a function"); } });
+    const real = globalThis.setInterval;
+    const beats = [];
+    globalThis.setInterval = (fn, ms) => { if (ms === 10_000) beats.push(fn); return real(() => {}, 1e8); };
+    try {
+        plugin.stop();
+        await plugin.start();
+        // the lock runs out while the plugin is running
+        state.setState({ ...types.emptyState(), safewordOff: true, lock: { ...liveLock({ noSafeword: true }), hardReleaseAt: Date.now() - 1 }, restraints: { ...types.noRestraints(), mitts: true } });
+        globalThis.errors.length = 0;
+        beats.at(-1)();
+        assert.equal(state.getState().lock, null, "ended although the voice step before it failed");
+        assert.ok(globalThis.errors.some(e => /Voice and screen time failed/.test(e[0])), "and the failure is written down");
+        beats.at(-1)(); beats.at(-1)(); beats.at(-1)();
+        assert.ok(globalThis.alerts.includes("Voicebox: Something stopped working"), "you are told");
+        assert.ok(healRt.faults().some(f => f.label === "Voice and screen time"));
+        assert.ok(readoutRt.problemReport().includes("FAIL Voice and screen time"), "it is in the problem report");
+    } finally {
+        globalThis.setInterval = real;
+        Object.defineProperty(globalThis, "muted", { configurable: true, writable: true, value: muted });
+        globalThis.call = call;
+        healRt.clearParts();
+    }
+});
+await test("v104: one listener that fails doesn't keep a change from the others", () => {
+    const heard = [];
+    const stops = [state.subscribe(() => { throw new Error("no"); }), state.subscribe(next => heard.push(next))];
+    const next = { ...types.emptyState(), petName: "Kit" };
+    state.setState(next);
+    stops.forEach(stop => stop());
+    assert.deepEqual(heard, [next]);
+    state.setState(types.emptyState());
+});
+await test("v104: a safeword clears the screen although one thing can't be taken off", async () => {
+    await unattended();
+    state.setState({ ...types.emptyState(), restraints: { ...types.noRestraints(), blindfold: true } });
+    const { volume } = globalThis;
+    Object.defineProperty(globalThis, "volume", { configurable: true, get() { throw new TypeError("getOutputVolume is not a function"); } });
+    try {
+        engine.safeword();
+        assert.ok(!globalThis.classes["vc-voicebox-blindfold"] && !globalThis.classes["vc-voicebox-dark"]);
+        assert.equal(state.getState().restraints.blindfold, false);
+        assert.ok(!globalThis.elements.some(e => e.className === "vc-voicebox-darkness"), "the black comes off");
+    } finally {
+        Object.defineProperty(globalThis, "volume", { configurable: true, writable: true, value: volume });
+        healRt.clearParts();
+    }
+});
+
+// ---- V10.4: a damaged save ----
+await test("v104: a whole state comes back from the repair as it was", () => {
+    for (const s of [types.emptyState(), locked(), lookedAt(), { ...locked(), petName: "Kit", queued: [{ id: "a", by: "7", line: "!gag", at: NOW }] }]) {
+        const fixed = repair.repairState(s, NOW);
+        assert.deepEqual(fixed.dropped, []);
+        assert.deepEqual(fixed.state, s);
+    }
+});
+await test("v104: only what nothing can run on is left out", () => {
+    const good = { petName: "Kit", ringsFilled: 3, moods: [{ at: NOW, n: 4 }] };
+    for (const [key, value] of Object.entries({ timed: {}, queued: {}, orders: "x", toys: {}, swaps: [null], month: {} })) {
+        const fixed = repair.repairState({ ...types.emptyState(), ...good, [key]: value }, NOW);
+        assert.deepEqual(fixed.dropped, [key], key);
+        assert.ok(repair.works(fixed.state, NOW), key);
+        assert.deepEqual([fixed.state.petName, fixed.state.ringsFilled, fixed.state.moods.length], ["Kit", 3, 1], `${key}: the rest stays`);
+    }
+    const gags = repair.repairState({ ...types.emptyState(), soft: [null, { layers: ["ball"] }, ...gagged().soft] }, NOW);
+    assert.deepEqual([gags.state.soft.length, gags.dropped], [1, ["soft"]], "one damaged gag doesn't take the others");
+    assert.deepEqual(repair.repairState({ ...types.emptyState(), restraints: null, log: null, released: "x" }, NOW).state, types.emptyState());
+    const held = { ...locked(), queued: {} };
+    assert.ok(repair.repairState(held, NOW).state.lock, "a lock is kept when something else was damaged");
+});
+await test("v104: a lock with damaged rules still gags instead of stopping every message", () => {
+    const damaged = lock.sanitizeLock({ ...locked().lock, rules: {} }, NOW);
+    assert.deepEqual(damaged.rules.forbidden, []);
+    assert.equal(out({ ...types.emptyState(), lock: damaged }, "hello there").action, "gag");
+});
+await test("v104: starting on a damaged save says so, and everything runs", async () => {
+    await unattended();
+    plugin.stop();
+    globalThis.db.delete("Voicebox_lock");
+    globalThis.store.state = { ...types.emptyState(), petName: "Kit", timed: [null], soft: [null] };
+    globalThis.alerts.length = 0;
+    await plugin.start();
+    assert.ok(globalThis.alerts.includes("Voicebox: Saved data repaired"));
+    assert.equal(state.getState().petName, "Kit");
+    const { msg } = await type("hello there");
+    assert.equal(msg.content, "hello there", "nothing is worn, so nothing is stopped");
+    state.setState(types.emptyState());
+});
+
+// ---- V10.4: the safeword comes back when the second net fails ----
+await test("v104: a check that fails on the network side brings the safeword back too", async () => {
+    await unattended();
+    state.setState({ ...types.emptyState(), safewordOff: true, lock: liveLock({ noSafeword: true }) });
+    assert.equal(engine.safewordAvailable(), false);
+    const real = globalThis.channels[100];
+    Object.defineProperty(globalThis.channels, 100, { configurable: true, enumerable: true, get() { throw new Error("Discord changed"); } });
+    try {
+        await assert.rejects(globalThis.rest.post({ url: "/channels/100/threads", body: { name: "t", message: { content: "hello there" } } }));
+    } finally {
+        Object.defineProperty(globalThis.channels, 100, { configurable: true, enumerable: true, writable: true, value: real });
+    }
+    assert.equal(engine.safewordAvailable(), true);
+    engine.safeword();
+    assert.equal(state.getState().lock, null);
+    await unattended();
+});
+await test("v104: a status changed by hand during a lock that blocks it is put back", async () => {
+    await unattended();
+    globalThis.customStatus = { text: "just me" };
+    state.setState({ ...types.emptyState(), lock: liveLock({ level: "helpless", blockers: ["profile"] }) });
+    await pause(20);
+    globalThis.customStatus = { text: "let me out" };
+    plugin.flux.USER_SETTINGS_PROTO_UPDATE();
+    await pause(340);
+    assert.equal(globalThis.customStatus.text, "just me");
+    state.setState(types.emptyState());
+    await pause(20);
+});
+
+// ---- V10.4: times that aren't told ----
+await test("v104: a mystery lock and an ice lock keep their time on every card", () => {
+    for (const [padlock, share] of [["mystery", false], ["ice", true]]) {
+        const s = locked({ padlock, durationMs: 95 * MINUTE });
+        const told = [help.oneLine(s, here, NOW), help.statusCard(s, here, NOW), help.todayCard(s, NOW), help.rulesCard(s, NOW), help.badgeText(s, NOW), stats.calendarCard(stats.upcoming(s, NOW), NOW)].join("\n");
+        assert.ok(!told.includes("1h 35m") && !told.includes(`<t:${Math.round((NOW + 95 * MINUTE) / 1000)}`), `${padlock}: ${told}`);
+        assert.match(help.oneLine(s, here, NOW), /time hidden/);
+        assert.equal(/\*\*Progress\*\*/.test(help.statusCard(s, here, NOW)), share, "only ice shows how far it has come");
+        assert.equal(companion.badgeOf(s, NOW, "Kit", "", types.noRestraints()).lock, "hidden");
+        const look = peer.lookOf(s, NOW, "everything");
+        assert.deepEqual([look.x, look.h], [undefined, 1], "nor does the link tell it");
+        assert.match(peer.lookSummary(peer.cleanLook(look), NOW), /locked, time hidden/);
+    }
+    assert.match(help.oneLine(locked({ durationMs: 95 * MINUTE }), here, NOW), /1h 35m/, "an ordinary timer is told as before");
+});
+await test("v104: the ID badge says what it is, and no days in a collar that isn't there", () => {
+    const text = badge => decodeURIComponent(companion.badgeImage(badge));
+    const free = text(companion.badgeOf(types.emptyState(), NOW, "Kit", "", types.noRestraints()));
+    assert.ok(free.includes("VOICEBOX ID") && !free.includes("in this collar"));
+    assert.ok(text(companion.badgeOf({ ...types.emptyState(), collar: "7" }, NOW, "Kit", "boss", types.noRestraints())).includes("0 days in this collar"));
+});
+
+// ---- V10.4: words inside a waiting command ----
+await test("v104: words in !at, !when and !naming count as said, so they never pass a gag", async () => {
+    for (const line of ["!at 30m !order meet me at five", "!when strikes 3 !order meet me at five"]) assert.equal(parsedLine(line).command.text, "meet me at five", line);
+    assert.equal(parsedLine("!at 30m !gag ball").command.text, undefined, "a command without words still goes as it is");
+    assert.equal(out(locked(), "!at 30m !order meet me at five").action, "gag");
+    assert.equal(out(locked(), "!at 30m !gag ball").action, "pass");
+    assert.equal(out(locked(), "!naming meet me later").action, "gag");
+});
+
+// ---- V10.4: the link is quiet ----
+await test("v104: a lock that only counts down is not news", () => {
+    const at = (minutes, extra = {}) => peer.sentLookOf(peer.lookOf({ ...locked({ durationMs: 60 * MINUTE }), ...extra, lock: { ...locked().lock, remainingMs: (60 - minutes) * MINUTE } }, NOW, "everything"), NOW + minutes * MINUTE);
+    const first = at(0);
+    assert.equal(peer.isNews(undefined, first), true);
+    for (const minutes of [1, 10, 45]) assert.equal(peer.isNews(first, at(minutes)), false, `${minutes} minutes on`);
+    const added = peer.sentLookOf(peer.lookOf({ ...locked(), lock: { ...locked().lock, remainingMs: 80 * MINUTE } }, NOW, "everything"), NOW);
+    assert.equal(peer.isNews(first, added), true, "time added is");
+    assert.equal(peer.isNews(first, at(1, { restraints: { ...types.noRestraints(), hood: true } })), true, "and so is a new piece");
+    assert.match(peer.lookSummary({ x: 60 }, NOW + 20 * MINUTE, NOW), /locked, 40 min left/, "the other side counts down by itself");
+});
+await test("v104: a timed lock sends a keyholder its look once, not every minute", async () => {
+    await linkSetup();
+    state.setState({ ...types.emptyState(), lock: liveLock({ durationMs: 60 * MINUTE }) });
+    linkFrom("7", { t: "ask", id: "t1" });
+    await pause(30);
+    assert.equal(framesIn("900").length, 1);
+    for (let i = 1; i <= 3; i++) {
+        const now = state.getState();
+        state.setState({ ...now, lock: { ...now.lock, remainingMs: (60 - i) * MINUTE } });
+        await pause(12);
+    }
+    assert.equal(framesIn("900").length, 1, "counting down is not sent");
+    linkEnd();
+    state.setState(types.emptyState());
+});
+await test("v104: another bot's command makes nobody a wearer, and their plugin's answer does", async () => {
+    await linkSetup();
+    globalThis.store.ownCommands = true;
+    fromPhone("!rank <@8>", { mentions: [{ id: "8" }] });
+    const asked = String(id);
+    assert.deepEqual(globalThis.store.wearers, {});
+    plugin.flux.MESSAGE_CREATE({ message: { id: String(++id), channel_id: "100", content: "just chatting", author: { id: "8" }, type: 0 } });
+    await pause(20);
+    assert.equal(postsTo("910").length, 0, "nobody is written to");
+    const replyFrom = content => plugin.flux.MESSAGE_CREATE({ message: { id: String(++id), channel_id: "100", content, author: { id: "8" }, type: 19, message_reference: { message_id: asked } } });
+    replyFrom("nice rank");
+    assert.deepEqual(globalThis.store.wearers, {}, "somebody's own reply isn't an answer of the plugin");
+    replyFrom("✅ Gagged with ball.");
+    assert.deepEqual(Object.keys(globalThis.store.wearers), ["8"]);
+    linkEnd();
+});
+await test("v104: a plugin that never answers is only asked by the button after two tries", async () => {
+    await linkSetup();
+    globalThis.store.peerSilent = {};
+    peerRt.peerTuning.answerWaitMs = 5;
+    globalThis.store.wearers = { 8: Date.now() };
+    const chat = () => plugin.flux.MESSAGE_CREATE({ message: { id: String(++id), channel_id: "100", content: "hi", author: { id: "8" }, type: 0 } });
+    for (let i = 0; i < 5; i++) {
+        peerRt.stopPeer();
+        peerRt.startPeer();
+        chat();
+        await pause(25);
+    }
+    assert.equal(framesIn("910").filter(f => f.t === "ask").length, peer.SILENT_LIMIT);
+    peerRt.askLook("8", true);
+    await pause(25);
+    assert.equal(framesIn("910").filter(f => f.t === "ask").length, peer.SILENT_LIMIT + 1, "the button still asks");
+    linkFrom("8", { t: "look", id: "", look: null }, "910");
+    assert.deepEqual(globalThis.store.peerSilent, {}, "hearing from them starts it afresh");
+    globalThis.store.wearers = {};
+    linkEnd();
+});
+
+// ---- V10.4: the emergency code ----
+await test("v104: an emergency code is only kept as a hash, and only set while free", () => {
+    const set = emergency.setEmergency(types.emptyState(), "blue-lantern-7", "salt", NOW).state;
+    assert.ok(!JSON.stringify(set).includes("lantern"));
+    assert.equal(emergency.setEmergency(locked(), "blue-lantern-7", "salt", NOW).reason, emergency.EMERGENCY_HELD);
+    assert.equal(emergency.setEmergency(set, undefined, "salt", NOW).state.emergency, undefined);
+    for (const bad of ["short", "has space in it", "x".repeat(33), "no!signs!"]) assert.match(emergency.setEmergency(types.emptyState(), bad, "s", NOW).reason, /6 to 32/, bad);
+    assert.equal(emergency.codeIn("!safeword Blue-Lantern-7"), "Blue-Lantern-7");
+    for (const line of ["!safeword", "!safeword two words here", "!safeword off", "safeword blue-lantern"]) assert.equal(emergency.codeIn(line), undefined, line);
+});
+await test("v104: the right code ends everything once, a steel collar too, and switches the safeword on", () => {
+    const held = { ...locked({ noSafeword: true }), collar: "7", collarLevel: "steel", safewordOff: true, restraints: wearingAll("hood", "mitts"), emergency: emergency.setEmergency(types.emptyState(), "blue-lantern-7", "salt", NOW).state.emergency };
+    const used = emergency.useEmergency(held, "BLUE-lantern-7", NOW);
+    assert.equal(used.ok, true, "capitals don't matter when you're in a hurry");
+    assert.deepEqual([used.state.lock, used.state.collar, used.state.emergency, used.state.safewordOff, used.state.restraints.hood], [null, undefined, undefined, undefined, false]);
+    assert.equal(emergency.useEmergency(used.state, "blue-lantern-7", NOW).ok, false, "it works once");
+});
+await test("v104: wrong codes wait a little after five, and never lock the way out for good", () => {
+    let s = { ...locked({ noSafeword: true }), emergency: emergency.setEmergency(types.emptyState(), "blue-lantern-7", "salt", NOW).state.emergency };
+    for (let i = 0; i < 5; i++) s = emergency.useEmergency(s, "wrong-code", NOW).state;
+    assert.match(emergency.useEmergency(s, "blue-lantern-7", NOW).reason, /Try again in/);
+    assert.equal(emergency.useEmergency(s, "blue-lantern-7", NOW + emergency.WAIT_MS).ok, true);
+});
+await test("v104: a typed code is never sent, right or wrong, and the right one lets you out", async () => {
+    await unattended();
+    state.setState(types.emptyState());
+    engine.setSafeword(false);
+    assert.equal(engine.setEmergencyCode("blue-lantern-7"), null);
+    state.setState({ ...state.getState(), lock: liveLock({ level: "helpless", noSafeword: true }) });
+    assert.equal(engine.safewordAvailable(), false);
+    sent.length = 0;
+    assert.equal((await type("!safeword")).result.cancel, true);
+    assert.ok(state.getState().lock, "the safeword itself is still off");
+    assert.equal((await type("!safeword nonsense-words")).result.cancel, true);
+    assert.ok(state.getState().lock);
+    assert.equal((await type("!safeword blue-lantern-7")).result.cancel, true);
+    assert.equal(state.getState().lock, null);
+    assert.equal(sent.length, 0);
+    assert.equal(engine.safewordAvailable(), true);
+});
+await test("v104: a code sent from the phone works there too", async () => {
+    await unattended();
+    state.setState(types.emptyState());
+    engine.setSafeword(false);
+    engine.setEmergencyCode("blue-lantern-7");
+    state.setState({ ...state.getState(), lock: liveLock({ noSafeword: true }) });
+    fromPhone("!safeword blue-lantern-7", { channel_id: "900" });
+    await wait();
+    assert.equal(state.getState().lock, null);
+    assert.match(answers("900").at(-1), /everything is released/);
+});
+await test("v104: with the safeword on, words after it are still the safeword; !safeword off isn't", async () => {
+    await unattended();
+    state.setState({ ...types.emptyState(), lock: liveLock() });
+    assert.equal(engine.codedSafeword("!safeword off"), null);
+    assert.ok(state.getState().lock);
+    await type("!safeword please");
+    assert.equal(state.getState().lock, null);
+    state.setState({ ...types.emptyState(), safewordOff: true });
+    engine.setEmergencyCode("blue-lantern-7");
+    assert.match(engine.tryEmergency("blue-lantern-7"), /kept/);
+    assert.ok(state.getState().emergency, "nothing was on, so it isn't used up");
+    state.setState(types.emptyState());
+});
+
+await test("v104: a code that can't be checked gives the safeword back, and still isn't sent", async () => {
+    await unattended();
+    state.setState({ ...types.emptyState(), safewordOff: true, emergency: { hash: "x", salt: { toString() { throw new Error("damaged"); } } }, lock: liveLock({ noSafeword: true }) });
+    sent.length = 0;
+    assert.equal((await type("!safeword blue-lantern-7\nplease")).result.cancel, true);
+    assert.equal(sent.length, 0);
+    assert.equal(engine.safewordAvailable(), true);
+    await type("!safeword");
+    assert.equal(state.getState().lock, null);
+    await unattended();
+    state.setState(types.emptyState());
+});
+
+// ---- V10.4: rules with conditions ----
+const withRules = (line, extra = {}) => run(extra.state ?? locked(), line, holder({ rules: true }), { newId: () => `r${Math.random()}`, ...extra });
+await test("v104: !onlyif reads a place, a chat or hours, and one rule", () => {
+    assert.deepEqual(parsedLine("!onlyif here !slow 30").command.onlyIf, { here: true });
+    assert.deepEqual(parsedLine("!onlyif server mon-fri 21:00-23:00 !ending Miss").command.onlyIf, { server: true, hours: "mon-fri 21:00-23:00" });
+    assert.deepEqual(parsedLine("!onlyif dm !title Sir").command.onlyIf, { dm: true });
+    assert.deepEqual(parsedLine("!onlyif <#123> !forbid no").command.onlyIf, { channelId: "123" });
+    assert.equal(parsedLine("!onlyif server !ending Miss").command.text, "Miss", "its words count as said");
+    assert.equal(parsedLine("!onlyif here !slow 30").command.text, undefined);
+    for (const bad of ["!onlyif !slow 30", "!onlyif here", "!onlyif here !gag", "!onlyif here !slow off", "!onlyif mon-fri !slow 30", "!onlyif here server !slow 30", "!onlyif sometimes !slow 30", "!onlyif here !ration 5", "!onlyif off all"])
+        assert.equal(parsedLine(bad).ok, false, bad);
+    assert.ok(!parsedLine("!at 30m !onlyif here !slow 30").ok, "here would mean somewhere else by then");
+});
+await test("v104: such a rule only counts where and when it says", () => {
+    const s = withRules("!onlyif here !slow 30").state;
+    const slow = (place, at = NOW, from = s) => events.effectiveRules(from, from.lock.rules, at, place).slowSeconds;
+    assert.deepEqual([slow(here), slow({ channelId: "999" }), slow({ channelId: "5", parentId: here.channelId })], [30, 0, 30], "a thread counts as its channel");
+    assert.equal(events.effectiveRules(s, s.lock.rules, NOW).slowSeconds, 0, "without a place it doesn't count at all");
+    const server = withRules("!onlyif server !slow 30").state;
+    assert.deepEqual([slow({ channelId: "9", guildId: here.guildId }, NOW, server), slow({ channelId: "9", guildId: "77" }, NOW, server)], [30, 0]);
+    const dm = withRules("!onlyif dm !slow 30").state;
+    assert.deepEqual([slow({ channelId: "900", dmWith: "7" }, NOW, dm), slow({ channelId: "901", dmWith: "8" }, NOW, dm)], [30, 0]);
+    const at = (hour, minute = 0) => new Date(2027, 0, 6, hour, minute).getTime();
+    const evening = withRules("!onlyif 21:00-23:00 !slow 30").state;
+    assert.deepEqual([slow(here, at(20, 59), evening), slow(here, at(21), evening), slow(here, at(23), evening)], [0, 30, 0]);
+});
+await test("v104: a rule for a place is enforced, and one that isn't here is not", () => {
+    const s = withRules("!onlyif here !ending Miss").state;
+    const missing = out(s, "hello there");
+    assert.equal(missing.action, "block");
+    assert.match(missing.reason, /Miss/);
+    assert.equal(out(s, "hello there", { place: { channelId: "999" } }).action, "gag");
+    const forbidden = withRules("!onlyif here !forbid please", { state: types.emptyState() }).state;
+    assert.equal(out(forbidden, "oh please").action, "block", "like other forbidden words it needs no gag");
+});
+await test("v104: these rules are listed, numbered and taken off by whoever may", () => {
+    let s = withRules("!onlyif here !slow 30").state;
+    s = withRules("!onlyif 21:00-23:00 !forbid secretword", { state: s }).state;
+    const list = withRules("!onlyif", { state: s }).reply;
+    assert.ok(list.includes("1. slow mode 30s, only in <#") && list.includes("2. 1 forbidden word, only at 21:00-23:00"), list);
+    assert.ok(!list.includes("secretword"), "nobody's words are repeated");
+    const other = { kind: "keyholder", id: "8", perms: { ...types.DEFAULT_PERMISSIONS, rules: true } };
+    assert.ok(run(s, "!onlyif off 1", other).refused, "not somebody else's");
+    assert.equal(withRules("!onlyif off 1", { state: s }).state.condRules.length, 1);
+    for (const line of ["!onlyif off 0", "!onlyif off 9"]) assert.ok(withRules(line, { state: s }).refused, line);
+    assert.equal(withRules("!onlyif off", { state: s }).state.condRules, undefined);
+    assert.equal(withRules("!clearrules", { state: s }).state.condRules, undefined);
+    assert.equal(lock.releaseEverything(s, NOW).condRules, undefined, "a release ends them");
+    assert.ok(run(locked(), "!onlyif here !slow 30", holder()).refused, "it takes the Rules permission");
+    for (let i = 0; i < 20; i++) s = withRules("!onlyif here !slow 30", { state: s }).state;
+    assert.equal(s.condRules.length, types.COND_LIMIT);
+    assert.match(help.rulesCard(s, NOW), /Only sometimes/);
+});
+await test("v104: a rule for some places is no way past your own gag, nor past a collar's holder", () => {
+    assert.match(pastGag.pastYourGag(locked(), parsedLine("!onlyif here !ending meet me at five").command, NOW), /only your keyholders/);
+    assert.equal(pastGag.pastYourGag(locked(), parsedLine("!onlyif here !slow 30").command, NOW), null);
+    const steel = { ...withRules("!onlyif here !slow 30", { state: { ...types.emptyState(), collar: "7", collarLevel: "steel" } }).state };
+    const other = { kind: "keyholder", id: "8", perms: { ...types.DEFAULT_PERMISSIONS, rules: true } };
+    assert.ok(!run(steel, "!onlyif here !slow 60", other).refused, "others may add");
+    assert.ok(run(steel, "!onlyif off", other).refused, "and not take off");
+});
+await test("v104: a rule of your own stays, and one of somebody who is no longer your keyholder goes", async () => {
+    await unattended();
+    state.setState(types.emptyState());
+    fromPhone("!onlyif here !slow 30");
+    await wait();
+    incoming("!onlyif here !slow 60", "7");
+    const mine = state.getState().condRules?.length;
+    globalThis.store.keyholders = { 7: { ...types.DEFAULT_PERMISSIONS, rules: true } };
+    incoming("!onlyif <@1> here !slow 60", "7");
+    assert.deepEqual([mine, state.getState().condRules.map(rule => rule.by)], [1, ["1", "7"]], "it takes the Rules permission");
+    globalThis.store.keyholders = {};
+    // starting runs the regular beat once
+    plugin.stop();
+    await plugin.start();
+    assert.deepEqual(state.getState().condRules.map(rule => rule.by), ["1"]);
+    state.setState(types.emptyState());
+});
+await test("v104: the older rule commands still do what they did", () => {
+    let s = locked();
+    for (const line of ["!forbid no", "!ending Miss", "!opening Yes", "!slow 30", "!wordlimit 10", "!ration 5", "!letters 500", "!title Sir", "!signoff m", "!protocol please"]) s = withRules(line, { state: s }).state;
+    assert.deepEqual({ ...s.keyRules }, { forbidden: ["no"], ending: "Miss", opening: "Yes", slowSeconds: 30, wordLimit: 10, ration: 5, letters: 500, title: "Sir", signoff: "m", protocol: ["please"] });
+    s = withRules("!unforbid no", { state: withRules("!ending off", { state: withRules("!protocol off", { state: s }).state }).state }).state;
+    assert.deepEqual([s.keyRules.forbidden, s.keyRules.ending, s.keyRules.protocol], [[], undefined, []]);
+});
+
+// ---- V10.4: why was this blocked ----
+const whyCtx = (s, extra = {}) => ({ state: s, place: here, now: NOW, curfew: "", name: id => id === "7" ? "boss" : id, safeword: true, ...extra });
+await test("v104: every reason the plugin gives for stopping something can be explained", () => {
+    const texts = /(["`])((?:(?!\1).)+)\1(?: : (["`])((?:(?!\3).)+)\3)?(?!, silent)/;
+    const given = new RegExp(`(?:\\breason: (?:[^\`{}?\\n]*\\? )?|\\breturn (?="Protocol)|\\b(?:brokeRule|blocked|onBlocked|block|stop)\\((?:[^\`(){}?\\n]*\\? )?)${texts.source}`, "g");
+    // what a keyholder is refused is said to them, so the engine counts only for what it blocks
+    const files = { "core/outgoing.ts": given, "core/speech.ts": given, "core/events.ts": given, "core/network.ts": given, "guard.ts": given, "restraints.ts": given, "hotkeys.ts": given, "engine.ts": new RegExp(`\\bblocked\\(${texts.source}`, "g") };
+    const reasons = Object.keys(outgoing.BLOCK_REASONS).flatMap(blocker => [true, false].map(locks => [outgoing.blockedBy(blocker, locks).reason, "a blocker"]));
+    for (const [file, pattern] of Object.entries(files)) {
+        const source = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
+        for (const m of source.matchAll(pattern))
+            for (const text of [m[2], m[4]]) if (/^[A-Z]/.test(text ?? "")) reasons.push([text.replace(/\$\{(?:[^{}]|\{[^{}]*\})*\}/g, "5"), file]);
+    }
+    assert.ok(reasons.length > 70, `only ${reasons.length} reasons were found, so this test looks in the wrong place`);
+    assert.deepEqual(reasons.filter(([reason]) => !why.isExplained(reason)), []);
+});
+await test("v104: an explanation names the rule, who set it, when it ends and what helps", () => {
+    const told = (reason, s, extra) => why.whyLines(why.whyBlocked(reason, whyCtx(s, extra)), true).join("\n");
+    const cornered = { ...types.emptyState(), timed: [{ type: "corner", until: NOW + 5 * MINUTE, source: "command" }] };
+    assert.equal(told("You're in the corner for another 5m.", cornered), "Rule: Corner time\nSet by: a command with a time\nEnds: in 5m\nYour safeword ends it at once.");
+    const placed = withRules("!onlyif here !slow 30").state;
+    assert.match(told("Slow mode: wait 12s.", placed), /Set by: boss, only in <#\d+>/);
+    assert.match(told("Curfew: you're silent until it ends.", types.emptyState(), { curfew: "00:00-23:59" }), /you, in your settings/);
+    assert.ok(!told("Curfew: you're silent until it ends.", types.emptyState(), { curfew: "00:00-23:59" }).includes("safeword"), "a setting of your own isn't ended by it");
+    const steel = { ...types.emptyState(), collar: "7", collarLevel: "steel", collarProof: true, collarUntil: NOW + HOUR };
+    assert.match(told("No pings: only your keyholders may be mentioned.", steel), /boss, with your collar[\s\S]*in 1h/);
+    assert.ok(!told("No pings: only your keyholders may be mentioned.", steel).includes("safeword"), "nor is a collar chosen to outlast it");
+    const mystery = locked({ padlock: "mystery", blockers: ["reactions"] });
+    assert.ok(!told("Your lock blocks reactions.", mystery).includes("30m"), "a time that isn't told stays untold");
+    assert.ok(!told("Something about my secret plan", locked()).includes("secret"), "words of yours are never repeated");
+});
+await test("v104: a blocked message offers to say why, and !why says it again", async () => {
+    await unattended();
+    state.setState({ ...types.emptyState(), restraints: { ...types.noRestraints(), silenced: true } });
+    whyNote.hideWhy();
+    assert.equal((await type("hello there")).result.cancel, true);
+    const note = globalThis.elements.find(e => e.className?.includes("vc-voicebox-why"));
+    assert.ok(note, "a note is on the screen");
+    const button = note.children.find(child => child.textContent === "Why was that blocked?");
+    button.onclick();
+    assert.match(note.textContent, /^Rule: Silenced\n/);
+    globalThis.local.length = 0;
+    fromPhone("!why", { nonce: await (async () => { plugin.flux.MESSAGE_CREATE({ optimistic: true, message: { id: "o1", channel_id: "100", content: "!why", nonce: "here1", author: { id: "1" }, type: 0 } }); return "here1"; })() });
+    await wait();
+    assert.match(globalThis.local.at(-1), /Why that was blocked[\s\S]*Silenced/);
+    whyNote.hideWhy();
+    assert.ok(!globalThis.elements.some(e => e.className?.includes("vc-voicebox-why")));
+    state.setState(types.emptyState());
+});
+
+// ---- V10.4: roles and the welcome card ----
+await test("v104: a role gives exactly what it says, and is recognised again", () => {
+    for (const name of roles.ROLE_NAMES) {
+        assert.equal(roles.roleOf(roles.rolePermissions(name)), name);
+        assert.deepEqual(Object.keys(roles.rolePermissions(name)).sort(), [...types.PERMISSION_NAMES].sort());
+        assert.ok(roles.rolePermissions(name).release, "every role can let you out");
+    }
+    assert.equal(roles.rolePermissions("caretaker").punish, false);
+    assert.equal(roles.rolePermissions("trainer").helpless, false);
+    assert.equal(roles.roleOf(types.DEFAULT_PERMISSIONS), undefined);
+    assert.equal(parsedLine("!permit trainer <@7>").command.role, "trainer");
+    for (const bad of ["!permit trainer gag", "!revoke trainer", "!permit boss"]) assert.equal(parsedLine(bad).ok, false, bad);
+});
+await test("v104: !permit with a role replaces what they could do, and !keyholder welcome greets them", async () => {
+    await unattended();
+    state.setState(types.emptyState());
+    globalThis.store.keyholders = { 7: { ...types.DEFAULT_PERMISSIONS, helpless: true, toys: true } };
+    fromPhone("!permit trainer", { channel_id: "900" });
+    await wait();
+    assert.deepEqual({ ...globalThis.store.keyholders[7] }, roles.rolePermissions("trainer"));
+    assert.match(answers("900").at(-1), /Trainer role/);
+    const before = answers("900").length;
+    const { ok } = ownerRt.sendWelcome("7");
+    await wait();
+    assert.ok(ok);
+    assert.match(answers("900")[before], /^\*\*Welcome, keyholder\*\*/);
+    assert.equal(ownerRt.sendWelcome("55").ok, false);
+});
+await test("v104: the welcome card fits one message, and only offers what they may do", () => {
+    for (const perms of [types.DEFAULT_PERMISSIONS, help.EVERY_PERMISSION, ...roles.ROLE_NAMES.map(roles.rolePermissions)]) {
+        const card = welcome.welcomeCard(perms, { safeword: false, hardReleaseHours: 24 });
+        assert.ok(card.length < 1900, String(card.length));
+        for (const [, line] of card.matchAll(/`(![^`]+)`/g)) {
+            const parsed = parsedLine(line);
+            assert.ok(parsed.ok, line);
+            if (!["!config"].includes(line)) assert.ok(!/don't have the/.test(run(locked(), line, holder(perms)).reply), `${line} is something they may do`);
+        }
+    }
+    const quiet = welcome.welcomeCard(types.DEFAULT_PERMISSIONS, { safeword: false, hardReleaseHours: 1 });
+    assert.match(quiet, /safeword is off/);
+    assert.match(quiet, /after 1 hour at the latest/);
+    assert.ok(!quiet.includes("!lock"));
+});
+
+// ---- V10.4: calm mode ----
+await test("v104: calm mode stops our sounds, flashes and shaking, and nothing else", async () => {
+    await unattended();
+    Object.assign(globalThis.store, { soundEffects: true, calmMode: false, putOnMotion: true });
+    const played = () => { const before = globalThis.AudioContext; let n = 0; globalThis.AudioContext = class { constructor() { n++; throw new Error("counted"); } }; try { soundRt.playSound("gag"); soundRt.playSound("smack", true); soundRt.setHush("rain"); soundRt.setHush("off"); soundRt.setDarkSound("rain"); soundRt.setDarkSound("off"); soundRt.setToyHum("buzz", 2); soundRt.setToyHum("off"); } finally { globalThis.AudioContext = before; } return n; };
+    assert.equal(played(), 5);
+    globalThis.store.calmMode = true;
+    assert.equal(played(), 0);
+    state.setState({ ...types.emptyState(), restraints: { ...types.noRestraints(), blindfold: true, hood: true } });
+    await wait();
+    assert.ok(globalThis.classes["vc-voicebox-calm"]);
+    assert.deepEqual(globalThis.elements.filter(e => /voicebox-(?:piece|sweep|ceremony)/.test(e.className ?? "")).map(e => e.className), [], "no picture flies in");
+    assert.ok(globalThis.classes["vc-voicebox-blindfold"], "what is worn stays on");
+    assert.ok(sealed.changeAllowed("calmMode", false, true) && sealed.changeAllowed("calmMode", true, false), "yours to change at any time");
+    Object.assign(globalThis.store, { soundEffects: false, calmMode: false });
+    state.setState(types.emptyState());
+});
+
+// ---- V10.4: hotkeys ----
+const keyPress = (extra) => ({ key: "g", code: "KeyG", getModifierState: () => false, preventDefault() { this.stopped = true; }, stopImmediatePropagation() {}, ...extra });
+await test("v104: a hotkey is a real combination, and never one typing or the system needs", () => {
+    assert.equal(hotkeys.comboOf(keyPress({ ctrlKey: true, altKey: true })), "ctrl+alt+g");
+    assert.equal(hotkeys.comboOf(keyPress({ altKey: true, key: "©" })), "alt+g", "what a held Alt types doesn't matter");
+    assert.equal(hotkeys.comboOf(keyPress({ key: "F7", code: "F7" })), "f7");
+    for (const typing of [keyPress({}), keyPress({ shiftKey: true }), keyPress({ ctrlKey: true, code: "KeyC" }), keyPress({ altKey: true, key: "F4", code: "F4" }), keyPress({ key: "f", code: "KeyF" }), keyPress({ ctrlKey: true, altKey: true, getModifierState: k => k === "AltGraph" }), keyPress({ key: "Control", code: "ControlLeft", ctrlKey: true })])
+        assert.equal(hotkeys.comboOf(typing), undefined, JSON.stringify(typing));
+    assert.equal(hotkeys.comboLabel("ctrl+alt+g"), "Ctrl + Alt + G");
+    for (const good of ["!gag ball 10m", "!safeword", "!macro bed", "!toy stop"]) assert.equal(hotkeys.hotkeyProblem(good), null, good);
+    for (const bad of ["hello", "!gag <@7>", "!gag nonsense"]) assert.ok(hotkeys.hotkeyProblem(bad), bad);
+    assert.deepEqual(hotkeys.readHotkeys({ "ctrl+alt+g": "!gag", "ctrl+c": "!gag", "g": 5, "alt+h": "hello", "__proto__x": "!gag" }), { "ctrl+alt+g": "!gag" });
+});
+await test("v104: pressing one runs the command here and sends nothing", async () => {
+    await unattended();
+    state.setState(types.emptyState());
+    globalThis.store.hotkeys = { "ctrl+alt+g": "!gag ball 10m", "ctrl+alt+s": "!safeword" };
+    globalThis.viewing = "100";
+    sent.length = 0;
+    // as a browser does: whoever stops a press keeps it from those after it
+    const down = event => { let on = true; event.stopImmediatePropagation = () => { on = false; }; for (const listener of [...globalThis.keys]) if (on) listener(event); };
+    const g = keyPress({ ctrlKey: true, altKey: true, target: { closest: () => null } });
+    down(g);
+    await wait();
+    assert.equal(g.stopped, true);
+    assert.deepEqual(state.getState().soft[0]?.layers, ["ball"]);
+    assert.equal(sent.length, 0);
+    // gloves take it away, but never the way out
+    state.setState({ ...types.emptyState(), restraints: { ...types.noRestraints(), gloves: true } });
+    down(keyPress({ ctrlKey: true, altKey: true, target: { closest: () => null } }));
+    assert.equal(state.getState().soft.length, 0);
+    down(keyPress({ ctrlKey: true, altKey: true, key: "s", code: "KeyS", target: { closest: () => null } }));
+    assert.equal(state.getState().restraints.gloves, false);
+    // words that would get past your gag are refused, as when they are typed
+    globalThis.store.hotkeys = { "ctrl+alt+g": "!ending meet me at five", "ctrl+alt+s": "!ungag" };
+    state.setState({ ...types.emptyState(), safewordOff: true, lock: liveLock({ level: "helpless", noSafeword: true }) });
+    down(keyPress({ ctrlKey: true, altKey: true, target: { closest: () => null } }));
+    down(keyPress({ ctrlKey: true, altKey: true, key: "s", code: "KeyS", target: { closest: () => null } }));
+    await wait();
+    assert.equal(state.getState().keyRules?.ending, undefined);
+    assert.ok(state.getState().lock, "and a hotkey undoes no more than typing could");
+    globalThis.store.hotkeys = {};
+    state.setState(types.emptyState());
+});
+
+// ---- V10.4: style packs ----
+const packFile = extra => JSON.stringify({ voicebox: 1, name: "test", gags: [{ id: "testgag", label: "Test", swaps: { s: "th" } }], ...extra });
+await test("v104: the example in PACKS.md is a pack that works", () => {
+    const example = /```json\n([\s\S]+?)```/.exec(readFileSync(new URL("../PACKS.md", import.meta.url), "utf8"))[1];
+    const read = styles.parsePack(example);
+    assert.ok(read.pack, read.reason);
+    assert.deepEqual([read.pack.gags.map(gag => gag.id), read.pack.themes.map(theme => theme.id)], [["pirate", "seagull"], ["deepsea"]]);
+    assert.deepEqual(styles.parsePack(styles.packText(read.pack)).pack, read.pack, "and comes back the same from its own file");
+});
+await test("v104: a pack with anything wrong in it is not added", () => {
+    const gag = extra => packFile({ gags: [{ id: "testgag", label: "Test", swaps: { s: "th" }, ...extra }] });
+    const theme = extra => packFile({ themes: [{ id: "mine", label: "Mine", accent: "#ff6fb5", back: "#101010", ...extra }] });
+    for (const bad of ["", "{", "[]", "null", JSON.stringify({ name: "x" }), packFile({ name: "two words" }), packFile({ gags: [] }), packFile({ gags: "x" }), packFile({ gags: Array(13).fill({}) }),
+        gag({ id: "ball" }), gag({ id: "mystery" }), gag({ id: "code" }), gag({ id: "x" }), gag({ id: "has space" }), gag({ label: "@everyone" }), gag({ swaps: { s: "!gag" } }), gag({ swaps: { ".*": "a" } }), gag({ swaps: { abcd: "a" } }),
+        gag({ swaps: undefined }), gag({ words: ["https://x.y"] }), gag({ words: ["!safeword"] }), gag({ noises: ["<@123>"] }), gag({ noises: ["**bold**"] }), gag({ ending: "\n# big" }), gag({ about: "`code`" }),
+        theme({ id: "rose" }), theme({ accent: "red" }), theme({ back: "#ffffff" }), theme({ accent: "#fff;} body{" }), packFile({ gags: [{ id: "same", label: "A", words: ["a"] }, { id: "same", label: "B", words: ["b"] }] })])
+        assert.ok(styles.parsePack(bad).reason, bad);
+    assert.ok(styles.parsePack("x".repeat(styles.PACK_BYTES + 1)).reason.includes("too big"));
+});
+await test("v104: a pack's gag is worn by its name, by you and by a keyholder, and goes when it is removed", async () => {
+    await unattended();
+    state.setState(types.emptyState());
+    globalThis.store.stylePacks = [];
+    packsRt.loadPacks();
+    assert.equal(parsedLine("!gag testgag").ok, false);
+    const added = packsRt.addPack(packFile({ themes: [{ id: "mine", label: "Mine", accent: "#ff6fb5", back: "#101010" }] }));
+    assert.ok(added.ok, added.text);
+    assert.equal(packsRt.addPack(packFile()).ok, false, "not twice");
+    assert.ok(parsedLine("!gag testgag").ok);
+    assert.equal(gags.garble("sassy", { layers: ["testgag"], intensity: 5 }), "thaththy");
+    incoming("!gag <@1> testgag", "7");
+    assert.deepEqual(state.getState().soft[0].layers, ["testgag"]);
+    assert.match(help.keyholderHelp(help.EVERY_PERMISSION, "gags"), /From a style pack: testgag/);
+    assert.equal(packsRt.removePack("test").ok, false, "not while it is worn");
+    // it is still there after a restart
+    plugin.stop();
+    await plugin.start();
+    const { msg } = await type("sassy");
+    assert.match(msg.content, /^thas|^thath/, "the gag is still one that is known");
+    globalThis.store.packTheme = "mine";
+    assert.deepEqual(packsRt.packTheme(), ["#ff6fb5", "#101010"]);
+    state.setState(types.emptyState());
+    assert.ok(packsRt.removePack("test").ok);
+    assert.equal(globalThis.store.packTheme, "");
+    assert.equal(parsedLine("!gag testgag").ok, false);
+    assert.equal(gags.garble("hello", { layers: ["testgag"], intensity: 5 }), gags.garble("hello", { layers: ["muffled"], intensity: 5 }), "one that is gone gags like a muffled one");
+});
+await test("v104: your custom gag can be saved as a pack, and a backup holds packs and hotkeys", () => {
+    const made = packsRt.exportCustom("lispy", { swaps: [["s", "th"]], fillers: ["mmph"] });
+    assert.equal(styles.parsePack(made.file).pack.gags[0].id, "lispy");
+    assert.ok(packsRt.exportCustom("nothing", { swaps: [], fillers: [] }).reason);
+    const restored = backupCore.readBackup({ version: 1, at: 1, data: { hotkeys: { "alt+g": "!gag", bad: "x" }, stylePacks: [JSON.parse(packFile()), { name: "junk" }] } });
+    assert.deepEqual(restored.hotkeys, { "alt+g": "!gag" });
+    assert.deepEqual(restored.stylePacks.map(pack => pack.name), ["test"]);
+});
+
+// ---- V10.4: the drawings ----
+/** what would leave a drawing blank or broken: a tag left open, a number that isn't one, or a colour that was never defined */
+const faultsIn = svg => {
+    const faults = [...svg.matchAll(/NaN|undefined|Infinity|\[object/g)].map(m => `${m[0]} at ${m.index}`);
+    const open = [];
+    for (const [, end, name, own] of svg.matchAll(/<(\/?)([a-zA-Z]+)(?:\s(?:"[^"]*"|'[^']*'|[^>"'])*?)?(\/?)>/g)) {
+        if (own) continue;
+        if (!end) open.push(name);
+        else if (open.pop() !== name) faults.push(`</${name}> out of place`);
+    }
+    const known = new Set([...svg.matchAll(/\sid=["']([^"']+)["']/g)].map(m => m[1]));
+    return [...faults, ...open.map(name => `<${name}> left open`), ...[...svg.matchAll(/url\(#([^)]+)\)/g)].filter(m => !known.has(m[1])).map(m => `${m[1]} isn't defined`)];
+};
+const unpacked = address => decodeURIComponent(address.slice(address.indexOf(",") + 1).replace(/"\).*$/, ""));
+await test("v104: every drawing is whole, in every style, colour and state", () => {
+    const base = types.emptyState();
+    const collared = extra => ({ ...base, collar: "7", collarStart: NOW, collarLevel: "leather", ...extra });
+    const states = [
+        ...["leather", "steel", "velvet", "ribbon", "spiked", "gold", "crystal", "heart", "chain"].flatMap(collarStyle => [collared({ collarStyle }), collared({ collarStyle, collarColour: "#12ab9f", collarTight: 3, collarName: "Pixel", lock: liveLock({ strikes: 4 }) })]),
+        ...Object.keys(types.PET_KINDS ?? { kitten: 1, puppy: 1, bunny: 1, fox: 1, wolf: 1, deer: 1, raccoon: 1, doll: 1 }).flatMap(petType => [["ears", "tail", "bow", "bell"], ["bow"]].map(accessories => ({ ...base, petType, accessories }))),
+        ...gags.GAGS.map(gag => ({ ...gagged({ layers: [gag.id] }) })),
+        ...types.RESTRAINTS.map(key => ({ ...base, restraints: { ...types.noRestraints(), [key]: true } })),
+        { ...base, nap: { until: NOW + HOUR } }
+    ];
+    let drawn = 0;
+    for (const s of states) for (const view of [{}, { motion: false, pattern: "hearts", initial: "A" }]) {
+        const image = collarArt.collarImage(s, { now: NOW, ...view });
+        if (!image) continue;
+        drawn++;
+        assert.deepEqual(faultsIn(unpacked(image)), []);
+        assert.ok(image.length < 32_000, `${image.length} is a lot for one avatar`);
+    }
+    assert.ok(drawn > 100, String(drawn));
+    for (const frame of ["chains", "ribbons", "sparkles"]) for (const motion of [true, false]) assert.deepEqual(faultsIn(unpacked(collarArt.collarImage(base, { now: NOW, frame, motion }))), [], frame);
+    for (const piece of pieces.PIECES) for (const colour of [undefined, "#12ab9f"]) assert.deepEqual(faultsIn(unpacked(pieces.pieceImage(piece, colour))), [], piece);
+    for (const cursor of ["paw", "chain"]) assert.deepEqual(faultsIn(unpacked(screenCore.cursorValue(cursor))), [], cursor);
+    for (const s of [base, collared({ petType: "fox", lock: liveLock() })]) assert.deepEqual(faultsIn(unpacked(companion.badgeImage(companion.badgeOf(s, NOW, "Kit", s.collar ? "boss" : "", types.noRestraints())))), []);
+});
+await test("v104: the logo in the repo is the one the plugin draws", () => {
+    assert.equal(readFileSync(new URL("../assets/logo.svg", import.meta.url), "utf8"), `${logo.logoSvg(512)}\n`);
+    assert.deepEqual([faultsIn(logo.logoSvg(512)), faultsIn(logo.logoSvg(20, false))], [[], []]);
+});
+await test("v104: a wheel's face goes round exactly once, whatever is on it", () => {
+    for (const count of [1, 2, 6, 24]) {
+        const at = [...looksCore.wheelFace(Array(count).fill("#ffffff")).matchAll(/([\d.]+)deg/g)].map(m => Number(m[1]));
+        assert.ok(at[0] === 0 && Math.abs(at.at(-1) - 360) < 0.001 && at.every((deg, i) => !i || deg >= at[i - 1]), String(count));
+    }
 });
 
 plugin.stop();

@@ -7,9 +7,11 @@
 import { Heading } from "@components/Heading";
 import { Select, useEffect, useState } from "@webpack/common";
 
-export function Pick({ value, options, onChange, disabled }: { value: string; options: [string, string][]; onChange(value: string): void; disabled?: boolean; }) {
+/** label: what is being chosen, for a screen reader. Discord's own select passes it on, though its type says otherwise. */
+export function Pick({ label, value, options, onChange, disabled }: { label: string; value: string; options: [string, string][]; onChange(value: string): void; disabled?: boolean; }) {
     return (
         <Select
+            {...{ "aria-label": label } as object}
             options={options.map(([v, label]) => ({ value: v, label }))}
             isSelected={v => v === value}
             select={onChange}
@@ -21,10 +23,10 @@ export function Pick({ value, options, onChange, disabled }: { value: string; op
 }
 
 /** A whole number with no top of its own: anything from min up. */
-export function NumberBox({ value, min = 0, onChange, disabled }: { value: number; min?: number; onChange(value: number): void; disabled?: boolean; }) {
+export function NumberBox({ label, value, min = 0, onChange, disabled }: { label: string; value: number; min?: number; onChange(value: number): void; disabled?: boolean; }) {
     return (
         <label className="vc-voicebox-number">
-            <input type="number" min={min} value={value} disabled={disabled}
+            <input type="number" aria-label={label} min={min} value={value} disabled={disabled}
                 onChange={e => onChange(Math.max(min, Math.floor(Number(e.currentTarget.value) || min)))} />
         </label>
     );

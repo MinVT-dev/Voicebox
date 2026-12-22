@@ -12,7 +12,7 @@ import { IconUtils, useEffect, UserStore, useState } from "@webpack/common";
 import { collarImage, View, wornParts } from "../core/collarArt";
 import { lookState } from "../core/peer";
 import { emptyState, GagState } from "../core/types";
-import { settings } from "../settings";
+import { calm, settings } from "../settings";
 import { getState, subscribe } from "../state";
 
 /** marks a decoration as ours; Discord's own are numbers */
@@ -61,7 +61,7 @@ function viewOf(holder: string): View {
     return {
         initial: UserStore.getUser(holder)?.username.charAt(0).toUpperCase(),
         charm: faceOf(holder),
-        motion: settings.store.collarMotion
+        motion: settings.store.collarMotion && !calm()
     };
 }
 
@@ -79,7 +79,7 @@ function watchBuckles(state: GagState) {
     const parts = new Set(wornParts(state, Date.now()));
     const added = seen ? [...parts].filter(part => !seen!.has(part)) : [];
     seen = parts;
-    if (!added.length || !settings.store.collarMotion) return;
+    if (!added.length || !settings.store.collarMotion || calm()) return;
     const stamp = Date.now();
     buckling = { parts: new Set(added), stamp };
     setTimeout(() => {
@@ -95,7 +95,10 @@ function imageFor(userId: string | undefined): string | null {
     if (userId === me) {
         const state = getState();
         // a leash or a timed blindfold runs out with the clock, so the minute is part of it
-        const { collarMotion, gagPattern, avatarFrame } = settings.store;
+        const { gagPattern } = settings.store;
+        // a frame moves, so calm mode takes it off
+        const collarMotion = settings.store.collarMotion && !calm();
+        const avatarFrame = calm() ? "none" : settings.store.avatarFrame;
         const key = `${version} ${collarMotion} ${gagPattern} ${avatarFrame} ${Math.floor(Date.now() / 60_000)}`;
         if (own?.state !== state || own.key !== key) {
             watchBuckles(state);

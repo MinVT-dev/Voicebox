@@ -1,3 +1,5 @@
+<img src="assets/logo.svg" width="112" align="right" alt="The Voicebox logo: a padlock whose body is a speech bubble with a voice wave in it">
+
 # Voicebox
 
 A [Vencord](https://vencord.dev) plugin for consensual gag and restriction roleplay on Discord. While you're gagged,
@@ -15,18 +17,21 @@ edits add to the risk: use it at your own risk.
 - About 40 styles, from ball, bit and cleave to pet speech, drone, mime, robot and sing-song. Layer up to three.
 - Strength 1 to 10: more letters garbled, then noises, swallowed words, and at 10 only "mmm".
 - Casual gags for one chat, a server or everywhere; or build your own with letter rules.
+- **Style packs**: gags and colour themes from a file somebody made, checked before they are added. [PACKS.md](PACKS.md) has the format.
 - A **gag of the day**: a random casual gag, from a list and strengths you choose, once a day or at each start. It never replaces a gag you chose.
 - **Wearing in**: the longer a gag stays on unchanged, a step clearer or tighter every few hours. A lock is never made looser by it.
 
 **Locks and keyholders**
 - Timed locks, code, ice, dice, roulette, quota and mystery padlocks, with a hard release that always ends them.
 - Keyholders get only the permissions you give: gag, adjust, release, lock, punish, rules, restraints, rename, toys
-  and settings.
+  and settings. Three roles (Caretaker, Trainer, Owner) set them in one go, and a welcome card tells them how to start.
 - Collars drawn on your avatar, more than one owner if you want, contracts and an ownership card.
 
 **Restraints and rules**
 - Blindfold, earmuffs, mitts, cuffs, hood, leash, kennel and many more, each acting on your own Discord window.
 - Message rations, forbidden words, required openings and endings, curfews, protocols, speech packs.
+- Rules for one chat, one server, a keyholder's own chat or some hours: `!onlyif server 21:00-23:00 !slow 30`.
+- Anything that gets blocked can tell you which rule it was, who set it and when it ends.
 - Penalties and punishment ladders, a corner, and a whisper budget of clear words.
 
 **Games and life**
@@ -40,6 +45,7 @@ edits add to the risk: use it at your own risk.
 - The link works in a group chat made only of your keyholders, and the keyholder dashboard says when somebody's plugin is older than yours.
 
 **Phone and extras**
+- **Hotkeys** for your own commands, and a **calm mode** without flashing, shaking or sounds.
 - Your `!` commands work from your phone; other messages sent there while you're gagged are gagged afterwards.
 - Alerts to a second account, or to a chat with all your keyholders.
 - An **All settings** tab with search, stars and named setups, and an update check that reads one version number from GitHub
@@ -157,6 +163,7 @@ Some commands worth knowing:
 | `!rules` | what limits you |
 | `!menu` | quick commands, answered with a number |
 | `!set`, `!set rules`, `!set <name> <value>` | your settings; `!set find <part>` searches |
+| `!why` | which rule stopped the last thing, who set it and when it ends |
 | `!health` | is your PC enforcing, and is anything broken? |
 | `!month`, `!usage`, `!whatsnew` | your month, your most used commands, what changed |
 | `!config` (keyholder) | which of your settings they may change, with what each does |
@@ -199,7 +206,9 @@ settings releases every gag, lock and restraint at once, with no penalty. The on
 collar you chose beforehand to keep; removing its holder as keyholder takes that off at once.
 
 The safeword can be switched on or off only while nothing is on you. While it's off, a lock ends only by its timer, a
-keyholder or the hard release. It works again by itself if a message can't be gagged or your state can't be saved.
+keyholder, the hard release or your **emergency code**. That is a code you set beforehand, in the panel under Safety:
+`!safeword your-code` ends everything at once, a steel collar too. It works once, and typed on your PC it is never
+sent. From your phone it works too; that message can be read by whoever is in the chat, but by then the code is used up. It works again by itself if a message can't be gagged or your state can't be saved.
 Whether it's on or off, every lock ends at its hard release (24 hours by default, as long as you set it).
 
 ## How it behaves
@@ -232,7 +241,7 @@ while desktop Discord is closed.
 | Watchdog line on the Health tab | for a separate Windows watchdog, not included | not available |
 
 Much of the screen, sound and voice behaviour rests on Discord's insides, so a Discord update can break parts of it.
-The Health tab and `!health` show what has stopped working. The add-ons are tested against stand-ins, not real
+Then only the broken part stops, and you are told which. The Health tab and `!health` show what has stopped working. The add-ons are tested against stand-ins, not real
 accounts or hardware: try each yourself before relying on it.
 
 ## AI disclosure
@@ -261,5 +270,5 @@ From the plugin folder inside a Vencord checkout with its dependencies installed
 node tests/run.mjs
 ```
 
-The same tests run on GitHub for every push (see `.github/workflows/test.yml`). A tagged version such as `v10.3.1` gets a
+The same tests run on GitHub for every push (see `.github/workflows/test.yml`). A tagged version such as `v10.4` gets a
 release with a zip of the plugin.

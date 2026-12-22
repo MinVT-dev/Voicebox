@@ -43,7 +43,7 @@ export interface GagSetup {
     daily?: boolean;
 }
 
-export const VERSION = "10.3.1";
+export const VERSION = "10.4";
 
 /** a timer is a countdown to somewhere: this long from now is as far as one reaches, which is no limit at all */
 export const LONGEST_MS = 100 * 365 * DAY;
@@ -95,6 +95,20 @@ export interface KeyRules {
     protocol?: Protocol[];
     title?: string;
 }
+
+/** A keyholder's rule that only applies sometimes: everything it names has to be true at once. */
+export interface CondRule {
+    id: string;
+    by: string;
+    /** one server, or one chat */
+    where?: { kind: "server" | "channel"; id: string; };
+    /** only in the direct chat with whoever set it */
+    dm?: boolean;
+    /** hours like "21:00-23:00" or "mon-fri 21:00-23:00" */
+    hours?: string;
+    rules: KeyRules;
+}
+export const COND_LIMIT = 10;
 
 export const PRESENCES = ["online", "idle", "dnd"] as const;
 export type Presence = typeof PRESENCES[number];
@@ -671,6 +685,8 @@ export interface GagState {
     log: WearLog;
     /** the schedule window already acted on, so ungagging during it sticks */
     scheduleKey?: string;
+    /** a code set beforehand that ends everything once, safeword on or off: only its hash is kept */
+    emergency?: import("./emergency").Emergency;
     /** the wearer switched the safeword off; only possible while wearing nothing */
     safewordOff?: boolean;
     /** whether a steel collar stays through the safeword: yes unless set to false. Switched only while free */
@@ -704,6 +720,8 @@ export interface GagState {
     /** the attention bar as it was last filled */
     meter?: { level: number; at: number; };
     keyRules?: KeyRules;
+    /** rules that only apply in some places, at some hours or with one keyholder */
+    condRules?: CondRule[];
     /** temporary effects that don't need a lock */
     timed?: Effect[];
     /** when gagged messages went out in the last hour */
@@ -1077,6 +1095,7 @@ export const unbound = () => ({
     dark: undefined,
     peekUntil: undefined,
     keyRules: undefined,
+    condRules: undefined,
     timed: [] as Effect[],
     granted: 0,
     worn: [] as Restraint[],

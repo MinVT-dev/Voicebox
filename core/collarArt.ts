@@ -9,13 +9,12 @@
 // in the middle. Every part carries a data-part name.
 
 import { effectiveRestraints, isSteel, pinnedTo } from "./events";
+import { buckleAt, DARK, line, lit, MATERIALS, metalRing, padlockShape, STITCH, stitches, strap, stud, tint, wire } from "./materials";
 import { petStage, STAGE_COLOURS } from "./extras";
 import { DAY, GagState, GearPiece, MARK_EVERY_MS, MARK_MS, MILESTONE_DAYS, Restraints } from "./types";
 
 const LEATHER = "#7a2238";
 const BRASS = "#d4a017";
-const STITCH = "#f3dcc0";
-const DARK = "#2b2f33";
 
 /** what the picture needs that the state doesn't hold */
 export interface View {
@@ -40,23 +39,31 @@ const PATTERNS: Record<string, string> = {
 };
 
 const spin = (seconds: number) => `<animateTransform attributeName="transform" type="rotate" from="0 120 120" to="360 120 120" dur="${seconds}s" repeatCount="indefinite"/>`;
-const circle = (stroke: string, width: number, dash: string, move = "") =>
-    `<circle cx="120" cy="120" r="111" fill="none" stroke="${stroke}" stroke-width="${width}" stroke-dasharray="${dash}" stroke-linecap="round">${move}</circle>`;
+const ringOf = (stroke: string, width: number, dash: string, extra = "") =>
+    `<circle cx="120" cy="120" r="111" fill="none" stroke="${stroke}" stroke-width="${width}" stroke-dasharray="${dash}" stroke-linecap="round"${extra}/>`;
 
-/** the frames, drawn moving unless motion is off */
+/** a star with four long points, and a soft glow behind it */
+const sparkle = (size: number) =>
+    `<circle r="${size * 1.1}" fill="#ffe066" opacity="0.22"/><path d="M 0 ${-size} Q ${size * 0.14} ${-size * 0.14} ${size} 0 Q ${size * 0.14} ${size * 0.14} 0 ${size} Q ${-size * 0.14} ${size * 0.14} ${-size} 0 Q ${-size * 0.14} ${-size * 0.14} 0 ${-size} Z" fill="#fff6c9" stroke="#f2b705" stroke-width="0.8"/>`;
+
+/** the frames, drawn moving unless motion is off. The dashes go round a whole number of times: 111 is 697 about */
 const FRAMES: Record<string, (motion: boolean) => string> = {
-    chains: motion => circle("url(#metal)", 8, "12 8", motion ? spin(40) : ""),
-    ribbons: motion => circle("#ff7ab8", 9, "52 18", motion ? spin(24) : "") + circle("#ffd1e8", 3, "20 30"),
-    sparkles: motion => [[30, 40], [120, 8], [210, 40], [232, 124], [204, 206], [36, 206], [8, 124]].map(([x, y], i) =>
-        `<path d="M ${x} ${y - 9} L ${x + 3} ${y - 3} L ${x + 9} ${y} L ${x + 3} ${y + 3} L ${x} ${y + 9} L ${x - 3} ${y + 3} L ${x - 9} ${y} L ${x - 3} ${y - 3} Z" fill="#ffe066">`
-        + (motion ? `<animate attributeName="opacity" values="1;0.2;1" dur="1.8s" begin="${(i * 0.25).toFixed(2)}s" repeatCount="indefinite"/>` : "")
-        + "</path>").join("")
+    // long links lying flat with an open middle, and the ones between them seen from the side
+    chains: motion => `<g>${ringOf(DARK, 11, "14.4 20.45")}${ringOf("url(#metal)", 8, "14.4 20.45")}${ringOf(DARK, 2.6, "9 25.85", ' stroke-dashoffset="-2.7"')}`
+        + `${ringOf(DARK, 6, "13 21.85", ' stroke-dashoffset="-18"')}${ringOf("url(#metal)", 3.6, "13 21.85", ' stroke-dashoffset="-18"')}${motion ? spin(40) : ""}</g>`,
+    // a ribbon wound round, its light side and its shaded side in turn
+    ribbons: motion => `<g>${ringOf("#7d1f4b", 11, "46 23.7")}${ringOf("#ff7ab8", 8.5, "46 23.7")}${ringOf("#ffd1e8", 2.4, "36 33.7", ' stroke-dashoffset="-3"')}`
+        + `${ringOf("#7d1f4b", 6, "16 53.7", ' stroke-dashoffset="-50"')}${ringOf("#c94785", 4, "16 53.7", ' stroke-dashoffset="-50"')}${motion ? spin(24) : ""}</g>`,
+    sparkles: motion => ([[32, 40, 11], [120, 13, 8], [208, 42, 12], [229, 124, 7], [206, 204, 11], [36, 206, 8], [11, 124, 10], [66, 20, 5], [222, 82, 5], [18, 170, 5]] as const).map(([x, y, size], i) =>
+        `<g transform="translate(${x} ${y})"><g>${sparkle(size)}${motion ? `<animate attributeName="opacity" values="1;0.15;1" dur="${1.6 + (i % 3) * 0.5}s" begin="${(i * 0.25).toFixed(2)}s" repeatCount="indefinite"/>` : ""}</g></g>`).join("")
 };
 
 /** curled up under a blanket, asleep */
-const NAPPING = '<path d="M 30 190 Q 120 150 210 190 Q 200 232 120 236 Q 40 232 30 190 Z" fill="#6b5b95" opacity="0.92" stroke="#3f3560" stroke-width="3"/>'
-    + '<text x="166" y="66" font-family="sans-serif" font-weight="bold" font-size="34" fill="#cfe6ff" stroke="#14080b" stroke-width="1">z</text>'
-    + '<text x="192" y="42" font-family="sans-serif" font-weight="bold" font-size="24" fill="#cfe6ff" stroke="#14080b" stroke-width="1">z</text>';
+const NAPPING = lit('path d="M 28 190 Q 74 156 120 166 Q 166 156 212 190 Q 204 230 120 236 Q 36 230 28 190 Z"', "#6b5b95")
+    + line("M 34 194 Q 76 166 120 176 Q 164 166 206 194", "#8d7cbd", 7) + stitches("M 36 199 Q 78 172 120 182 Q 162 172 204 199", "#e6dcff", 1.6)
+    + line("M 82 188 Q 74 208 84 226 M 150 186 Q 160 206 150 228", "#3f3560", 2.4, ' opacity="0.55"')
+    + ([[164, 68, 34], [190, 44, 25], [209, 26, 17]] as const).map(([x, y, size]) =>
+        `<text x="${x}" y="${y}" font-family="sans-serif" font-weight="bold" font-size="${size}" fill="#e6f2ff" stroke="#22304a" stroke-width="4" stroke-linejoin="round" paint-order="stroke">z</text>`).join("");
 
 const part = (name: string, ...shapes: string[]) => `<g data-part="${name}">${shapes.join("")}</g>`;
 
@@ -81,64 +88,78 @@ const GAG_BASE: Record<DrawnGag, string> = {
     mask: "#dfe8f0", panel: "#2b2d31", cleave: "#e8e2d0", latex: "#121214", muzzle: "#4a3326"
 };
 
-const strap = (colour = "#1f2124") => `<path d="M 28 134 C 60 150 90 152 120 152 C 150 152 180 150 212 134" fill="none" stroke="${colour}" stroke-width="9" stroke-linecap="round"/>`;
+/** what a gag is held on with */
+const headStrap = (colour = "#33363c") => strap("M 28 134 C 60 150 90 152 120 152 C 150 152 180 150 212 134", 8, colour);
 
-const GAG_ART: Record<DrawnGag, (colour?: string) => string> = {
-    ball: colour => strap() + `<circle cx="120" cy="152" r="19" fill="${colour ?? "#d11f3f"}" stroke="#5a0b19" stroke-width="3"/><circle cx="113" cy="145" r="5" fill="#fff" opacity="0.7"/>`,
-    tape: colour => `<rect x="68" y="136" width="104" height="30" rx="4" transform="rotate(-3 120 151)" fill="${colour ?? "#b9bec4"}" stroke="#6b727a" stroke-width="2"/>`,
-    ring: colour => strap() + `<circle cx="120" cy="152" r="18" fill="#2a0d12" stroke="#2b3036" stroke-width="10"/><circle cx="120" cy="152" r="18" fill="none" stroke="${colour ?? "url(#metal)"}" stroke-width="6"/>`,
-    bit: colour => strap() + `<rect x="74" y="144" width="92" height="16" rx="8" fill="${colour ?? "#6b3b2a"}" stroke="#2c150d" stroke-width="3"/>${metalRing(72, 152, 8)}${metalRing(168, 152, 8)}`,
-    pacifier: colour => `<ellipse cx="120" cy="150" rx="30" ry="21" fill="${colour ?? "#7ec8ff"}" stroke="#2b5f8a" stroke-width="3"/><circle cx="120" cy="150" r="8" fill="#fff" opacity="0.8"/>`
-        + `<circle cx="120" cy="177" r="13" fill="none" stroke="${colour ?? "#7ec8ff"}" stroke-width="6"/>`,
-    mask: colour => `<path d="M 68 134 Q 120 118 172 134 L 164 178 Q 120 198 76 178 Z" fill="${colour ?? "#dfe8f0"}" stroke="#7b8894" stroke-width="3"/>`
-        + '<path d="M 68 136 L 30 118 M 172 136 L 210 118" stroke="#7b8894" stroke-width="3"/><path d="M 80 150 H 160 M 84 164 H 156" stroke="#7b8894" stroke-width="2" opacity="0.6"/>',
-    panel: colour => strap() + `<rect x="74" y="130" width="92" height="46" rx="12" fill="${colour ?? "#2b2d31"}" stroke="#08090a" stroke-width="3"/>`
-        + [[86, 142], [154, 142], [86, 164], [154, 164]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3.5" fill="url(#metal)"/>`).join(""),
-    cleave: colour => `<path d="M 30 140 C 70 134 170 134 210 140 L 208 164 C 170 172 70 172 32 164 Z" fill="${colour ?? "#e8e2d0"}" stroke="#8a8270" stroke-width="3"/>`
-        + `<path d="M 208 142 L 228 132 L 224 150 L 230 170 L 206 162 Z" fill="${colour ?? "#e8e2d0"}" stroke="#8a8270" stroke-width="3" stroke-linejoin="round"/>`,
-    latex: colour => `<path d="M 44 128 Q 120 112 196 128 C 196 190 160 216 120 216 C 80 216 44 190 44 128 Z" fill="${colour ?? "#121214"}" stroke="#000" stroke-width="3"/>`
-        + '<path d="M 62 140 Q 100 130 130 133" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity="0.35"/>',
-    muzzle: colour => `<g fill="none" stroke="${colour ?? "#4a3326"}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">`
-        + '<path d="M 72 132 Q 120 118 168 132 L 156 188 Q 120 204 84 188 Z"/><path d="M 120 124 V 197 M 78 160 H 162 M 72 132 L 28 112 M 168 132 L 212 112"/></g>'
+const GAG_ART: Record<DrawnGag, (colour: string) => string> = {
+    ball: colour => headStrap() + metalRing(97, 151, 5, 3) + metalRing(143, 151, 5, 3) + lit('circle cx="120" cy="152" r="19"', colour, "round"),
+    // the ends torn, a crease and the light on its folds
+    tape: colour => `<g transform="rotate(-3 120 151)">${lit('path d="M 68 137 L 172 136 L 170 141 L 173 146 L 170 151 L 173 157 L 170 162 L 172 167 L 68 166 L 71 161 L 68 156 L 71 151 L 68 146 L 71 141 Z"', colour, "sheen", 1.6)}`
+        + `${line("M 80 146 H 158 M 86 157 H 164", "#fff", 1.6, ' opacity="0.4"')}${line("M 104 138 L 99 165 M 142 137 L 145 165", "#000", 1.2, ' opacity="0.22"')}</g>`,
+    ring: colour => `${headStrap()}<circle cx="120" cy="152" r="17" fill="#1d0a0e"/>${metalRing(120, 152, 18, 7, colour === GAG_BASE.ring ? undefined : colour)}`,
+    bit: colour => headStrap() + lit('rect x="74" y="143" width="92" height="18" rx="9"', colour) + metalRing(72, 152, 9) + metalRing(168, 152, 9),
+    pacifier: colour => wire("M 109 166 A 14 14 0 1 0 131 166", 5.5, colour) + lit('path d="M 90 150 Q 90 130 106 133 Q 120 138 134 133 Q 150 130 150 150 Q 150 170 134 167 Q 120 162 106 167 Q 90 170 90 150 Z"', colour)
+        + lit('circle cx="120" cy="150" r="10"', tint(colour, 0.55), "round", 1.6),
+    mask: colour => line("M 70 138 Q 46 130 28 116 M 170 138 Q 194 130 212 116 M 78 176 Q 48 168 30 142 M 162 176 Q 192 168 210 142", "#f4f7fa", 2.4)
+        + lit('path d="M 68 135 Q 120 119 172 135 L 164 178 Q 120 198 76 178 Z"', colour) + line("M 76 144 Q 120 130 164 144", "#fff", 2.4, ' opacity="0.8"')
+        + line("M 74 151 Q 120 140 166 151 M 76 162 Q 120 153 164 162 M 79 173 Q 120 167 161 173", tint(colour, -0.35), 1.6, ' opacity="0.7"'),
+    panel: colour => headStrap() + lit('rect x="72" y="129" width="96" height="48" rx="13"', colour) + stitches("M 86 134 H 154 Q 163 134 163 143 V 163 Q 163 172 154 172 H 86 Q 77 172 77 163 V 143 Q 77 134 86 134 Z", STITCH, 1.4)
+        + ([[86, 143], [154, 143], [86, 163], [154, 163]] as [number, number][]).map(at => stud(at, 3.6)).join(""),
+    cleave: colour => lit('path d="M 206 144 L 230 130 Q 226 142 231 150 L 224 153 L 232 172 Q 216 172 204 162 Z"', colour) + lit('path d="M 28 140 C 70 133 170 133 212 140 L 210 164 C 170 173 70 173 30 164 Z"', colour)
+        + line("M 34 148 C 80 142 150 146 206 148 M 36 157 C 90 162 140 154 204 158", tint(colour, -0.4), 1.8, ' opacity="0.6"') + lit('rect x="200" y="140" width="13" height="25" rx="5"', colour),
+    latex: colour => lit('path d="M 44 128 Q 120 112 196 128 C 196 190 160 216 120 216 C 80 216 44 190 44 128 Z"', colour) + line("M 60 139 Q 92 129 128 131", "#fff", 5, ' opacity="0.5"') + line("M 62 168 Q 72 190 92 201", "#fff", 3, ' opacity="0.3"'),
+    muzzle: colour => ["M 72 132 L 28 112 M 168 132 L 212 112", "M 120 124 V 197 M 78 160 H 162", "M 72 132 Q 120 118 168 132 L 156 188 Q 120 204 84 188 Z"].map(d => strap(d, 7, colour)).join("")
+        + ([[72, 132], [168, 132], [120, 160], [80, 160], [160, 160], [120, 125], [120, 196]] as [number, number][]).map(at => stud(at, 3.4)).join("")
 };
 
 /** ears and a tail, drawn as the pet's kind */
 function accessories(state: GagState, colour: string, wrap: (name: string, shape: string) => string): string {
     const worn = state.accessories ?? [];
     const kind = state.petType ?? "kitten";
-    const edge = ' stroke="#14080b" stroke-width="3" stroke-linejoin="round"';
+    /** both sides: the second is the first in a mirror, which only the light would give away */
+    const pair = (shape: string) => `${shape}<g transform="translate(240 0) scale(-1 1)">${shape}</g>`;
+    const oval = (x: number, y: number, rx: number, ry: number, turn: number, fill: string, edge?: number) => lit(`ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" transform="rotate(${turn} ${x} ${y})"`, fill, "sheen", edge);
+    const pink = "#ffa9cc";
+    /** a pointed ear with a soft inside and a tuft of fur at its foot */
+    const pointed = (tip: [number, number], inside: string) => {
+        const [x, y] = tip;
+        const [ix, iy] = [x + (66 - x) * 0.3, y + (48 - y) * 0.32];
+        return lit(`path d="M 38 62 Q ${x - 8} ${y + 26} ${x} ${y} Q ${x + 24} ${y + 8} 94 34 Q 62 40 38 62 Z"`, colour)
+            + `<path d="M 50 50 Q ${ix - 5} ${iy + 18} ${ix} ${iy} Q ${ix + 17} ${iy + 6} 80 35 Q 62 39 50 50 Z" fill="${inside}"/>`
+            + line("M 52 49 L 59 33 M 60 44 L 66 30 M 69 40 L 73 30", tint(inside, 0.6), 2.2);
+    };
+    const bowShape = (x: number, y: number, size: number) => `<g transform="translate(${x} ${y}) scale(${size})">`
+        + lit('path d="M -3 5 L -17 27 L -8 25 L -3 32 L 4 8 Z M 3 5 L 17 27 L 8 25 L 3 32 L -4 8 Z"', tint(colour, -0.18))
+        + lit('path d="M 0 0 C -10 -20 -34 -20 -31 0 C -34 18 -10 16 0 2 Z"', colour) + lit('path d="M 0 0 C 10 -20 34 -20 31 0 C 34 18 10 16 0 2 Z"', colour)
+        + line("M -8 0 Q -17 -4 -24 -3 M 8 0 Q 17 -4 24 -3", tint(colour, -0.5), 1.8, ' opacity="0.6"') + lit('rect x="-7" y="-7" width="14" height="15" rx="5"', colour, "round") + "</g>";
     const ears = kind === "puppy"
-        ? `<g fill="${colour}"${edge}><ellipse cx="34" cy="52" rx="18" ry="36" transform="rotate(28 34 52)"/><ellipse cx="206" cy="52" rx="18" ry="36" transform="rotate(-28 206 52)"/></g>`
+        ? pair(lit('path d="M 62 22 C 34 14 14 34 12 62 C 10 86 28 98 40 88 C 52 78 50 52 74 36 Z"', colour) + line("M 30 44 Q 22 62 28 78", tint(colour, 0.4), 3, ' opacity="0.5"'))
         // a deer's long leaf ears with little antlers
         : kind === "deer"
-            ? `<g fill="${colour}"${edge}><ellipse cx="36" cy="46" rx="13" ry="34" transform="rotate(-48 36 46)"/><ellipse cx="204" cy="46" rx="13" ry="34" transform="rotate(48 204 46)"/></g>`
-                + '<path d="M 92 36 L 84 4 M 87 18 L 70 8 M 148 36 L 156 4 M 153 18 L 170 8" fill="none" stroke="#8a5a2b" stroke-width="7" stroke-linecap="round"/>'
+            ? pair(oval(36, 46, 14, 34, -48, colour) + oval(37, 47, 7, 23, -48, "#f3d3bd", 0.8) + strap("M 92 36 Q 90 18 82 5 M 87 20 Q 78 17 69 8", 6, "#9c6a37"))
         // a raccoon's are round, dark inside
         : kind === "raccoon"
-            ? `<g fill="${colour}"${edge}><circle cx="56" cy="40" r="26"/><circle cx="184" cy="40" r="26"/></g>`
-                + '<g fill="#2b2d31"><circle cx="56" cy="40" r="11"/><circle cx="184" cy="40" r="11"/></g>'
+            ? pair(lit('circle cx="56" cy="38" r="25"', colour) + lit('circle cx="57" cy="41" r="13"', "#33363b", "round", 0.8))
         // tall and tipped: a fox's wide with white insides, a wolf's narrower and grey
-        : kind === "fox" || kind === "wolf"
-            ? `<g fill="${colour}"${edge}><path d="M 40 60 L ${kind === "fox" ? 28 : 50} 0 L 94 34 Z"/><path d="M 200 60 L ${kind === "fox" ? 212 : 190} 0 L 146 34 Z"/></g>`
-                + `<path d="M 54 46 L ${kind === "fox" ? 42 : 58} 16 L 78 34 Z M 186 46 L ${kind === "fox" ? 198 : 182} 16 L 162 34 Z" fill="${kind === "fox" ? "#fff4e6" : "#9aa0a8"}"/>`
+        : kind === "fox" ? pair(pointed([28, 4], "#fff1dd"))
+        : kind === "wolf" ? pair(pointed([48, 3], "#a9afb7"))
         : kind === "bunny"
-            ? `<g fill="${colour}"${edge}><ellipse cx="82" cy="40" rx="14" ry="36" transform="rotate(-14 82 40)"/><ellipse cx="158" cy="40" rx="14" ry="36" transform="rotate(14 158 40)"/></g>`
-            : kind === "doll"
-                ? `<g fill="${colour}"${edge}><path d="M 120 22 C 90 -6 76 24 90 36 C 100 40 112 30 120 24 C 128 30 140 40 150 36 C 164 24 150 -6 120 22 Z"/><circle cx="120" cy="24" r="8"/></g>`
-                : `<g fill="${colour}"${edge}><path d="M 44 58 L 46 4 L 92 32 Z"/><path d="M 196 58 L 194 4 L 148 32 Z"/></g>`
-                    + '<path d="M 55 44 L 56 20 L 76 33 Z M 185 44 L 184 20 L 164 33 Z" fill="#ff9ac4"/>';
-    const curl = (d: string, width: number) => `<path d="${d}" fill="none" stroke="#14080b" stroke-width="${width + 6}" stroke-linecap="round"/>`
-        + `<path d="${d}" fill="none" stroke="${colour}" stroke-width="${width}" stroke-linecap="round"/>`;
-    const tail = kind === "bunny" ? `<circle cx="214" cy="190" r="20" fill="#f5f5f5"${edge}/>`
-        : kind === "doll" ? `<path d="M 204 186 C 236 190 226 214 236 232 L 220 224 L 214 236 C 212 214 200 206 204 186 Z" fill="${colour}"${edge}/>`
-            : kind === "puppy" ? curl("M 200 192 C 224 190 232 170 234 154", 14)
-                // a brush: thick, with a pale or dark tip
-                : kind === "fox" || kind === "wolf" ? curl("M 198 200 C 236 204 240 172 224 150", 24)
-                    + `<path d="M 232 164 C 236 150 228 138 216 138 C 214 150 218 160 232 164 Z" fill="${kind === "fox" ? "#fff4e6" : "#4b5058"}"${edge}/>`
-                : curl("M 198 196 C 240 204 238 160 222 148 C 210 140 214 120 232 122", 12);
-    // a bow by one ear, and a little bell under the chin
-    const bow = `<g fill="${colour}"${edge}><path d="M 176 42 L 148 24 L 150 60 Z"/><path d="M 176 42 L 204 24 L 202 60 Z"/><circle cx="176" cy="42" r="8"/></g>`;
-    const bell = `<g${edge} fill="#e8b923"><circle cx="120" cy="214" r="14"/><path d="M 110 218 H 130" fill="none"/><circle cx="120" cy="223" r="3" fill="#14080b"/></g>`;
+            ? pair(oval(82, 39, 15, 37, -14, colour) + oval(83, 41, 7, 26, -14, pink, 0.8))
+            : kind === "doll" ? bowShape(120, 24, 1.05)
+                : pair(pointed([42, 5], pink));
+    const tail = kind === "bunny" ? lit('path d="M 214 170 Q 224 166 228 175 Q 238 178 235 188 Q 240 198 230 202 Q 226 212 215 208 Q 204 213 200 203 Q 190 199 195 189 Q 191 178 202 176 Q 205 168 214 170 Z"', "#f7f4f1", "round", 1.8)
+        : kind === "doll" ? lit('path d="M 204 186 C 236 190 226 214 236 232 L 220 224 L 214 236 C 212 214 200 206 204 186 Z"', colour)
+            : kind === "puppy" ? strap("M 200 192 C 224 190 232 170 230 154", 14, colour)
+                // a brush: thick in the middle, with a pale or dark tip
+                : kind === "fox" || kind === "wolf" ? lit('path d="M 194 200 C 214 214 238 204 237 176 C 237 158 230 142 214 134 C 219 148 208 158 209 172 C 210 184 204 192 194 200 Z"', colour)
+                    + `<path d="M 214 134 C 230 142 237 158 237 170 L 230 163 L 226 170 L 219 160 L 212 164 C 212 154 218 146 214 134 Z" fill="${kind === "fox" ? "#fff1dd" : "#454a52"}" opacity="0.95"/>`
+                    + line("M 206 198 Q 222 196 226 180", tint(colour, 0.4), 2.4, ' opacity="0.5"')
+                    : kind === "raccoon" ? strap("M 200 196 C 226 200 232 176 222 154", 20, colour) + line("M 211 190 L 218 204 M 222 180 L 234 186 M 218 163 L 233 160", "#33363b", 6)
+                        : kind === "deer" ? lit('path d="M 206 204 C 194 180 210 160 230 152 C 240 172 236 196 216 208 Z"', colour) + lit('path d="M 211 203 C 206 186 216 172 229 163 C 233 180 229 195 216 205 Z"', "#fff7ee", "sheen", 0.8)
+                            : strap("M 198 196 C 236 204 236 162 222 150 C 210 140 214 122 230 124", 12, colour);
+    // a bow, clear of the ears, and a little bell under the chin
+    const bow = !worn.includes("ears") ? bowShape(178, 40, 1) : kind === "doll" ? bowShape(42, 58, 0.85) : bowShape(120, 17, 0.9);
+    const bell = metalRing(120, 199, 4, 3, "url(#brass)") + lit('circle cx="120" cy="215" r="14.5"', "#e8b923", "round") + line("M 106 213 H 134", "#7d560c", 2) + line("M 120 219 V 228", "#3a2600", 3) + '<circle cx="120" cy="218" r="3" fill="#3a2600"/>';
     return [
         worn.includes("ears") ? wrap("ears", part("ears", ears)) : "",
         worn.includes("tail") ? wrap("tail", part("tail", tail)) : "",
@@ -178,111 +199,117 @@ const arc = (radius: number) => {
     return `M ${120 - x} ${y} A ${radius} ${radius} 0 0 0 ${120 + x} ${y}`;
 };
 
-const stroke = (radius: number, colour: string, width: number, extra = "") =>
-    `<path d="${arc(radius)}" fill="none" stroke="${colour}" stroke-width="${width}" stroke-linecap="round"${extra}/>`;
+const stroke = (radius: number, colour: string, width: number, extra = "") => line(arc(radius), colour, width, extra);
+
+/** the band's body: its shadow, its dark edge, itself, and the light on its upper side and across it */
+const band = (r: number, colour: string, width: number) => [
+    `<g transform="translate(0 2.5)">${stroke(r, "#000", width + 4, ' opacity="0.3"')}</g>`,
+    stroke(r, tint(colour, -0.66), width + 4), stroke(r, tint(colour, -0.2), width), stroke(r, colour, width * 0.78),
+    stroke(r - width * 0.2, tint(colour, 0.45), width * 0.22, ' opacity="0.42"'), stroke(r, "url(#across)", width)
+].join("");
 
 /** a point on the band, by angle from the right, going clockwise */
 const on = (radius: number, degrees: number): [number, number] =>
     [Math.round(120 + radius * Math.cos(degrees * Math.PI / 180)), Math.round(120 + radius * Math.sin(degrees * Math.PI / 180))];
 
-const stud = ([x, y]: [number, number]) =>
-    `<circle cx="${x}" cy="${y}" r="6.5" fill="url(#metal)" stroke="${DARK}" stroke-width="1.5"/><circle cx="${x - 2}" cy="${y - 2}" r="1.8" fill="#fff"/>`;
-
-const metalRing = (x: number, y: number, r: number) =>
-    `<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="${DARK}" stroke-width="8"/><circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="url(#metal)" stroke-width="5"/>`;
-
 const buckle = (radius: number) => {
     const [x, y] = on(radius, 140);
-    return `<g transform="translate(${x} ${y}) rotate(50)"><rect x="-13" y="-20" width="26" height="40" rx="6" fill="none" stroke="${DARK}" stroke-width="8"/>`
-        + '<rect x="-13" y="-20" width="26" height="40" rx="6" fill="none" stroke="url(#metal)" stroke-width="5"/>'
-        + '<path d="M -13 0 H 9" stroke="url(#metal)" stroke-width="4" stroke-linecap="round"/></g>';
+    return buckleAt(x, y, 50);
 };
 
-/** a chain link along a line, turned every other one */
-const links = (points: [number, number, number][]) => points.map(([x, y, turn], i) =>
-    `<ellipse cx="${x}" cy="${y}" rx="${i % 2 ? 5 : 11}" ry="${i % 2 ? 4 : 7}" transform="rotate(${turn} ${x} ${y})" fill="none" stroke="${DARK}" stroke-width="6"/>`
-    + `<ellipse cx="${x}" cy="${y}" rx="${i % 2 ? 5 : 11}" ry="${i % 2 ? 4 : 7}" transform="rotate(${turn} ${x} ${y})" fill="none" stroke="url(#metal)" stroke-width="3.5"/>`).join("");
+/** a chain along a line: open links lying flat, and between them one seen from the side */
+const links = (points: [number, number, number][]) => points.map(([x, y, turn], i) => {
+    const [rx, ry, width] = i % 2 ? [7, 2, 3.4] : [10.5, 6.5, 3.8];
+    const shape = `<rect x="${-rx}" y="${-ry}" width="${rx * 2}" height="${ry * 2}" rx="${ry}" fill="none"`;
+    return `<g transform="translate(${x} ${y}) rotate(${turn})">${shape} stroke="${DARK}" stroke-width="${width + 2.6}"/>${shape} stroke="url(#metal)" stroke-width="${width}"/></g>`;
+}).join("");
 
 /** the band itself, by style. Radius shrinks as the collar tightens. */
 const BANDS: Record<string, (radius: number, colour: string) => string> = {
     /** a strap with stitching, studs and a buckle */
     leather: (r, colour) => [
-        stroke(r, "#14080b", 32), stroke(r, colour, 26),
-        stroke(r + 8, STITCH, 1.8, ' stroke-dasharray="5 6"'), stroke(r - 8, STITCH, 1.8, ' stroke-dasharray="5 6"'),
+        band(r, colour, 27), stitches(arc(r + 9)), stitches(arc(r - 9)),
         ...[45, 65, 115].map(angle => stud(on(r, angle))), buckle(r)
     ].join(""),
-    /** a solid band with rivets */
+    /** a solid band with rivets, and an inlay in its colour */
     steel: (r, colour) => [
-        stroke(r, "#2b3036", 31), stroke(r, "url(#metal)", 25), stroke(r + 9, "#ffffff", 1.6, ' opacity="0.8"'),
-        stroke(r - 9, "#59626b", 2), stroke(r, colour, 5), ...[45, 65, 115, 135].map(angle => stud(on(r, angle)))
+        `<g transform="translate(0 2.5)">${stroke(r, "#000", 30, ' opacity="0.3"')}</g>`,
+        stroke(r, DARK, 30), stroke(r, "url(#metal)", 26), stroke(r - 10, "#fff", 1.8, ' opacity="0.85"'), stroke(r + 10.5, "#3d454d", 1.8, ' opacity="0.7"'),
+        stroke(r, tint(colour, -0.55), 8), stroke(r, colour, 5.5), stroke(r - 1.4, tint(colour, 0.6), 1.2, ' opacity="0.7"'),
+        ...[45, 65, 115, 135].map(angle => stud(on(r, angle)))
     ].join(""),
-    /** a soft narrow band */
+    /** a soft narrow band, its nap catching the light */
     velvet: (r, colour) => [
-        stroke(r, "#0d0508", 22), stroke(r, colour, 18), stroke(r - 4, "#ffffff", 3, ' opacity="0.18"')
+        band(r, colour, 19), stroke(r - 5, tint(colour, 0.6), 2.6, ' opacity="0.5" stroke-dasharray="0.6 4"'), stroke(r + 5, "#000", 2.6, ' opacity="0.3" stroke-dasharray="0.6 4"')
     ].join(""),
     /** a ribbon tied in a bow at one side */
     ribbon: (r, colour) => {
         const [x, y] = on(r, 135);
         return [
-            stroke(r, "#14080b", 18), stroke(r, colour, 14), stroke(r, "#ffffff", 1.5, ' opacity="0.45"'),
-            `<g transform="translate(${x} ${y}) rotate(40)" fill="${colour}" stroke="#14080b" stroke-width="2.5" stroke-linejoin="round">`,
-            '<path d="M -4 2 L -20 30 L -9 28 L -6 38 L 4 6 Z"/><path d="M 4 2 L 22 26 L 11 26 L 10 37 L -2 6 Z"/>',
-            '<path d="M 0 0 C -34 -30 -40 22 0 4 C 40 22 34 -30 0 0 Z"/><circle cx="0" cy="2" r="7"/></g>'
+            band(r, colour, 15), stroke(r + 4.5, tint(colour, 0.5), 1, ' opacity="0.6"'),
+            `<g transform="translate(${x} ${y}) rotate(40)">`,
+            lit('path d="M -3 4 L -20 31 L -10 29 L -6 39 L 4 8 Z M 3 4 L 22 27 L 12 27 L 10 38 L -2 8 Z"', tint(colour, -0.18)),
+            lit('path d="M 0 2 C -12 -22 -38 -18 -33 2 C -36 20 -12 18 0 4 Z"', colour), lit('path d="M 0 2 C 12 -22 38 -18 33 2 C 36 20 12 18 0 4 Z"', colour),
+            line("M -9 1 Q -18 -3 -25 -1 M 9 1 Q 18 -3 25 -1", tint(colour, -0.5), 1.8, ' opacity="0.6"'),
+            lit('rect x="-7" y="-6" width="14" height="16" rx="5"', colour, "round"), "</g>"
         ].join("");
     },
-    /** a strap bristling with spikes */
+    /** a strap bristling with spikes: cones, bright on one side and dark on the other */
     spiked: (r, colour) => [
         ...[32, 52, 72, 108, 128, 148].map(angle => {
-            const [[ax, ay], [bx, by], [tx, ty]] = [on(r + 8, angle - 8), on(r + 8, angle + 8), on(r + 23, angle)];
-            return `<path d="M ${ax} ${ay} L ${tx} ${ty} L ${bx} ${by} Z" fill="#dfe4ea" stroke="${DARK}" stroke-width="2.5" stroke-linejoin="round"/>`;
+            const [[ax, ay], [bx, by], [tx, ty], [mx, my]] = [on(r + 8, angle - 7), on(r + 8, angle + 7), on(r + 23, angle), on(r + 8, angle)];
+            return `<path d="M ${ax} ${ay} L ${tx} ${ty} L ${bx} ${by} Z" fill="#f4f7f9" stroke="${DARK}" stroke-width="2.4" stroke-linejoin="round"/><path d="M ${mx} ${my} L ${tx} ${ty} L ${ax} ${ay} Z" fill="#7d868f"/>`;
         }),
-        stroke(r, "#14080b", 28), stroke(r, colour, 22), ...[45, 65, 115, 135].map(angle => stud(on(r, angle)))
+        band(r, colour, 24), stitches(arc(r - 8), STITCH, 1.6), ...[45, 65, 115, 135].map(angle => stud(on(r, angle)))
     ].join(""),
     /** polished gold, earned */
     gold: (r, colour) => [
-        stroke(r, "#5c4300", 30), stroke(r, BRASS, 24), stroke(r + 6, "#fff3b0", 4, ' opacity="0.85"'), stroke(r - 8, "#8a6a00", 3),
-        stroke(r, colour, 3), ...[50, 70, 90, 110, 130].map(angle => stud(on(r, angle)))
+        `<g transform="translate(0 2.5)">${stroke(r, "#000", 29, ' opacity="0.3"')}</g>`,
+        stroke(r, "#5c4300", 29), stroke(r, BRASS, 25), stroke(r, "url(#brass)", 25), stroke(r - 9.5, "#fff7d1", 2, ' opacity="0.9"'), stroke(r + 9.5, "#6e4c06", 2, ' opacity="0.8"'),
+        stitches(arc(r + 5.5), "#fff0b0", 1.6), stroke(r, tint(colour, -0.4), 5), stroke(r, colour, 3), ...[50, 70, 90, 110, 130].map(angle => stud(on(r, angle)))
     ].join(""),
-    /** a band set with stones, earned */
+    /** a band set with cut stones, earned */
     crystal: (r, colour) => [
-        stroke(r, "#20324a", 26), stroke(r, "#bfe6ff", 20), stroke(r, colour, 3),
-        ...[38, 56, 74, 106, 124, 142].map(angle => {
-            const [x, y] = on(r, angle);
-            return `<path d="M ${x} ${y - 10} L ${x + 8} ${y} L ${x} ${y + 10} L ${x - 8} ${y} Z" fill="#e8f7ff" stroke="#3b6c99" stroke-width="2"/>`;
-        })
+        `<g transform="translate(0 2.5)">${stroke(r, "#000", 25, ' opacity="0.3"')}</g>`,
+        stroke(r, "#20324a", 25), stroke(r, "url(#metal)", 21), stroke(r, tint(colour, -0.4), 6), stroke(r, colour, 3.5),
+        ...[36, 54, 72, 108, 126, 144].map(angle => `<g transform="translate(${on(r, angle).join(" ")}) rotate(${angle - 90})">${gem("#bfe6ff", 1.15)}</g>`)
     ].join(""),
     /** a ribbon of hearts, earned */
     heart: (r, colour) => [
-        stroke(r, "#14080b", 16), stroke(r, colour, 12),
+        band(r, colour, 13),
         ...[36, 56, 76, 104, 124, 144].map(angle => {
             const [x, y] = on(r, angle);
-            return `<path transform="translate(${x} ${y})" d="M 0 9 C -16 -3 -8 -14 0 -5 C 8 -14 16 -3 0 9 Z" fill="#ff5d8f" stroke="#6d0f2b" stroke-width="2"/>`;
+            return `<g transform="translate(${x} ${y}) rotate(${angle - 90}) scale(1.15)">${lit('path d="M 0 9 C -16 -3 -8 -14 0 -5 C 8 -14 16 -3 0 9 Z"', "#ff4f86", "round", 1.8)}<path d="M -6 -5 Q -4 -8 -1.5 -6.5" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" opacity="0.85"/></g>`;
         })
     ].join(""),
-    /** heavy links all the way round */
+    /** heavy links all the way round, over a cord in its colour */
     chain: (r, colour) => [
-        stroke(r, colour, 3, ' opacity="0.6"'),
+        stroke(r, tint(colour, -0.5), 5), stroke(r, colour, 3),
         links(Array.from({ length: 13 }, (_, i) => { const angle = 28 + i * 10.4; return [...on(r, angle), angle + 90] as [number, number, number]; }))
     ].join("")
 };
 
-/** locked on at the buckle, at the left of the band */
-const padlock = ([x, y]: [number, number], colour: string) => part("padlock",
-    `<g transform="translate(${x} ${y}) scale(0.9)"><path d="M -9 0 v -7 a 9 9 0 0 1 18 0 v 7" fill="none" stroke="#2b3036" stroke-width="8"/>`,
-    '<path d="M -9 0 v -7 a 9 9 0 0 1 18 0 v 7" fill="none" stroke="url(#metal)" stroke-width="4.5"/>',
-    `<rect x="-17" y="-3" width="34" height="25" rx="5" fill="${colour}" stroke="#2b3036" stroke-width="2.5"/>`,
-    '<circle cx="0" cy="7" r="3.5" fill="#1b1d20"/><rect x="-1.5" y="7" width="3" height="8" fill="#1b1d20"/></g>');
+/** a cut stone: its table, its lit side and its shaded side */
+function gem(colour: string, size = 1): string {
+    return `<g transform="scale(${size})"><path d="M 0 -10 L 8 0 L 0 10 L -8 0 Z" fill="${colour}" stroke="${tint(colour, -0.7)}" stroke-width="1.8" stroke-linejoin="round"/>`
+        + `<path d="M 0 -10 L -3.6 -1 L -8 0 Z M 0 -10 L 3.6 -1 L -3.6 -1 Z" fill="#fff" opacity="0.75"/><path d="M 8 0 L 3.6 -1 L 0 10 Z" fill="${tint(colour, -0.45)}" opacity="0.8"/><path d="M -8 0 L -3.6 -1 L 0 10 Z" fill="${tint(colour, -0.2)}"/></g>`;
+}
 
-/** the tag in front: a disc for one letter, a plate for a word */
+/** locked on at the buckle, at the left of the band */
+const padlock = ([x, y]: [number, number], colour: string) => part("padlock", `<g transform="translate(${x} ${y})">${padlockShape(colour)}</g>`);
+
+/** the tag in front: a disc for one letter, a plate for a word, engraved */
 function tag(text: string, motion: boolean, fill = BRASS): string {
     const wide = [...text].length > 2;
-    const shape = wide ? 'x="84" y="208" width="72" height="30" rx="9"' : 'x="102" y="203" width="36" height="36" rx="18"';
+    const shape = wide ? 'rect x="82" y="207" width="76" height="31" rx="9"' : 'rect x="101" y="202" width="38" height="38" rx="19"';
+    const rim = wide ? 'x="85.5" y="210.5" width="69" height="24" rx="6.5"' : 'x="104.5" y="205.5" width="31" height="31" rx="15.5"';
     const fit = [...text].length > 4 ? ' textLength="62" lengthAdjust="spacingAndGlyphs"' : "";
+    const said = (y: number, colour: string) => `<text x="120" y="${y}" font-family="sans-serif" font-weight="bold" font-size="${wide ? 18 : 21}" text-anchor="middle" fill="${colour}"${fit}>${text}</text>`;
     return part("tag",
-        `<rect x="114" y="198" width="12" height="12" rx="4" fill="url(#metal)" stroke="${DARK}" stroke-width="2"/>`,
-        `<rect ${shape} fill="${fill}" stroke="#5c4300" stroke-width="3"/>`,
-        motion ? `<rect ${shape} fill="#ffffff" opacity="0"><animate attributeName="opacity" values="0;0;0.75;0;0" keyTimes="0;0.7;0.78;0.86;1" dur="4s" repeatCount="indefinite"/></rect>` : "",
-        `<text x="120" y="229" font-family="sans-serif" font-weight="bold" font-size="${wide ? 18 : 20}" text-anchor="middle" fill="#2c1f00"${fit}>${text}</text>`);
+        metalRing(120, 203, 4.5, 3), lit(shape, fill), `<rect ${rim} fill="none" stroke="${tint(fill, -0.45)}" stroke-width="1.2" opacity="0.7"/>`,
+        motion ? `<${shape} fill="#ffffff" opacity="0"><animate attributeName="opacity" values="0;0;0.75;0;0" keyTimes="0;0.7;0.78;0.86;1" dur="4s" repeatCount="indefinite"/></rect>` : "",
+        // a light line under each letter makes it look cut into the metal
+        said(230, tint(fill, 0.6)), said(229, "#2c1f00"));
 }
 
 /** their avatar, or initial, in a little frame hanging at one side */
@@ -291,15 +318,15 @@ function charm(view: View): string {
     if (!face && !view.initial) return "";
     const inside = face
         ? `<clipPath id="charm"><circle cx="190" cy="212" r="19"/></clipPath><image href="${face}" x="171" y="193" width="38" height="38" clip-path="url(#charm)"/>`
-        : `<circle cx="190" cy="212" r="19" fill="#313338"/><text x="190" y="220" font-family="sans-serif" font-weight="bold" font-size="22" text-anchor="middle" fill="#fff">${escaped(view.initial!)}</text>`;
-    return part("charm", metalRing(190, 187, 5), inside, '<circle cx="190" cy="212" r="20" fill="none" stroke="url(#metal)" stroke-width="4"/>');
+        : `<circle cx="190" cy="212" r="19" fill="#313338"/><circle cx="190" cy="212" r="19" fill="url(#sheen)"/><text x="190" y="220" font-family="sans-serif" font-weight="bold" font-size="22" text-anchor="middle" fill="#fff">${escaped(view.initial!)}</text>`;
+    return part("charm", metalRing(190, 187, 5, 4), inside, metalRing(190, 212, 20, 4), '<path d="M 177 206 A 14 14 0 0 1 188 198" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" opacity="0.45"/>');
 }
 
 function bell(motion: boolean): string {
     const swing = motion ? '<animateTransform attributeName="transform" type="rotate" values="-14 62 202;14 62 202;-14 62 202" dur="1.6s" repeatCount="indefinite"/>' : "";
-    return part("bell", `<g>${swing}`, metalRing(62, 203, 4),
-        '<path d="M 47 232 C 47 201 77 201 77 232 Z" fill="#e8b923" stroke="#5c4300" stroke-width="3" stroke-linejoin="round"/>',
-        '<circle cx="62" cy="234" r="5" fill="#5c4300"/><path d="M 54 227 C 54 217 58 212 63 212" fill="none" stroke="#fff6c8" stroke-width="3" stroke-linecap="round"/></g>');
+    return part("bell", `<g>${swing}`, metalRing(62, 203, 4, 3.5, "url(#brass)"), lit('circle cx="62" cy="236" r="4.5"', "#8a5f0d", "round", 1.4),
+        lit('path d="M 45 233 Q 50 228 50 218 C 50 201 74 201 74 218 Q 74 228 79 233 Q 62 239 45 233 Z"', "#e8b923", "barrel"),
+        line("M 49 229 Q 62 234 75 229", "#7d560c", 1.6), "</g>");
 }
 
 /** a blindfold, earmuffs and a gag, over the picture itself */
@@ -310,12 +337,13 @@ function gear(state: GagState, worn: Restraints, gag: DrawnGag | undefined, wrap
         ? `<defs><pattern id="gagpattern" patternUnits="userSpaceOnUse" width="14" height="14"><rect width="14" height="14" fill="${colour("ball") ?? GAG_BASE[gag]}"/>${PATTERNS[pattern]}</pattern></defs>` : "";
     return [
         worn.earmuffs ? wrap("earmuffs", part("earmuffs",
-            '<path d="M 20 112 C 22 -18 218 -18 220 112" fill="none" stroke="#1f2124" stroke-width="12" stroke-linecap="round"/>',
-            ...[6, 202].map(x => `<rect x="${x}" y="92" width="32" height="58" rx="15" fill="${colour("earmuffs") ?? "#e0245e"}" stroke="#1f2124" stroke-width="4"/>`))) : "",
+            strap("M 20 112 C 22 -18 218 -18 220 112", 11, "#3a3d44"),
+            ...[4, 200].map(x => lit(`rect x="${x}" y="90" width="36" height="62" rx="17"`, colour("earmuffs") ?? "#e0245e", "barrel") + `<rect x="${x + 9}" y="100" width="18" height="42" rx="9" fill="none" stroke="#000" stroke-width="1.6" opacity="0.3"/>`))) : "",
         worn.blindfold || worn.hood ? wrap("blindfold", part("blindfold",
-            `<path d="M 22 84 C 70 74 170 74 218 84 L 220 110 C 170 124 130 112 120 108 C 110 112 70 124 20 110 Z" fill="${colour("blindfold") ?? "#17181b"}" stroke="#000" stroke-width="2"/>`,
-            '<path d="M 40 90 C 80 83 160 83 200 90" fill="none" stroke="#ffffff" stroke-width="2.5" opacity="0.2"/>')) : "",
-        gag ? wrap("gag", `<g data-part="gag" data-gag="${gag}">${print}${GAG_ART[gag](print ? "url(#gagpattern)" : colour("ball"))}</g>`) : ""
+            lit('path d="M 20 84 C 70 73 170 73 220 84 L 221 110 C 172 126 130 113 120 108 C 110 113 68 126 19 110 Z"', colour("blindfold") ?? "#24262c"),
+            line("M 34 89 C 80 81 150 80 204 89", "#fff", 2.4, ' opacity="0.28"'),
+            stitches("M 28 107 C 72 117 108 108 120 103 C 132 108 168 117 212 107", tint(colour("blindfold") ?? "#24262c", 0.4), 1.4))) : "",
+        gag ? wrap("gag", `<g data-part="gag" data-gag="${gag}">${print}${GAG_ART[gag](print ? "url(#gagpattern)" : colour("ball") ?? GAG_BASE[gag])}</g>`) : ""
     ].join("");
 }
 
@@ -323,31 +351,37 @@ function gear(state: GagState, worn: Restraints, gag: DrawnGag | undefined, wrap
 function outfit(state: GagState, worn: Restraints, wrap: (name: string, shape: string) => string): string {
     const colour = (piece: GearPiece) => pieceColour(state, piece);
     const cuffColour = colour("cuffs");
-    const cuff = (x: number, y: number) => cuffColour
-        ? `<circle cx="${x}" cy="${y}" r="14" fill="none" stroke="${DARK}" stroke-width="8"/><circle cx="${x}" cy="${y}" r="14" fill="none" stroke="${cuffColour}" stroke-width="5"/>`
-        : metalRing(x, y, 14);
+    const cuff = (x: number, y: number) => metalRing(x, y, 14, 6.5, cuffColour);
+    const jacket = colour("jacket") ?? "#e8e4da";
+    const binder = colour("binder") ?? LEATHER;
+    const cloth = colour("sack") ?? "#b79a6a";
+    const laced = colour("corset") ?? LEATHER;
+    const hood = colour("hood") ?? "#26282e";
     return [
         worn.hood ? wrap("hood", part("hood",
-            `<path d="M 20 104 C 20 -8 220 -8 220 104 C 200 88 178 78 120 78 C 62 78 40 88 20 104 Z" fill="${colour("hood") ?? "#1c1d21"}" stroke="#000" stroke-width="3"/>`,
-            '<path d="M 120 6 V 76" stroke="#ffffff" stroke-width="2" stroke-dasharray="4 5" opacity="0.35"/>')) : "",
+            lit('path d="M 20 104 C 20 -8 220 -8 220 104 C 200 88 178 78 120 78 C 62 78 40 88 20 104 Z"', hood),
+            line("M 46 62 Q 64 24 104 15", "#fff", 5, ' opacity="0.16"'), stitches("M 117 9 V 74", tint(hood, 0.45), 1.5), stitches("M 123 9 V 74", tint(hood, 0.45), 1.5))) : "",
         // straps across the lower part of the picture: a jacket's crossed, a binder's laid flat
         worn.straitjacket ? wrap("jacket", part("jacket",
-            `<path d="M 36 166 L 204 218 M 36 218 L 204 166" stroke="#000" stroke-width="15" stroke-linecap="round"/><path d="M 36 166 L 204 218 M 36 218 L 204 166" stroke="${colour("jacket") ?? "#e8e4da"}" stroke-width="10" stroke-linecap="round"/>`,
-            `<rect x="113" y="184" width="14" height="16" rx="3" fill="none" stroke="${BRASS}" stroke-width="3.5"/>`)) : "",
+            strap("M 36 218 L 204 166", 13, jacket), strap("M 36 166 L 204 218", 13, jacket),
+            stitches("M 37 161.5 L 205 213.5 M 35 170.5 L 203 222.5", tint(jacket, -0.45), 1.2), buckleAt(120, 192, 17, 0.7, "url(#brass)"))) : "",
         worn.armbinder ? wrap("binder", part("binder",
-            `<path d="M 28 150 H 212" stroke="#000" stroke-width="16" stroke-linecap="round"/><path d="M 28 150 H 212" stroke="${colour("binder") ?? LEATHER}" stroke-width="11" stroke-linecap="round"/>`,
-            `<rect x="113" y="141" width="14" height="18" rx="3" fill="none" stroke="${BRASS}" stroke-width="3.5"/>`)) : "",
+            strap("M 28 150 H 212", 15, binder), stitches("M 30 145 H 210"), stitches("M 30 155.5 H 210"), buckleAt(120, 150, 0, 0.72, "url(#brass)"))) : "",
         worn.sack ? wrap("sack", part("sack",
-            `<path d="M 24 112 C 20 -14 220 -14 216 112 C 190 96 160 90 120 90 C 80 90 50 96 24 112 Z" fill="${colour("sack") ?? "#b79a6a"}" stroke="#000" stroke-width="3"/>`,
-            '<path d="M 96 4 Q 120 -22 144 4" fill="#b79a6a" stroke="#000" stroke-width="3"/><path d="M 40 100 C 90 92 150 92 200 100" fill="none" stroke="#7a5f36" stroke-width="4" stroke-dasharray="7 4"/>')) : "",
+            lit('path d="M 98 14 Q 92 6 104 3 Q 112 9 120 2 Q 128 9 136 3 Q 148 6 142 14 Z"', cloth),
+            lit('path d="M 24 112 C 22 16 88 12 120 12 C 152 12 218 16 216 112 C 190 96 160 90 120 90 C 80 90 50 96 24 112 Z"', cloth),
+            line("M 60 88 Q 66 44 104 18 M 180 88 Q 174 44 136 18 M 120 84 V 20", tint(cloth, -0.4), 1.8, ' opacity="0.45"'),
+            strap("M 96 14 H 144", 4, "#7a5f36"), stitches("M 36 101 C 88 82 152 82 204 101", tint(cloth, -0.5), 2.4))) : "",
         worn.corset ? wrap("corset", part("corset",
-            `<rect x="206" y="140" width="30" height="48" rx="9" fill="${colour("corset") ?? LEATHER}" stroke="#14080b" stroke-width="3"/>`,
-            `<path d="M 212 148 L 230 160 M 230 148 L 212 160 M 212 164 L 230 176 M 230 164 L 212 176" stroke="${STITCH}" stroke-width="2.5" stroke-linecap="round"/>`)) : "",
+            lit('path d="M 208 140 H 234 Q 228 164 235 189 H 207 Q 214 164 208 140 Z"', laced, "barrel"),
+            line("M 214 148 L 228 158 M 228 148 L 214 158 M 215 160 L 227 170 M 227 160 L 215 170 M 214 172 L 228 182 M 228 172 L 214 182", STITCH, 2.2))) : "",
         worn.cuffs ? wrap("cuffs", part("cuffs", cuff(20, 40), cuff(46, 18), links([[33, 29, -40]]))) : "",
         worn.mitts ? wrap("mitts", part("mitts",
-            ...[[190, 20, -35], [223, 53, -10]].map(([x, y, turn]) =>
-                `<g transform="translate(${x} ${y}) rotate(${turn})" fill="${colour("mitts") ?? LEATHER}" stroke="#14080b" stroke-width="3">`
-                + '<path d="M -10 12 V -4 C -10 -20 10 -20 10 -4 V 12 Z"/><circle cx="-13" cy="0" r="5"/><rect x="-11" y="10" width="22" height="8" rx="2"/></g>'))) : ""
+            ...[[188, 24, -35], [221, 56, -10]].map(([x, y, turn]) => {
+                const mitt = colour("mitts") ?? LEATHER;
+                return `<g transform="translate(${x} ${y}) rotate(${turn}) scale(1.12)">`
+                    + lit('path d="M -10 12 V 6 Q -20 7 -19 -2 Q -17 -9 -10 -5 C -10 -21 11 -21 11 -4 V 12 Z"', mitt) + lit('rect x="-12" y="10" width="25" height="9" rx="3"', tint(mitt, 0.25)) + "</g>";
+            }))) : ""
     ].join("");
 }
 
@@ -357,7 +391,7 @@ function milestones(state: GagState): string {
     const reached = MILESTONE_DAYS.filter(mark => days >= mark).length;
     return reached ? part("milestones", ...Array.from({ length: reached }, (_, i) => {
         const [x, y] = on(112, 270 + (i - (reached - 1) / 2) * 11);
-        return `<path d="M ${x} ${y - 6} L ${x + 5} ${y} L ${x} ${y + 6} L ${x - 5} ${y} Z" fill="${BRASS}" stroke="#5c4300" stroke-width="1.5"/>`;
+        return `<g transform="translate(${x} ${y})">${gem("#ffc933", 0.72)}</g>`;
     })) : "";
 }
 
@@ -366,7 +400,9 @@ function ring(done: number): string {
     const around = Math.round(2 * Math.PI * 114);
     return part("ring",
         '<circle cx="120" cy="120" r="114" fill="none" stroke="#000" stroke-width="7" opacity="0.35"/>',
-        `<circle cx="120" cy="120" r="114" fill="none" stroke="#34d399" stroke-width="5" stroke-linecap="round" stroke-dasharray="${Math.round(done * around)} ${around}" transform="rotate(-90 120 120)"/>`);
+        `<circle cx="120" cy="120" r="114" fill="none" stroke="#0b5f43" stroke-width="7" stroke-linecap="round" stroke-dasharray="${Math.round(done * around)} ${around}" transform="rotate(-90 120 120)"/>`,
+        `<circle cx="120" cy="120" r="114" fill="none" stroke="#34d399" stroke-width="5" stroke-linecap="round" stroke-dasharray="${Math.round(done * around)} ${around}" transform="rotate(-90 120 120)"/>`,
+        `<circle cx="120" cy="120" r="115" fill="none" stroke="#c9ffe9" stroke-width="1.4" stroke-linecap="round" opacity="0.7" stroke-dasharray="${Math.round(done * around)} ${around + 8}" transform="rotate(-90 120 120)"/>`);
 }
 
 /** where marks land: cheeks and brow, clear of the band */
@@ -381,7 +417,7 @@ function toyMarks(state: GagState, now: number): string {
         const [x, y, turn] = MARK_SPOTS[Math.floor(mark.at / MARK_EVERY_MS) % MARK_SPOTS.length];
         const shape = mark.kind === "paddle"
             ? '<ellipse rx="22" ry="14" fill="#e0245e" opacity="0.55"/><ellipse rx="12" ry="7" fill="#ff5d8f" opacity="0.6"/>'
-            : '<path d="M 0 -17 C 7 -6 11 0 11 5 A 11 11 0 0 1 -11 5 C -11 0 -7 -6 0 -17 Z" fill="#fff3d6" stroke="#c9a227" stroke-width="1.5"/>';
+            : '<path d="M 0 -17 C 7 -6 11 0 11 5 A 11 11 0 0 1 -11 5 C -11 0 -7 -6 0 -17 Z" fill="#fff3d6" stroke="#c9a227" stroke-width="1.5"/><path d="M -5 4 Q -5 -2 -1 -8" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" opacity="0.9"/>';
         // in tenths, so the picture is only drawn again once it has visibly faded
         const opacity = (Math.ceil(left * 10) / 10).toFixed(1);
         return `<g data-part="mark-${mark.kind}" transform="translate(${x} ${y}) rotate(${turn})" opacity="${opacity}">${shape}</g>`;
@@ -428,7 +464,7 @@ export function collarImage(state: GagState, view: View = {}): string | null {
         collared && pinnedTo(state, now) ? part("leash", links([[140, 232, 0], [156, 232, -10], [171, 228, -25], [213, 190, -55], [224, 172, -70], [231, 152, -78]])) : "",
         collared && worn.bell ? bell(motion) : "",
         collared ? charm(view) : "",
-        collared && text ? tag(text, motion, STAGE_COLOURS[petStage(state) ?? ""]) : collared ? metalRing(120, radius + 126, 12) : "",
+        collared && text ? tag(text, motion, STAGE_COLOURS[petStage(state) ?? ""]) : collared ? metalRing(120, radius + 126, 11, 5.5) : "",
         collared && (state.lock || hard) ? padlock(on(radius, 143), chosen ?? BRASS) : "",
         // a new number, so a picture seen before still plays its closing
         view.fresh?.size ? `<desc>${Number(view.stamp) || 0}</desc>` : ""
@@ -438,10 +474,7 @@ export function collarImage(state: GagState, view: View = {}): string | null {
     if (!image) {
         const svg = [
             '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="240" height="240">',
-            // user space, because a straight line has no box of its own to spread a gradient over
-            '<defs><linearGradient id="metal" gradientUnits="userSpaceOnUse" x1="0" y1="150" x2="90" y2="250" spreadMethod="reflect">',
-            '<stop offset="0" stop-color="#f8fafc"/><stop offset="0.5" stop-color="#aeb7c0"/><stop offset="1" stop-color="#6b747d"/>',
-            "</linearGradient></defs>",
+            MATERIALS,
             layers,
             "</svg>"
         ].join("");

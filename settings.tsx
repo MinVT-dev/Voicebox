@@ -12,6 +12,7 @@ import { OptionType } from "@utils/types";
 import { ApiNote, Tally } from "./core/addons";
 import { GAGS, MYSTERY } from "./core/gags";
 import { PUNISHMENT_LABELS } from "./core/penalties";
+import { StylePack } from "./core/packs";
 import { TestResult } from "./core/profile";
 import { LockTemplate } from "./core/templates";
 import { Blocker, GagState, HeldCollar, NOISES, Outfit, Permissions, Protocol, PUNISHMENTS, ScopeKind, SurpriseKind, THEMES } from "./core/types";
@@ -288,6 +289,7 @@ export const settings = definePluginSettings({
     statusBadge: { type: OptionType.BOOLEAN, description: "Floating badge with the time, what I wear and my strikes", default: true },
     strikeHeat: { type: OptionType.BOOLEAN, description: "Darken the edges of the screen as strikes climb", default: true },
     soundEffects: { type: OptionType.BOOLEAN, description: "Sound effects (only you hear them)", default: false },
+    calmMode: yours("Calm mode: no flashing, shaking, moving pictures or sounds from this plugin", false),
     soundVolume: { type: OptionType.NUMBER, description: "Sound volume, 0-100", default: 50, min: 0, max: 100 },
     tellOnSafeword: bool("Tell my keyholders when I use my safeword", false),
     reactionControls: bool("Keyholders can control me by reacting to my messages", false),
@@ -318,18 +320,25 @@ export const settings = definePluginSettings({
     peerHelloAt: { type: OptionType.CUSTOM, default: {} as Record<string, number> },
     /** the version of the plugin each person last said they run */
     peerVersions: { type: OptionType.CUSTOM, default: {} as Record<string, string> },
+    /** how many automatic questions in a row each person's plugin has left unanswered */
+    peerSilent: { type: OptionType.CUSTOM, default: {} as Record<string, number> },
     circleChannel: { type: OptionType.STRING, description: "Keyholder circle: the ID of a group chat or channel with all my keyholders. What would go to one keyholder goes there instead, pinging each of them (empty = off)", default: "" },
     updateCheck: bool("Updates: look once a day on GitHub whether a newer Voicebox is out, and tell me once", true),
     updateInfo: { type: OptionType.CUSTOM, default: {} as { latest?: string; at?: number; told?: string; } },
     /** the settings you starred in the panel */
     starredSettings: { type: OptionType.CUSTOM, default: [] as string[] },
-    peerAsk: bool("Link: ask the plugins of people I hold keys for what they wear, when I open their chat", true),
+    peerAsk: bool("Link: ask the plugins of people I hold keys for what they wear, when I open their chat or see them write", true),
 
     showDecoration: { type: OptionType.BOOLEAN, description: "Mark my gagged messages (only I see it)", default: true },
     showActivity: bool("Show \"Gagged\" and the time left as my activity, visible to others", false),
 
     keyholders: { type: OptionType.CUSTOM, default: {} as Record<string, Permissions> },
     presets: { type: OptionType.CUSTOM, default: {} as Record<string, Preset> },
+    /** your commands on key combinations, like "ctrl+alt+g": "!gag" */
+    hotkeys: { type: OptionType.CUSTOM, default: {} as Record<string, string> },
+    /** gags and themes added from files, and which of those themes is on */
+    stylePacks: { type: OptionType.CUSTOM, default: [] as StylePack[] },
+    packTheme: { type: OptionType.CUSTOM, default: "" },
     // the names gags leave readable, as first seen
     keyholderNames: { type: OptionType.CUSTOM, default: {} as Record<string, string[]> },
     holderChime: bool("Chime when your collar's holder joins your call", true),
@@ -508,6 +517,10 @@ export function savePeerHello(sent: Record<string, number>) {
     settings.store.peerHelloAt = plain(sent);
 }
 
+export function savePeerSilent(silent: Record<string, number>) {
+    settings.store.peerSilent = plain(silent);
+}
+
 export function savePeerVersions(versions: Record<string, string>) {
     settings.store.peerVersions = plain(versions);
 }
@@ -518,6 +531,17 @@ export function saveHeldCollars(held: Record<string, HeldCollar>) {
 
 export function saveWearers(wearers: Record<string, number>) {
     settings.store.wearers = plain(wearers);
+}
+
+/** calm mode: nothing of ours flashes, shakes, moves or makes a sound */
+export const calm = (): boolean => !!settings.store.calmMode;
+
+export function saveHotkeys(hotkeys: Record<string, string>) {
+    settings.store.hotkeys = plain(hotkeys);
+}
+
+export function saveStylePacks(packs: StylePack[]) {
+    settings.store.stylePacks = plain(packs);
 }
 
 export function saveModes(modes: Record<string, Record<string, boolean | number | string>>) {

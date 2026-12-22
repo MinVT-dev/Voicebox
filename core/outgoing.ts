@@ -193,7 +193,7 @@ export function processOutgoing(state: GagState, message: OutgoingMessage, confi
         // forbidden words hold with no gag on too: wherever the rules reach, new messages and edits alike
         const loose = fresh && !message.isTitle && !/^\s*[!/]/.test(content) && /\p{L}/u.test(readable(content))
             && !listsPlace([...config.excluded ?? [], ...state.lock?.excluded ?? []], place);
-        const own = effectiveRules(state, state.lock?.rules ?? config.rules, now);
+        const own = effectiveRules(state, state.lock?.rules ?? config.rules, now, place);
         const word = loose ? usedWord(withoutSeal(content).trim(), own.forbidden) : undefined;
         if (word && own.forbiddenAction === "block") return { action: "block", reason: `"${word}" is a forbidden word.`, penalty: "forbidden" };
         const forbidden = word ? { forbidden: true } : {};
@@ -230,7 +230,7 @@ export function processOutgoing(state: GagState, message: OutgoingMessage, confi
     }
     if (!content.trim()) return pass;
 
-    const rules = effectiveRules(state, active.lock?.rules ?? config.rules, now);
+    const rules = effectiveRules(state, active.lock?.rules ?? config.rules, now, place);
     const swaps = wornSwaps(state, restraints);
     let body = said.trim();
     let opening = "";

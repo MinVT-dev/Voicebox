@@ -17,15 +17,17 @@ import { effectiveRestraints, holdOn, micHeld, pinnedTo } from "./core/events";
 import { bubbleCss, padlockCss, timeLeftShare } from "./core/extras";
 import { badgeText, hints } from "./core/help";
 import { createLag, lagKey } from "./core/lag";
-import { casualGags, cornered, listsPlace } from "./core/lock";
-import { Point, trail } from "./core/looks";
+import { casualGags, cornered, isWearing, listsPlace, timeUntold } from "./core/lock";
+import { Point, trail, wheelFace } from "./core/looks";
 import { hushOf } from "./core/pets";
 import { Move } from "./core/pieces";
 import { formatDuration, splitList } from "./core/text";
 import { GagState, HOBBLE_MS, HOUR, MUFFLE_DEFAULT, MUZZLE_LEVEL, Noise, noRestraints, Restraints, SHACKLE_HOPS, TORCH_RADIUS, ZAP_GAP_MS } from "./core/types";
+import { part } from "./heal";
+import { packTheme } from "./packs";
 import { startRinging, stopRinging } from "./ringing";
 import { holdBottom, screenCss, stopShortcut } from "./screen";
-import { settings } from "./settings";
+import { calm, settings } from "./settings";
 import { playSound, rattle, setDarkSound, setHush } from "./sound";
 import { getState } from "./state";
 import { screenShared } from "./toys";
@@ -86,7 +88,7 @@ const hidden = new Set<string>();
 const BODY_CLASSES = [
     "blindfold", "earmuffs", "noavatars", "blinkers", "hood", "blinders", "corner", "held", "straitjacket", "lights",
     "shortsight", "eyesdown", "hobbled", "themed", "blindtype", "collared", "nosearch", "jolt",
-    "faceless", "narrow", "covered", "peephole", "noreactions", "spotlight", "walking", "dark", "sack", "armbinder"
+    "faceless", "narrow", "covered", "peephole", "noreactions", "spotlight", "walking", "dark", "sack", "armbinder", "calm"
 ];
 /** the longest a timer here can wait: anything further off is looked at again by then */
 const MAX_DELAY = 2_147_483_647;
@@ -301,7 +303,7 @@ function activityText(): string {
     const { lock, soft } = getState();
     if (!settings.store.showActivity || (!lock && !soft.length)) return "";
     if (!lock) return "Wearing a gag";
-    if (lock.remainingMs === null || lock.padlock === "mystery") return "Locked";
+    if (lock.remainingMs === null || timeUntold(lock)) return "Locked";
     // whole minutes, so the status is not rewritten on every tick
     return `${formatDuration(Math.ceil(lock.remainingMs / 60000) * 60000)} left`;
 }
@@ -407,7 +409,7 @@ let ceremonyTimer: ReturnType<typeof setTimeout> | undefined;
 
 /** A collar closing, shown large in the middle of the screen for a moment. Clicks pass through it. */
 export function showCeremony(image: string | null) {
-    if (!running || !image) return;
+    if (!running || !image || calm()) return;
     endCeremony();
     ceremony = document.createElement("div");
     ceremony.className = "vc-voicebox-ceremony";
@@ -431,14 +433,14 @@ let wheelTimers: ReturnType<typeof setTimeout>[] = [];
 
 /** The gag wheel spinning in the middle of your screen, then naming where it stopped. Clicks pass through it. */
 export function showWheel(labels: string[], picked: number) {
-    if (!running || !labels.length) return;
+    if (!running || !labels.length || calm()) return;
     endWheel();
     const slice = 360 / labels.length;
     wheel = document.createElement("div");
     wheel.className = "vc-voicebox-wheel";
     const disc = document.createElement("div");
     disc.className = "vc-voicebox-wheel-disc";
-    disc.style.background = `conic-gradient(${labels.map((_, i) => `${WHEEL_COLOURS[i % WHEEL_COLOURS.length]} ${i * slice}deg ${(i + 1) * slice}deg`).join(", ")})`;
+    disc.style.background = wheelFace(labels.map((_, i) => WHEEL_COLOURS[i % WHEEL_COLOURS.length]));
     const said = document.createElement("div");
     said.className = "vc-voicebox-wheel-said";
     said.textContent = "…";
@@ -474,7 +476,7 @@ function endTrail() {
 
 /** On a leash, a chain trails your pointer for a moment. Nothing is drawn while your screen is shared. */
 function dragLeash(event: MouseEvent) {
-    if (!settings.store.leashTrail || pinnedTo(getState(), Date.now())?.pin !== "leash" || screenShared()) {
+    if (!settings.store.leashTrail || calm() || pinnedTo(getState(), Date.now())?.pin !== "leash" || screenShared()) {
         if (leash) endTrail();
         return;
     }
@@ -502,7 +504,7 @@ let pieceTimer: ReturnType<typeof setTimeout> | undefined;
  * One at a time, and the next replaces it. Clicks pass through both.
  */
 export function showPiece(image: string, move: Move, more: number) {
-    if (!running) return;
+    if (!running || calm()) return;
     endPiece();
     sweep = document.createElement("div");
     sweep.className = `vc-voicebox-sweep vc-voicebox-sweep-${move}`;
@@ -556,7 +558,7 @@ export function extraCss(): string {
     }
     // what your collar's holder says stands out, in gold unless a colour was chosen
     if (collar && DIGITS.test(collar)) rules.push(edged(collar, real(collarColour) ?? real(colours[collar]) ?? tint ?? "#d4a017"));
-    const theme = THEME_COLOURS[settings.store.theme as keyof typeof THEME_COLOURS];
+    const theme = packTheme() ?? THEME_COLOURS[settings.store.theme as keyof typeof THEME_COLOURS];
     if (theme) {
         const [accent, back] = theme;
         rules.push(`.vc-voicebox-banner { border-color: ${accent} !important; background: ${back} !important; color: #f5f5f5 !important; box-shadow: 0 0 14px rgb(${rgb(accent)} / 35%) !important; }`);
@@ -640,6 +642,8 @@ export function jolt() {
     const now = Date.now();
     if (!running || now - lastJolt < ZAP_GAP_MS) return;
     lastJolt = now;
+    // felt all the same, without the shake and the buzz
+    if (calm()) return showPraise("⚡ Zap");
     playSound("zap");
     document.body.classList.toggle("vc-voicebox-jolt", true);
     joltTimer = setTimeout(() => document.body.classList.toggle("vc-voicebox-jolt", false), JOLT_MS);
@@ -776,8 +780,20 @@ function watchExpiry(now: number) {
     if (cornered(getState(), now)) countdownTimer = setInterval(showCorner, 1000);
 }
 
+/**
+ * Brings the screen and the call in line with what is worn. If that fails while nothing is worn, whatever was drawn
+ * comes off all the same.
+ */
 export function syncRestraints() {
     if (!running) return;
+    const done = part("Restraints on your screen", () => {
+        applyRestraints();
+        return true;
+    }, true);
+    if (!done && !isWearing(getState(), Date.now())) clearRestraints();
+}
+
+function applyRestraints() {
     const now = Date.now();
     // the blindfold's record is brought up to date before anything is drawn from it
     const settled = settleDark(pruneDark(getState(), mayBlindfold), now, settings.store.blindfoldStrength, settings.store.blindfoldHeavyPercent);
@@ -842,15 +858,18 @@ export function syncRestraints() {
     const strength = percent ? strengthOf(percent) : settings.store.blindfoldStrength ?? "medium";
     for (const level of ["light", "heavy"]) toggle(`blind-${level}`, strength === level);
     toggle("noavatars", restraints.blindfold && settings.store.blindfoldHideAvatars && !here && !peeking);
-    setExtraCss(extraCss());
+    part("Looks that name people and channels", () => setExtraCss(extraCss()));
     for (const key of ["blindfold", "earmuffs", "blinkers", "hood", "blinders", "straitjacket", "lights", "shortsight", "eyesdown", "blindtype", "nosearch",
         "faceless", "narrow", "peephole", "noreactions", "spotlight", "sack", "armbinder"] as const)
         toggle(key, restraints[key] && !here && !(key === "blindfold" && (peeking || torch)));
     showDark(state, blacked, torch);
     toggle("dark", blacked > 0);
+    toggle("calm", calm());
+    // switched on halfway, it also ends what was still moving
+    if (calm()) [endCeremony, endPiece, endWheel, endTrail].forEach(end => end());
     // a heartbeat, rain or a clock, while the screen is black; not while it is shared, and your switch silences it
-    setDarkSound(blacked >= HEAVY_PERCENT.min && settings.store.blindfoldSounds && !screenShared() ? state.dark?.sound?.kind ?? "off" : "off");
-    darkenPopups(restraints.blindfold && !peeking);
+    part("Sounds in the dark", () => setDarkSound(blacked >= HEAVY_PERCENT.min && settings.store.blindfoldSounds && !screenShared() ? state.dark?.sound?.kind ?? "off" : "off"));
+    part("Pop-ups under a blindfold", () => darkenPopups(restraints.blindfold && !peeking));
     // covered pictures can be shown for a while
     toggle("covered", restraints.covered && !here && !(state.shownUntil && state.shownUntil > now));
     const inCorner = !!cornered(state, now);
@@ -864,7 +883,7 @@ export function syncRestraints() {
 
     showCorner();
     setBanner("padlock", settings.store.screenPadlock && !spared && timeLeftShare(state.lock, now) >= 0 ? " " : "");
-    showTaskbar(settings.store.taskbarTime ? timeLeftShare(state.lock, now) : -1);
+    part("The bar on the taskbar", () => showTaskbar(settings.store.taskbarTime ? timeLeftShare(state.lock, now) : -1));
     setBanner("badge", settings.store.statusBadge ? badgeText(state, now) : "");
     toggle("collared", !!state.collar);
     const holder = state.collar && ([state.collar, state.collarCo, state.collarCo2].filter(Boolean) as string[])
@@ -878,62 +897,58 @@ export function syncRestraints() {
     const call = SelectedChannelStore.getVoiceChannelId();
     const inCall = !!call && !isExcluded(call);
     // what plays under the earmuffs, unless you're somewhere left alone
-    setHush(here ? "off" : hushOf(state, restraints, (settings.store.hushNoise ?? "off") as Noise));
+    part("Noise under earmuffs", () => setHush(here ? "off" : hushOf(state, restraints, (settings.store.hushNoise ?? "off") as Noise)));
     // a call somewhere the lock leaves alone gets your own volume and voice mode
-    enforceSound(call && !inCall ? noRestraints() : restraints, state);
-    enforceCamera(restraints.nocamera, inCall);
-    if (restraints.callban && inCall && now - lastHangup > 3000) {
+    part("Muffled ears, muzzled mic and push-to-talk", () => enforceSound(call && !inCall ? noRestraints() : restraints, state));
+    part("No camera", () => enforceCamera(restraints.nocamera, inCall));
+    part("Call ban", () => {
+        if (!restraints.callban || !inCall || now - lastHangup <= 3000) return;
         lastHangup = now;
         VoiceChannels.selectVoiceChannel(null);
         restraintHooks.onBlocked("Call ban: you can't join calls.");
-    }
+    });
     const held = micHeld(state, now);
     enforceVoice(mute, held && inCall, held);
     enforceVoice(deafen, restraints.deafen && inCall, restraints.deafen);
-    setActivity(activityText());
+    part("The activity line", () => setActivity(activityText()));
 }
 
+/** Takes everything off the screen and the call. Each step stands alone: one that Discord has broken keeps nothing else on. */
 export function clearRestraints() {
-    document.body.classList.remove(...BODY_CLASSES.map(name => `vc-voicebox-${name}`));
-    clearTimeout(expiryTimer);
+    [expiryTimer, hobbleTimer, praiseTimer, cameraTimer, joltTimer, previewTimer, walkTimer].forEach(clearTimeout);
     clearInterval(countdownTimer);
-    clearTimeout(hobbleTimer);
-    clearTimeout(praiseTimer);
-    clearTimeout(cameraTimer);
-    clearTimeout(joltTimer);
-    lastJolt = 0;
-    clearTimeout(previewTimer);
-    clearTimeout(walkTimer);
-    lastReturn = 0;
-    setBanner("preview", "");
-    setBanner("hints", "");
-    cameraTries = 0;
-    // switching the plugin off hands back the volume and voice mode too
-    enforceSound(noRestraints(), getState());
-    setBanner("praise", "");
-    endCeremony();
-    endPiece();
-    endWheel();
-    endTrail();
-    setHush("off");
-    lag.clear();
-    lateTimers.forEach(clearTimeout);
-    lateTimers.clear();
-    late.clear();
-    setBanner("corner", "");
-    setBanner("orders", "");
-    setBanner("collar", "");
-    setBanner("badge", "");
-    setBanner("call", "");
-    setBanner("padlock", "");
-    showTaskbar(-1);
-    setExtraCss("");
-    showDark(getState(), 0);
-    setDarkSound("off");
-    darkenPopups(false);
-    mute.lastToggle = deafen.lastToggle = 0;
-    mute.held = deafen.held = false;
-    enforceVoice(mute, false, false);
-    enforceVoice(deafen, false, false);
-    setActivity("");
+    lastJolt = lastReturn = cameraTries = 0;
+    const steps = [
+        () => document.body.classList.remove(...BODY_CLASSES.map(name => `vc-voicebox-${name}`)),
+        () => showDark(getState(), 0),
+        () => setExtraCss(""),
+        ...(["preview", "hints", "praise", "corner", "orders", "collar", "badge", "call", "padlock"] as const).map(name => () => setBanner(name, "")),
+        endCeremony, endPiece, endWheel, endTrail,
+        () => setHush("off"),
+        () => setDarkSound("off"),
+        () => darkenPopups(false),
+        () => showTaskbar(-1),
+        () => {
+            lag.clear();
+            lateTimers.forEach(clearTimeout);
+            lateTimers.clear();
+            late.clear();
+        },
+        // switching the plugin off hands back the volume and voice mode too
+        () => enforceSound(noRestraints(), getState()),
+        () => {
+            mute.lastToggle = deafen.lastToggle = 0;
+            mute.held = deafen.held = false;
+            enforceVoice(mute, false, false);
+            enforceVoice(deafen, false, false);
+        },
+        () => setActivity("")
+    ];
+    for (const step of steps) {
+        try {
+            step();
+        } catch (error) {
+            logger.error("Something that was on couldn't be taken off", error);
+        }
+    }
 }

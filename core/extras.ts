@@ -8,7 +8,7 @@
 // dashboard card, and what the screen and taskbar draw from your timer. Pure. Cards name kinds and counts only.
 
 import { plural, small } from "./format";
-import { addEvent } from "./lock";
+import { addEvent, shareUntold } from "./lock";
 import { DAY, Effect, GagState, Lock } from "./types";
 
 // ---- collar days: pet growth and anniversaries ----
@@ -107,7 +107,7 @@ export function scrapbookPage(state: GagState, now: number, name: string, holder
 
 /** how much of the timer is left, 0 to 1; -1 when there is none to show or it is hidden */
 export function timeLeftShare(lock: Lock | null | undefined, now: number): number {
-    if (!lock || lock.remainingMs === null || lock.hiddenTimer) return -1;
+    if (!lock || lock.remainingMs === null || shareUntold(lock)) return -1;
     const total = Math.max(0, now - lock.startedAt) + lock.remainingMs;
     return total > 0 ? Math.round(lock.remainingMs / total * 100) / 100 : 0;
 }

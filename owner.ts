@@ -28,14 +28,18 @@ import { pastYourGag, settingReaches } from "./core/pastGag";
 import { keysWouldOpen, permissionCard, PERMIT_USAGE, releaseWarning, setPermissions } from "./core/permits";
 import { changeAllowed } from "./core/sealed";
 import { addExclude, addMood, moodAverage } from "./core/stats";
+import { rolePermissions, RoleName, ROLES } from "./core/roles";
 import { splitList } from "./core/text";
 import { DEFAULT_PERMISSIONS, RESTRAINT_NAMES, TRY_MS, VERSION } from "./core/types";
-import { alertUser, countUse, dropOrphanCollar, engineHooks,lockKeys, nameOf, notify, reply, sealedNow, session, setCollarLock, setProofSteel, setSafeword } from "./engine";
+import { welcomeCard } from "./core/welcome";
+import { alertUser, countUse, dropOrphanCollar, engineHooks,lockKeys, nameOf, notify, reply, sealedNow, safewordAvailable, session, setCollarLock, setProofSteel, setSafeword, whyCard } from "./engine";
 import { guardRequestCount } from "./guard";
 import { runSelfCheck, watchdogLine } from "./health";
+import { postOwn } from "./send";
 import { notAServer, syncIdentity } from "./identity";
+import { loadPacks } from "./packs";
 import { syncRestraints } from "./restraints";
-import { saveKeyholders, saveModes, saveNicknames, savePresets, saveTemplates, saveWearers, settings } from "./settings";
+import { saveHotkeys, saveKeyholders, saveModes, saveNicknames, savePresets, saveStylePacks, saveTemplates, saveWearers, settings } from "./settings";
 import { getState, setState } from "./state";
 
 const logger = new Logger("Voicebox");
@@ -67,6 +71,11 @@ function permit({ command, holder, answer, mutter }: Context) {
     const { keyholders } = settings.store;
     if (!holder) return mutter(PERMIT_USAGE);
     if (!keyholders[holder]) return mutter("That isn't one of your keyholders. Add them with `!keyholder add`.");
+    if (command.role) {
+        giveRole(holder, command.role);
+        notify(`${nameOf(holder)} is now your ${ROLES[command.role].label}.`);
+        return answer([permissionCard(holder, settings.store.keyholders[holder]), releaseWarning(getState(), settings.store.keyholders)].filter(Boolean).join("\n"));
+    }
     if (!permissions.length) return mutter(permissionCard(holder, keyholders[holder]));
 
     saveKeyholders(setPermissions(keyholders, holder, permissions, name === "permit"));
@@ -77,21 +86,38 @@ function permit({ command, holder, answer, mutter }: Context) {
     answer([permissionCard(holder, saved[holder]), warning].filter(Boolean).join("\n"));
 }
 
+/** Gives a keyholder exactly what a role may do. */
+export function giveRole(id: string, role: RoleName) {
+    saveKeyholders({ ...settings.store.keyholders, [id]: rolePermissions(role) });
+    log(`Role given to <@${id}>: ${ROLES[role].label}.`);
+}
+
+/** Sends a keyholder the card that says what they may do and how to start. Says what happened. */
+export function sendWelcome(id: string): { ok: boolean; text: string; } {
+    const perms = settings.store.keyholders[id];
+    if (!perms) return { ok: false, text: "That isn't one of your keyholders." };
+    const dm = ChannelStore.getDMFromUserId(id);
+    if (!dm) return { ok: false, text: `Open a direct chat with ${nameOf(id)} once, then try again.` };
+    postOwn(dm, welcomeCard(perms, { safeword: safewordAvailable(), hardReleaseHours: settings.store.hardReleaseHours }));
+    return { ok: true, text: `Welcome card sent to ${nameOf(id)}.` };
+}
+
 function keyholder({ command, holder, answer, mutter }: Context) {
     const { keyholders } = settings.store;
-    const usage = "`!keyholder add @name` or `!keyholder remove @name`, or send it in their DM.";
+    const usage = "`!keyholder add @name`, `!keyholder welcome @name` or `!keyholder remove @name`, or send it in their DM.";
     if (!command.action) {
         const list = Object.keys(keyholders).map(id => `<@${id}>`).join(", ");
         return mutter(`Keyholders: ${list || "none"}\n${usage}`);
     }
     if (!holder || holder === UserStore.getCurrentUser().id) return mutter(usage);
 
+    if (command.action === "welcome") return mutter(sendWelcome(holder).text);
     if (command.action === "add") {
         if (keyholders[holder]) return mutter(permissionCard(holder, keyholders[holder]));
         saveKeyholders({ ...keyholders, [holder]: { ...DEFAULT_PERMISSIONS } });
         log(`Keyholder added: <@${holder}>.`);
         notify(`${nameOf(holder)} is now your keyholder.`);
-        return answer(`Keyholder added.\n${permissionCard(holder, DEFAULT_PERMISSIONS)}`);
+        return answer(`Keyholder added.\n${permissionCard(holder, DEFAULT_PERMISSIONS)}\n\`!keyholder welcome\` sends them a card to start with.`);
     }
 
     if (!keyholders[holder]) return mutter("That isn't one of your keyholders.");
@@ -269,7 +295,7 @@ function applySetting(key: string, value: SettingValue) {
 // ---- backups ----
 
 const currentSetup = () => JSON.parse(JSON.stringify(
-    Object.fromEntries([...Object.keys(OWN_SETTINGS), "keyholders", "presets", "lockTemplates", "wearers", "modes", "nicknames"]
+    Object.fromEntries([...Object.keys(OWN_SETTINGS), "keyholders", "presets", "lockTemplates", "wearers", "modes", "nicknames", "hotkeys", "stylePacks"]
         .map(key => [key, (settings.store as any)[key]]))));
 
 export const takeBackup = (): Backup => makeBackup(currentSetup(), Date.now());
@@ -278,7 +304,7 @@ export const takeBackup = (): Backup => makeBackup(currentSetup(), Date.now());
 export function applyBackup(backup: unknown): boolean {
     const restored = readBackup(backup);
     if (!restored) return false;
-    const { keyholders, presets, lockTemplates, wearers, modes, nicknames, ...plain } = restored as any;
+    const { keyholders, presets, lockTemplates, wearers, modes, nicknames, hotkeys, stylePacks: packs, ...plain } = restored as any;
     // nor a way past your gag: a word setting that would reach it stays as it is
     Object.entries(plain)
         .filter(([key, value]) => !settingReaches(getState(), key, value, Date.now()))
@@ -292,6 +318,12 @@ export function applyBackup(backup: unknown): boolean {
     if (wearers) saveWearers(wearers);
     if (modes) saveModes(modes);
     if (nicknames) saveNicknames(nicknames);
+    if (hotkeys) saveHotkeys(hotkeys);
+    // never in place of a gag that is on: a pack is only swapped while nothing is worn
+    if (packs && !isWearing(getState(), Date.now())) {
+        saveStylePacks(packs);
+        loadPacks();
+    }
     log("A backup was restored.");
     syncRestraints();
     syncIdentity();
@@ -486,7 +518,7 @@ function usage({ mutter }: Context) {
 }
 
 const HANDLERS: Record<string, (context: Context) => unknown> = {
-    permit, revoke: permit, keyholder, petserver: petServer, set, health, backup, try: trial, mood, exclude, bundle, usage
+    permit, revoke: permit, keyholder, petserver: petServer, set, health, backup, try: trial, mood, exclude, bundle, usage, why: ({ mutter }) => mutter(whyCard())
 };
 
 /** away: typed on another device, so the answer has to be sent where it can be read. */

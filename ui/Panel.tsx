@@ -15,8 +15,9 @@ import { Outcome } from "../core/actions";
 import { anythingOn, loosens, setChoker, setRestraint, tryOn } from "../core/binding";
 import { DARK_KEPT, keptDark } from "../core/dark";
 import { effectiveRules, sentLastHour } from "../core/events";
-import { GAGS, garble, intensityLabel, MYSTERY, textRestraints } from "../core/gags";
-import { cornered, describeState } from "../core/lock";
+import { allGags, garble, intensityLabel, MYSTERY, textRestraints } from "../core/gags";
+import { cornered, describeState, isWearing } from "../core/lock";
+import { ROLE_NAMES, roleOf, ROLES } from "../core/roles";
 import { formatDuration, parseDuration, splitList } from "../core/text";
 import {
     CHOKER_LIMITS, CORSET_WORDS, DEFAULT_PERMISSIONS, GagSetup, GagState, LockLevel, MAX_INTENSITY, MINUTE, Padlock,
@@ -24,13 +25,14 @@ import {
 } from "../core/types";
 import { versionNote } from "../core/update";
 import { applyPreset, COLLAR_HELD, customGag, defaultSetup, lockDefaults, notify, placeOf, runCommand, safeword, safewordAvailable, savePreset, scopeFor, startSelfCorner, startSelfLock } from "../engine";
+import { giveRole, sendWelcome } from "../owner";
 import { inviteButton } from "../peer";
 import { defaultGag, saveKeyholders, settings } from "../settings";
 import { setState, useGagState } from "../state";
 import { AddonsTab } from "./Addons";
 import { AllSettingsTab } from "./AllSettings";
 import { Pick, Section, useClock } from "./controls";
-import { Dashboard, ProfileSection, SafetySection, TemplateSection, WheelSection } from "./Extras";
+import { Dashboard, EmergencyExit, ProfileSection, SafetySection, TemplateSection, WheelSection } from "./Extras";
 import { HomeTab } from "./Home";
 import { MyCollarTab } from "./MyCollar";
 import { MySideTab } from "./MySide";
@@ -156,7 +158,7 @@ function describeLock(level: LockLevel, padlock: Padlock, durationMs: number | u
         defaults.penalties.capMin ? `Penalties can add up to ${defaults.penalties.capMin} minutes.` : "",
         `Whatever happens it ends after ${formatDuration(defaults.hardMs)}.`,
         settings.store.state?.safewordOff
-            ? "YOUR SAFEWORD IS OFF. Only the timer, a keyholder or the hard release ends this lock."
+            ? `Your safeword is off. Only the timer, a keyholder${settings.store.state?.emergency ? ", your emergency code" : ""} or the hard release ends this lock.`
             : "Getting out in an emergency: /safeword, !safeword, or the safeword button. No penalty."
     ].filter(Boolean);
 }
@@ -191,7 +193,7 @@ function ConfirmLock({ modal, request, place }: { modal: RenderModalProps; reque
             ]}
         >
             <Section title="Padlock">
-                <Pick value={padlock} onChange={v => setPadlock(v as Padlock)} options={[
+                <Pick label="Padlock" value={padlock} onChange={v => setPadlock(v as Padlock)} options={[
                     ["timer", "Timer"], ["keyholder", "Keyholder only"], ["both", "Keyholder + timer"], ["mystery", "Mystery timer"],
                     ["ice", "Ice (time melts out of sight)"], ["dice", "Dice (rolled time)"], ["roulette", "Roulette (time jumps)"],
                     ["quota", "Quota (send enough messages)"], ["still", "Stillness (only quiet time counts)"],
@@ -231,7 +233,7 @@ function ConfirmCorner({ modal, ms }: { modal: RenderModalProps; ms: number; }) 
         >
             <Paragraph>Your chat goes black and you can't send anything, except in places you excluded.</Paragraph>
             <Paragraph>It runs on the clock, even with Discord closed. Only a keyholder{safewordAvailable() ? " or your safeword" : ""} ends it early.</Paragraph>
-            {!safewordAvailable() && <Paragraph>YOUR SAFEWORD IS OFF.</Paragraph>}
+            {!safewordAvailable() && <Paragraph><b>Your safeword is off.</b></Paragraph>}
         </Modal>
     );
 }
@@ -259,7 +261,7 @@ function Restraints({ state, now, locked }: { state: GagState; now: number; lock
                     onChange={value => change(setRestraint(state, key, value, Date.now()))} hideBorder />
             ))}
             {state.restraints.choker && (
-                <Pick disabled={locked} value={String(state.chokerLevel ?? 1)} onChange={v => change(setChoker(state, Number(v), Date.now()))}
+                <Pick label="Choker level" disabled={locked} value={String(state.chokerLevel ?? 1)} onChange={v => change(setChoker(state, Number(v), Date.now()))}
                     options={CHOKER_LIMITS.map((limit, i) => [String(i + 1), `Choker level ${i + 1}: ${limit} characters`] as [string, string])} />
             )}
             <FormSwitch title="Layering: what went on first can only come off last" value={!!state.layering} disabled={locked || worn || !!state.collar}
@@ -267,7 +269,7 @@ function Restraints({ state, now, locked }: { state: GagState; now: number; lock
             <FormSwitch title="Predicament: taking one thing off puts another on for ten minutes" value={!!state.predicament} disabled={locked || worn || !!state.collar}
                 onChange={predicament => setState({ ...state, predicament })} hideBorder />
             <div className="vc-voicebox-row">
-                <Pick value={trial} onChange={v => setTrial(v as Restraint)} options={RESTRAINTS.map(key => [key, RESTRAINT_NAMES[key]] as [string, string])} />
+                <Pick label="A piece to try" value={trial} onChange={v => setTrial(v as Restraint)} options={RESTRAINTS.map(key => [key, RESTRAINT_NAMES[key]] as [string, string])} />
                 <Button size="small" variant="secondary" onClick={() => setState(tryOn(state, [trial], Date.now()))}>Try for 30 seconds</Button>
             </div>
             <div className="vc-voicebox-row">
@@ -298,7 +300,7 @@ function Panel({ modal, channelId }: { modal: RenderModalProps; channelId: strin
     const ask = (request: NonNullable<Outcome["confirm"]>) => openLockConfirm(request, place);
 
     const chosen = layers.filter(Boolean);
-    const gagOptions: [string, string][] = [...GAGS.map(g => [g.id, g.label] as [string, string]), [MYSTERY, "Mystery"]];
+    const gagOptions: [string, string][] = [...allGags().map(g => [g.id, g.label] as [string, string]), [MYSTERY, "Mystery"]];
     const previewSetup: GagSetup = { layers: chosen.filter(id => id !== MYSTERY), intensity };
 
     const gagMe = () => {
@@ -331,28 +333,30 @@ function Panel({ modal, channelId }: { modal: RenderModalProps; channelId: strin
                 <Button variant="dangerPrimary" disabled={!safewordAvailable()} onClick={safeword}>
                     {safewordAvailable() ? "Safeword: release everything" : "Safeword is switched off"}
                 </Button>
+                {!safewordAvailable() && !!state.emergency && isWearing(state, now) && <EmergencyExit />}
             </Section>
 
-            <div className="vc-voicebox-tabs">
+            <nav className="vc-voicebox-tabs" aria-label="Voicebox pages">
                 {TABS.map(([id, label]) => (
-                    <Button key={id} size="small" variant={tab === id ? "primary" : "secondary"} onClick={() => setTab(id)}>{label}</Button>
+                    <Button key={id} size="small" aria-current={tab === id ? "page" : undefined} variant={tab === id ? "primary" : "secondary"} onClick={() => setTab(id)}>{label}</Button>
                 ))}
-            </div>
+            </nav>
 
             {tab === "gag" && <>
             <Section title="Gag">
                 {[0, 1, 2].map(i => (
                     <Pick
                         key={i}
+                        label={i ? `Gag, layer ${i + 1}` : "Gag"}
                         disabled={locked}
                         value={layers[i]}
                         options={i ? [["", `Layer ${i + 1}: none`], ...gagOptions] : gagOptions}
                         onChange={v => setLayers(layers.map((old, j) => i === j ? v : old))}
                     />
                 ))}
-                <Pick disabled={locked} value={String(intensity)} onChange={v => setIntensity(Number(v))}
+                <Pick label="Intensity" disabled={locked} value={String(intensity)} onChange={v => setIntensity(Number(v))}
                     options={Array.from({ length: MAX_INTENSITY }, (_, i) => [String(i + 1), intensityLabel(i + 1)] as [string, string])} />
-                <Pick disabled={locked} value={scope} onChange={v => setScope(v as ScopeKind)}
+                <Pick label="Where the gag applies" disabled={locked} value={scope} onChange={v => setScope(v as ScopeKind)}
                     options={[["channel", "This channel"], ["server", "This server"], ["everywhere", "Everywhere"]]} />
                 <TextInput value={time} onChange={setTime} placeholder="Time (optional): 10m, 1h30m" disabled={locked} />
                 <div className="vc-voicebox-row">
@@ -371,7 +375,7 @@ function Panel({ modal, channelId }: { modal: RenderModalProps; channelId: strin
             </Section>
 
             <Section title="Preview">
-                <TextInput value={sample} onChange={setSample} />
+                <TextInput aria-label="Words to try the gag on" value={sample} onChange={setSample} />
                 <Paragraph className="vc-voicebox-preview">
                     {previewSetup.layers.length
                         ? garble(sample, { ...previewSetup, custom: customGag(), vocabulary: splitList(settings.store.vocabulary), ...textRestraints(state.restraints) })
@@ -405,15 +409,26 @@ function Panel({ modal, channelId }: { modal: RenderModalProps; channelId: strin
                     <div key={id}>
                         <div className="vc-voicebox-row">
                             <Paragraph>{UserStore.getUser(id)?.username ?? id}{versionNote(peerVersions?.[id], VERSION) ? ` · ${versionNote(peerVersions?.[id], VERSION)}` : ""}</Paragraph>
+                            <Button size="small" variant="secondary" onClick={() => {
+                                const { ok, text } = sendWelcome(id);
+                                notify(text, ok ? "success" : "critical");
+                            }}>Send a welcome card</Button>
                             <Button size="small" variant="secondary" onClick={() => inviteButton(id)}>Invite to sync</Button>
                             <Button size="small" variant="secondary" disabled={locked} onClick={() => {
                                 const { [id]: _, ...rest } = keyholders;
                                 saveKeyholders(rest);
                             }}>Remove</Button>
                         </div>
+                        <Paragraph>{(role => role ? `${ROLES[role].label}: ${ROLES[role].about}.` : "A mix of your own. A role sets them all at once:")(roleOf(perms))}</Paragraph>
+                        <div className="vc-voicebox-row">
+                            {ROLE_NAMES.map(role => (
+                                <Button key={role} size="xs" title={ROLES[role].about} aria-pressed={roleOf(perms) === role} variant={roleOf(perms) === role ? "primary" : "secondary"} disabled={locked}
+                                    onClick={() => giveRole(id, role)}>{ROLES[role].label}</Button>
+                            ))}
+                        </div>
                         <div className="vc-voicebox-row">
                             {(Object.keys(DEFAULT_PERMISSIONS) as (keyof Permissions)[]).map(permission => (
-                                <Button key={permission} size="xs" variant={perms[permission] ? "positive" : "secondary"} disabled={locked}
+                                <Button key={permission} size="xs" aria-pressed={!!perms[permission]} variant={perms[permission] ? "positive" : "secondary"} disabled={locked}
                                     onClick={() => setPermission(id, permission, !perms[permission])}>
                                     {PERMISSION_LABELS[permission]}: {perms[permission] ? "yes" : "no"}
                                 </Button>

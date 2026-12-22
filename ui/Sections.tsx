@@ -26,11 +26,14 @@ import { Check, runHealthChecks, runSelfCheck, watchdogForPanel } from "../healt
 import { applyBackup, BACKUP_KEY, takeBackup } from "../owner";
 import { clearLinkLog, getLinkLog, subscribeLink } from "../peer";
 import { problemReport, readout } from "../readout";
+import { syncRestraints } from "../restraints";
 import { settings } from "../settings";
 import { getState, setState } from "../state";
 import { deviceStatus } from "../toyDevice";
 import { checkUpdate, updateStatus } from "../update";
+import { redrawCollars } from "./collar";
 import { Pick, Section } from "./controls";
+import { StylePacks } from "./Packs";
 
 type TextKey =
     | "forbiddenWords" | "requiredEnding" | "requiredOpening" | "requiredTitle" | "curfew" | "schedule" | "workPhrase" | "phrasebook" | "petNameServers"
@@ -107,7 +110,7 @@ function Lines({ state }: { state: GagState; }) {
             <Paragraph>
                 {formatDuration(owed)} of penalty time. Type "{phrase}" {lines} times, pressing Enter each time, to remove {formatDuration(rewardMs)}. Done: {done}.
             </Paragraph>
-            <input className="vc-voicebox-line" value={typed} spellCheck={false} autoComplete="off"
+            <input className="vc-voicebox-line" aria-label="Type the line here" value={typed} spellCheck={false} autoComplete="off"
                 onChange={e => setTyped(e.currentTarget.value)}
                 onPaste={e => e.preventDefault()} onDrop={e => e.preventDefault()}
                 onKeyDown={e => { if (e.key === "Enter") submit(); }} />
@@ -131,7 +134,7 @@ function Penance({ state }: { state: GagState; }) {
     return (
         <div className="vc-voicebox-section">
             <Paragraph>You owe lines. Type "{penance.line}" and press Enter, {penance.left} more of {penance.total}.</Paragraph>
-            <input className="vc-voicebox-line" value={typed} spellCheck={false} autoComplete="off"
+            <input className="vc-voicebox-line" aria-label="Type the line here" value={typed} spellCheck={false} autoComplete="off"
                 onChange={e => setTyped(e.currentTarget.value)}
                 onPaste={e => e.preventDefault()} onDrop={e => e.preventDefault()}
                 onKeyDown={e => { if (e.key === "Enter") submit(); }} />
@@ -180,7 +183,7 @@ export function PenaltySection({ state }: { state: GagState; }) {
             <SwitchSetting disabled={locked} setting="penaltyEscalate" label="Repeats cost more" />
             <NumberSetting disabled={locked} setting="strikeBurstSeconds" label="One strike for repeats within (seconds)" />
             <NumberSetting disabled={locked} setting="strikeFadeMinutes" label="A strike fades after quiet (minutes)" />
-            <Pick disabled={locked} value={penaltyEffect ?? "none"} onChange={v => { settings.store.penaltyEffect = v as any; }}
+            <Pick label="Something extra every few strikes" disabled={locked} value={penaltyEffect ?? "none"} onChange={v => { settings.store.penaltyEffect = v as any; }}
                 options={[["none", "Nothing extra"], ["ladder", "The punishment ladder"], ["random", "Random extra"],
                     ...PUNISHMENTS.map(p => [p, PUNISHMENT_LABELS[p]] as [string, string])]} />
             <NumberSetting disabled={locked} setting="penaltyEffectEvery" label="Strikes needed for the extra" />
@@ -198,7 +201,7 @@ export function RulesSection({ locked }: { locked: boolean; }) {
     return (
         <Section title="Rules and timing">
             <TextSetting disabled={locked} setting="forbiddenWords" label="Forbidden words, comma separated" />
-            <Pick disabled={locked} value={forbiddenAction ?? "block"} onChange={v => { settings.store.forbiddenAction = v as any; }}
+            <Pick label="What a forbidden word does" disabled={locked} value={forbiddenAction ?? "block"} onChange={v => { settings.store.forbiddenAction = v as any; }}
                 options={[["block", "Block the message"], ["time", "Send it, but add time"]]} />
             <TextSetting disabled={locked} setting="requiredEnding" label="Required ending" />
             <TextSetting disabled={locked} setting="requiredOpening" label="Required opening" />
@@ -240,7 +243,7 @@ export function RulesSection({ locked }: { locked: boolean; }) {
 }
 
 export function PhoneSection({ locked }: { locked: boolean; }) {
-    const { phoneLockdown, sealedSwitches, blindfoldStrength } = settings.use(["phoneLockdown", "sealedSwitches", "blindfoldStrength"]);
+    const { phoneLockdown, sealedSwitches, blindfoldStrength, calmMode } = settings.use(["phoneLockdown", "sealedSwitches", "blindfoldStrength", "calmMode"]);
     return (
         <>
             <Section title="Other devices">
@@ -270,6 +273,8 @@ export function PhoneSection({ locked }: { locked: boolean; }) {
                 <TextSetting disabled={locked} setting="petNameServers" label="Server IDs where a pet name may be set (or right-click a server)" />
             </Section>
             <Section title="Looks and behaviour">
+                <FormSwitch title="Calm mode: no flashing, shaking, moving pictures or sounds from this plugin" value={!!calmMode} hideBorder
+                    onChange={v => { settings.store.calmMode = v; syncRestraints(); redrawCollars(); }} />
                 <SwitchSetting setting="lockedTheme" label="Tint Discord while locked" />
                 <SwitchSetting setting="statusBadge" label="Floating badge: time, what I wear, strikes" />
                 <SwitchSetting setting="strikeHeat" label="Darken the screen edges as strikes climb" />
@@ -280,13 +285,14 @@ export function PhoneSection({ locked }: { locked: boolean; }) {
                 <SwitchSetting disabled={locked} setting="blindfoldHideAvatars" label="Blindfold also hides avatars" />
                 <SwitchSetting disabled={locked} setting="blindfoldShowKeyholders" label="Blindfold and hood leave my keyholders visible" />
                 <Paragraph>Blindfold strength: light darkens the window 20%, medium 50%, heavy as below.</Paragraph>
-                <Pick value={blindfoldStrength} options={[["light", "Light"], ["medium", "Medium"], ["heavy", "Heavy"]]}
+                <Pick label="Blindfold strength" value={blindfoldStrength} options={[["light", "Light"], ["medium", "Medium"], ["heavy", "Heavy"]]}
                     onChange={v => { settings.store.blindfoldStrength = v as "light" | "medium" | "heavy"; }} />
                 <NumberSetting setting="blindfoldHeavyPercent" label="Heavy blindfold: how black, in percent (80-100)" />
                 <TextSetting setting="blindfoldLine" label="Heavy blindfold: my own line on the black (empty = none)" />
                 <SwitchSetting setting="blindfoldSounds" label="A keyholder's heartbeat, rain or clock may play under a heavy blindfold" />
                 <NumberSetting disabled={locked} setting="creepMinutes" label="Creeping gag: a step every (minutes, 0 = off)" />
             </Section>
+            <StylePacks />
         </>
     );
 }
@@ -298,7 +304,7 @@ export function BackupSection({ locked }: { locked: boolean; }) {
 
     return (
         <Section title="Backup">
-            <Paragraph>Settings, keyholders, presets and templates. Restoring waits until you aren't locked.</Paragraph>
+            <Paragraph>Settings, keyholders, presets, templates, hotkeys and style packs. Left out: what you wear, macros, message colours, how addons are reached, and your diary and progress. Restoring waits until you aren't locked.</Paragraph>
             <div className="vc-voicebox-row">
                 <Button variant="secondary" onClick={() => DataStore.set(BACKUP_KEY, takeBackup()).then(() => notify("Backup saved.", "success"))}>
                     Save backup

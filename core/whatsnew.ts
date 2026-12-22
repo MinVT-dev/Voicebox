@@ -11,6 +11,18 @@ import { bullets, small } from "./format";
 import { VERSION } from "./types";
 
 const NEW: string[] = [
+    "Emergency code: with the safeword off, `!safeword your-code` still ends everything, once. Set it in the panel, under Safety",
+    "`!onlyif here !slow 30`: a rule for one chat, one server, a keyholder's own chat or some hours",
+    "`!why`, or a press on the note that appears: which rule stopped something, who set it and when it ends",
+    "Roles: `!permit caretaker`, `trainer` or `owner` sets everything a keyholder may do, and `!keyholder welcome` sends them a card to start with",
+    "Hotkeys (My side tab) run your own commands",
+    "Style packs: gags and themes from a file, checked before they are added (PACKS.md in the repo)",
+    "Calm mode: no flashing, shaking or sounds. Every control in the panel has a name for screen readers, and All settings is folded into groups",
+    "A new look: a logo, an icon that shows free, gagged or locked by its shape, and everything worn redrawn",
+    "When a Discord update breaks something, only that part stops, and you are told which"
+];
+
+const V1031: string[] = [
     "The link says which version sends it: the dashboard and the Keys tab tell you when somebody's plugin is older, and some things may not sync",
     "The link works in a group chat of keyholders: one question there, one answer, and one invitation to the circle",
     "Gag of the day: `!set gagOfDay daily` (or `start`) puts on a random casual gag within the strengths and names you give, and never replaces one you chose",
@@ -55,6 +67,7 @@ const V100: string[] = [
 ];
 
 const OLDER: [version: string, lines: string[]][] = [
+    ["10.3.1", V1031],
     ["10.3", V103],
     ["10.2", V102],
     ["10.1", V101],

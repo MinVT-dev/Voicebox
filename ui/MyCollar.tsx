@@ -19,6 +19,7 @@ import { isWearing } from "../core/lock";
 import { formatDuration } from "../core/text";
 import { COLOURS, DAY, GagState, NOISES, PERMISSION_NAMES, Place, RESTRAINT_NAMES, RESTRAINTS, Rules, THEMES } from "../core/types";
 import { notify, runCommand, setCollarLock, setProofSteel } from "../engine";
+import { stylePacks } from "../packs";
 import { syncRestraints } from "../restraints";
 import { saveKeyholderColours, settings } from "../settings";
 import { NumberBox, Pick, Section } from "./controls";
@@ -82,8 +83,8 @@ function Collar({ state, now, place }: { state: GagState; now: number; place: Pl
 }
 
 export function MyCollarTab({ state, now, place }: { state: GagState; now: number; place: Place; }) {
-    const { collarMaxDays, ownCommands, threeKeys, theme, hushNoise, collarVow, keyholders, keyholderColours } = settings.use(
-        ["collarMaxDays", "ownCommands", "threeKeys", "theme", "hushNoise", "collarVow", "keyholders", "keyholderColours"]);
+    const { collarMaxDays, ownCommands, threeKeys, theme, hushNoise, collarVow, keyholders, keyholderColours, packTheme } = settings.use(
+        ["collarMaxDays", "ownCommands", "threeKeys", "theme", "hushNoise", "collarVow", "keyholders", "keyholderColours", "packTheme", "stylePacks"]);
     const free = !isWearing(state, now);
     const locked = !!state.lock;
     const own = (colour: string | undefined) =>
@@ -111,13 +112,21 @@ export function MyCollarTab({ state, now, place }: { state: GagState; now: numbe
             </Section>
             <Section title="Looks">
                 <ColourInput label="My collar colour (a holder's wins)" apply={own} />
-                <Pick value={theme ?? "default"} options={choices(THEMES)} onChange={v => { settings.store.theme = v as typeof THEMES[number]; syncRestraints(); }} />
+                <Paragraph>Colours of the banner, badge, screen edges and panel:</Paragraph>
+                <Pick label="Colour theme" value={packTheme ? `pack:${packTheme}` : theme ?? "default"}
+                    options={[...choices(THEMES), ...stylePacks().flatMap(pack => pack.themes.map(each => [`pack:${each.id}`, `${each.label} (${pack.name})`] as [string, string]))]}
+                    onChange={v => {
+                        const [, fromPack] = /^pack:(.+)$/.exec(v) ?? [];
+                        settings.store.packTheme = fromPack ?? "";
+                        if (!fromPack) settings.store.theme = v as typeof THEMES[number];
+                        syncRestraints();
+                    }} />
                 <Paragraph>Noise under earmuffs (only you hear it):</Paragraph>
-                <Pick value={hushNoise ?? "off"} options={choices(NOISES)} onChange={v => { settings.store.hushNoise = v as typeof NOISES[number]; syncRestraints(); }} />
+                <Pick label="Noise under earmuffs" value={hushNoise ?? "off"} options={choices(NOISES)} onChange={v => { settings.store.hushNoise = v as typeof NOISES[number]; syncRestraints(); }} />
             </Section>
             <Section title="Collar and command choices">
                 <Paragraph>Longest a collar may last, in days:</Paragraph>
-                <NumberBox value={collarMaxDays} min={1} onChange={v => { settings.store.collarMaxDays = v; }} />
+                <NumberBox label="Longest a collar may last, in days" value={collarMaxDays} min={1} onChange={v => { settings.store.collarMaxDays = v; }} />
                 <TextInput value={collarVow ?? ""} onChange={v => { settings.store.collarVow = v; }} placeholder="A vow I type before a collar closes (empty = none)" disabled={locked} />
                 <FormSwitch title="Safeword-proof steel: a steel collar stays through my safeword (switch while free)" hideBorder
                     value={state.proofSteel !== false} disabled={!free} onChange={v => { const problem = setProofSteel(v); if (problem) notify(problem, "critical"); }} />

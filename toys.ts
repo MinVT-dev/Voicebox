@@ -14,7 +14,7 @@ import { splitList } from "./core/text";
 import { Allowed, liveToys, pruneToys, toyLevel, ToyLook, toyLook } from "./core/toys";
 import { tickToys } from "./core/toyTick";
 import { RunningToy, ToyEffect } from "./core/types";
-import { settings, settingsHooks } from "./settings";
+import { calm, settings, settingsHooks } from "./settings";
 import { playToySound, setToyHum } from "./sound";
 import { getState, setState, subscribe } from "./state";
 import { deviceHooks, driveDevice, keepDevice, stopDevice } from "./toyDevice";
@@ -81,7 +81,7 @@ export function advanceToys(now = Date.now()) {
 }
 
 function show(playing: Playing[]) {
-    const using = (effect: ToyEffect) => settings.store.toyEffects ? playing.filter(p => p.look.effect === effect) : [];
+    const using = (effect: ToyEffect) => settings.store.toyEffects && !calm() ? playing.filter(p => p.look.effect === effect) : [];
 
     for (const effect of OVERLAYS) {
         const mine = using(effect);
@@ -127,7 +127,7 @@ function sound(playing: Playing[], now: number) {
         const gap = (7 - Math.ceil(level)) * (look.sound === "chime" ? 3000 : 1000);
         if (now - (struck.get(key) ?? -Infinity) < gap) continue;
         struck.set(key, now);
-        if (settings.store.toyEffects && look.effect === "shake") shake();
+        if (settings.store.toyEffects && !calm() && look.effect === "shake") shake();
         if (settings.store.toySounds && (look.sound === "smack" || look.sound === "click" || look.sound === "chime"))
             playToySound(look.sound);
     }

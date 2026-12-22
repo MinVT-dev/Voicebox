@@ -11,7 +11,8 @@
 import { dropTimed } from "./binding";
 import { isCaptured, petStage } from "./extras";
 import { meter, plural, section, small } from "./format";
-import { addEvent } from "./lock";
+import { addEvent, timeUntold } from "./lock";
+import { logoSvg, SHACKLE, SHACKLE_OPEN, WAVE } from "./logo";
 import { formatDuration } from "./text";
 import { DAY, Effect, GagState, HOUR, PetType, Restraint, RESTRAINT_NAMES, Restraints } from "./types";
 
@@ -234,23 +235,45 @@ export function badgeOf(state: GagState, now: number, name: string, holder: stri
         name, holder, pet: state.petType, stage: petStage(state),
         days: Math.floor((state.collarDays?.[collar ?? ""]?.ms ?? 0) / DAY),
         gear: (Object.keys(RESTRAINT_NAMES) as Restraint[]).filter(key => worn[key]).map(key => RESTRAINT_NAMES[key]),
-        lock: !lock ? undefined : lock.hiddenTimer ? "hidden" : lock.remainingMs ?? "open"
+        lock: !lock ? undefined : lock.remainingMs === null ? "open" : timeUntold(lock) ? "hidden" : lock.remainingMs
     };
 }
 
 const xml = (text: string) => text.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
+/** fine crossing lines, like those on a bank card, that are hard to copy by hand */
+const GUILLOCHE = Array.from({ length: 9 }, (_, i) =>
+    `<path d="M -10 ${70 + i * 15} C 60 ${30 + i * 19} 120 ${120 + i * 8} 190 ${74 + i * 14} S 310 ${40 + i * 17} 370 ${84 + i * 13}"/>`).join("");
+
 /** your status drawn as an ID badge, as a picture address */
 export function badgeImage(badge: Badge): string {
-    const line = (y: number, text: string, size = 15, fill = "#e8e6ee") => `<text x="22" y="${y}" font-family="sans-serif" font-size="${size}" fill="${fill}">${xml(text.slice(0, 40))}</text>`;
-    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="360" height="220" viewBox="0 0 360 220">'
-        + '<rect width="360" height="220" rx="16" fill="#1e1b26"/><rect width="360" height="46" rx="16" fill="#9b59ff"/><rect y="30" width="360" height="16" fill="#9b59ff"/>'
-        + line(30, "GAGSPEAK ID", 17, "#fff") + line(80, badge.name, 24)
-        + line(108, badge.holder ? `Held by ${badge.holder}` : "No collar", 15, "#c9b8ff")
-        + line(134, [badge.pet ? `Type: ${badge.pet}${badge.stage ? ` (${badge.stage})` : ""}` : "",`${plural(badge.days, "day")} in this collar`].filter(Boolean).join("  ·  "))
-        + line(160, badge.gear.length ? badge.gear.slice(0, 4).join(", ") : "Nothing worn")
-        + line(196, lockLine(badge.lock), 14, "#9a96a8")
-        + "</svg>";
+    const line = (x: number, y: number, text: string, size = 14, fill = "#f1eefb", weight = 400) =>
+        `<text x="${x}" y="${y}" font-family="sans-serif" font-size="${size}" font-weight="${weight}" fill="${fill}">${xml(text)}</text>`;
+    /** a small heading with what it says under it */
+    const field = (x: number, y: number, title: string, text: string, most: number) =>
+        `<text x="${x}" y="${y}" font-family="sans-serif" font-size="9" font-weight="700" letter-spacing="1.2" fill="#a898d8">${title}</text>${line(x, y + 16, text.length > most ? `${text.slice(0, most - 1)}…` : text)}`;
+    const shut = badge.lock !== undefined;
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="360" height="220" viewBox="0 0 360 220"><defs>'
+        + '<linearGradient id="card" x1="0" y1="0" x2="0.8" y2="1"><stop offset="0" stop-color="#33274f"/><stop offset="0.55" stop-color="#1f1830"/><stop offset="1" stop-color="#130f1e"/></linearGradient>'
+        + '<linearGradient id="foil" x1="0" x2="1"><stop offset="0" stop-color="#ff8ad1"/><stop offset="0.25" stop-color="#ffd977"/><stop offset="0.5" stop-color="#7ff0d0"/><stop offset="0.75" stop-color="#7fb4ff"/><stop offset="1" stop-color="#c58bff"/></linearGradient>'
+        + '<linearGradient id="head" x1="0" x2="1"><stop offset="0" stop-color="#8a4bf0"/><stop offset="1" stop-color="#5a2bbb"/></linearGradient><clipPath id="round"><rect width="360" height="220" rx="16"/></clipPath></defs>'
+        + '<g clip-path="url(#round)"><rect width="360" height="220" fill="url(#card)"/>'
+        + `<g fill="none" stroke="#b79bff" stroke-width="0.7" opacity="0.2">${GUILLOCHE}</g>`
+        + '<rect width="360" height="44" fill="url(#head)"/><rect y="44" width="360" height="3" fill="url(#foil)"/><rect width="360" height="1.5" fill="#fff" opacity="0.35"/>'
+        // the slot a lanyard goes through
+        + '<rect x="292" y="17" width="46" height="10" rx="5" fill="#0c0914"/><path d="M 297 27.5 H 333" stroke="#fff" stroke-width="1" opacity="0.4"/>'
+        + logoSvg(34, false).replace("<svg ", '<svg x="16" y="5" ') + line(56, 29, "VOICEBOX ID", 15, "#fff", 700)
+        + line(20, 82, badge.name.length > 22 ? `${badge.name.slice(0, 21)}…` : badge.name, 25, "#fff", 700)
+        + line(20, 103, badge.holder ? `Held by ${badge.holder.slice(0, 32)}` : "No collar", 14, "#cdbcff")
+        + (badge.pet ? field(20, 125, "TYPE", `${badge.pet}${badge.stage ? ` (${badge.stage})` : ""}`, 20) : "")
+        + (badge.holder ? field(badge.pet ? 176 : 20, 125, "COLLAR", `${plural(badge.days, "day")} in this collar`, 26) : "")
+        + field(20, 161, "WEARING", badge.gear.length ? badge.gear.slice(0, 4).join(", ") : "Nothing", 34)
+        // a foil seal, with the wave in it
+        + '<circle cx="320" cy="168" r="20" fill="url(#foil)" opacity="0.9"/><circle cx="320" cy="168" r="20" fill="none" stroke="#fff" stroke-width="1" opacity="0.6"/><circle cx="320" cy="168" r="16.5" fill="none" stroke="#1f1830" stroke-width="0.8" stroke-dasharray="1.5 1.5" opacity="0.6"/>'
+        + `<g transform="translate(305.6 150.6) scale(1.2)"><path d="${WAVE}" fill="#1f1830" opacity="0.75"/></g>`
+        + `<rect y="194" width="360" height="26" fill="#000" opacity="0.32"/><g transform="translate(20 199) scale(0.7)" color="${shut ? "#ffcf5c" : "#9a93b3"}"><path d="${shut ? SHACKLE : SHACKLE_OPEN}" fill="none" stroke="currentColor" stroke-width="2.6"/><rect x="4" y="9.5" width="16" height="11.5" rx="2.6" fill="currentColor"/></g>`
+        + line(42, 211.5, lockLine(badge.lock), 13, shut ? "#ffe3a1" : "#b3acca", 600)
+        + '</g><rect x="0.75" y="0.75" width="358.5" height="218.5" rx="15.5" fill="none" stroke="#fff" stroke-width="1.5" opacity="0.16"/></svg>';
     return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 

@@ -125,7 +125,13 @@
 }
 
 .vc-voicebox-themed section[class*="panels"] [class*="nameTag"]::before {
-    content: "🔒 ";
+    content: "";
+    display: inline-block;
+    width: 0.95em;
+    height: 0.95em;
+    margin-right: 0.3em;
+    vertical-align: -0.1em;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7 11V7a5 5 0 0 1 10 0v4' fill='none' stroke='%23c4cbd2' stroke-width='3'/%3E%3Crect x='3.5' y='10' width='17' height='12.5' rx='3' fill='%23d4a017'/%3E%3Cpath d='M7 10v12' stroke='%23fff' stroke-width='2.5' opacity='.45'/%3E%3Ccircle cx='12' cy='15.5' r='1.9' fill='%23231a05'/%3E%3Cpath d='M12 16v3' stroke='%23231a05' stroke-width='1.6'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 
 /* a zap: the whole window shakes, unless you've asked your system for less motion */
@@ -160,7 +166,7 @@
 
 /* wand: the edges pulse, faster the stronger it is (the runner sets the beat) */
 .vc-voicebox-toy-pulse {
-    box-shadow: inset 0 0 90px 14px rgb(236 72 153 / 75%);
+    box-shadow: inset 0 0 26px 3px rgb(255 190 225 / 70%), inset 0 0 90px 12px rgb(236 72 153 / 62%), inset 0 0 190px 30px rgb(147 51 234 / 28%);
     animation: vc-voicebox-toy-pulse 1.6s ease-in-out infinite;
 }
 
@@ -171,20 +177,38 @@
 
 /* ice cube: frost creeping in from the edges, clear in the middle */
 .vc-voicebox-toy-frost {
-    background: radial-gradient(ellipse at center, transparent 45%, rgb(190 227 255 / 35%) 75%, rgb(224 242 254 / 80%) 100%);
-    box-shadow: inset 0 0 60px 20px rgb(186 230 253 / 55%);
+    /* ferns of ice in the corners, over a haze that stays near the edges so the chat can be read */
+    --vc-voicebox-fern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300' viewBox='0 0 300 300'%3E%3Cg fill='none' stroke='%23eaf6ff' stroke-linecap='round' opacity='.5'%3E%3Cpath stroke-width='2.6' d='M-6 -6L222 51M-6 -6L206 206M-6 -6L51 222'/%3E%3Cpath stroke-width='1.5' d='M27 2L92 -57M27 2L57 85M59 10L117 -42M59 10L86 83M92 18L141 -26M92 18L115 81M124 26L166 -11M124 26L144 79M157 35L191 4M157 35L173 78M189 43L216 19M189 43L202 76M24 24L135 3M24 24L3 135M55 55L152 36M55 55L36 152M85 85L169 69M85 85L69 169M115 115L186 101M115 115L101 186M146 146L203 134M146 146L134 203M176 176L220 167M176 176L167 220M2 27L85 57M2 27L-57 92M10 59L83 86M10 59L-42 117M18 92L81 115M18 92L-26 141M26 124L79 144M26 124L-11 166M35 157L78 173M35 157L4 191M43 189L76 202M43 189L19 216'/%3E%3Cpath stroke-width='0.8' d='M43 -13L40 -37M43 -13L67 -7M59 -27L57 -46M59 -27L77 -23M76 -42L74 -55M76 -42L88 -39M34 23L58 29M34 23L20 43M42 44L60 48M42 44L31 59M49 64L62 67M49 64L41 75M74 -3L71 -24M74 -3L94 2M88 -16L86 -32M88 -16L104 -12M102 -29L101 -40M102 -29L114 -26M66 28L87 34M66 28L53 46M72 47L88 51M72 47L63 60M79 65L90 68M79 65L72 74M104 7L102 -11M104 7L122 12M117 -4L115 -18M117 -4L130 -1M129 -15L128 -25M129 -15L139 -13M97 34L115 39M97 34L87 49M103 50L117 53M103 50L95 61M109 66L119 68M109 66L103 74M135 17L133 2M135 17L150 21M145 8L144 -4M145 8L157 11M156 -2L155 -10M156 -2L164 0M129 40L144 44M129 40L120 52M134 53L146 56M134 53L127 63M139 66L147 68M139 66L134 73M165 27L164 14M165 27L178 30M174 19L173 10M174 19L183 22M182 12L181 5M182 12L189 13M161 45L173 48M161 45L153 56M165 56L174 58M165 56L159 64M169 67L175 69M169 67L165 72M196 37L195 27M196 37L205 39M203 31L202 24M203 31L210 33M209 25L208 20M209 25L214 26M192 51L202 53M192 51L187 59M195 59L203 61M195 59L191 65M198 68L204 69M198 68L195 72M52 19L64 -10M52 19L74 41M80 14L89 -8M80 14L96 30M107 8L114 -7M107 8L119 20M19 52L41 74M19 52L-10 64M14 80L30 96M14 80L-8 89M8 107L20 119M8 107L-7 114M79 50L90 25M79 50L98 69M103 45L111 26M103 45L118 60M127 40L133 27M127 40L138 51M50 79L69 98M50 79L25 90M45 103L60 118M45 103L26 111M40 127L51 138M40 127L27 133M106 81L115 59M106 81L123 98M127 77L134 60M127 77L140 90M148 73L153 61M148 73L157 82M81 106L98 123M81 106L59 115M77 127L90 140M77 127L60 134M73 148L82 157M73 148L61 153M133 112L141 93M133 112L147 126M151 108L157 94M151 108L161 119M168 105L172 95M168 105L176 112M112 133L126 147M112 133L93 141M108 151L119 161M108 151L94 157M105 168L112 176M105 168L95 172M160 143L166 128M160 143L171 154M174 140L179 128M174 140L183 149M189 137L192 129M189 137L195 143M143 160L154 171M143 160L128 166M140 174L149 183M140 174L128 179M137 189L143 195M137 189L129 192M187 174L192 162M187 174L196 182M198 172L202 163M198 172L205 178M209 169L212 163M209 169L214 174M174 187L182 196M174 187L162 192M172 198L178 205M172 198L163 202M169 209L174 214M169 209L163 212M23 34L43 20M23 34L29 58M44 42L59 31M44 42L48 60M64 49L75 41M64 49L67 62M-13 43L-7 67M-13 43L-37 40M-27 59L-23 77M-27 59L-46 57M-42 76L-39 88M-42 76L-55 74M28 66L46 53M28 66L34 87M47 72L60 63M47 72L51 88M65 79L74 72M65 79L68 90M-3 74L2 94M-3 74L-24 71M-16 88L-12 104M-16 88L-32 86M-29 102L-26 114M-29 102L-40 101M34 97L49 87M34 97L39 115M50 103L61 95M50 103L53 117M66 109L74 103M66 109L68 119M7 104L12 122M7 104L-11 102M-4 117L-1 130M-4 117L-18 115M-15 129L-13 139M-15 129L-25 128M40 129L52 120M40 129L44 144M53 134L63 127M53 134L56 146M66 139L73 134M66 139L68 147M17 135L21 150M17 135L2 133M8 145L11 157M8 145L-4 144M-2 156L0 164M-2 156L-10 155M45 161L56 153M45 161L48 173M56 165L64 159M56 165L58 174M67 169L72 165M67 169L69 175M27 165L30 178M27 165L14 164M19 174L22 183M19 174L10 173M12 182L13 189M12 182L5 181M51 192L59 187M51 192L53 202M59 195L65 191M59 195L61 203M68 198L72 195M68 198L69 204M37 196L39 205M37 196L27 195M31 203L33 210M31 203L24 202M25 209L26 214M25 209L20 208'/%3E%3C/g%3E%3C/svg%3E") top left / min(300px, 24vw) no-repeat, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300' viewBox='0 0 300 300'%3E%3Cg fill='none' stroke='%23eaf6ff' stroke-linecap='round' opacity='.5' transform='translate(0 300) scale(1 -1)'%3E%3Cpath stroke-width='2.6' d='M-6 -6L222 51M-6 -6L206 206M-6 -6L51 222'/%3E%3Cpath stroke-width='1.5' d='M27 2L92 -57M27 2L57 85M59 10L117 -42M59 10L86 83M92 18L141 -26M92 18L115 81M124 26L166 -11M124 26L144 79M157 35L191 4M157 35L173 78M189 43L216 19M189 43L202 76M24 24L135 3M24 24L3 135M55 55L152 36M55 55L36 152M85 85L169 69M85 85L69 169M115 115L186 101M115 115L101 186M146 146L203 134M146 146L134 203M176 176L220 167M176 176L167 220M2 27L85 57M2 27L-57 92M10 59L83 86M10 59L-42 117M18 92L81 115M18 92L-26 141M26 124L79 144M26 124L-11 166M35 157L78 173M35 157L4 191M43 189L76 202M43 189L19 216'/%3E%3Cpath stroke-width='0.8' d='M43 -13L40 -37M43 -13L67 -7M59 -27L57 -46M59 -27L77 -23M76 -42L74 -55M76 -42L88 -39M34 23L58 29M34 23L20 43M42 44L60 48M42 44L31 59M49 64L62 67M49 64L41 75M74 -3L71 -24M74 -3L94 2M88 -16L86 -32M88 -16L104 -12M102 -29L101 -40M102 -29L114 -26M66 28L87 34M66 28L53 46M72 47L88 51M72 47L63 60M79 65L90 68M79 65L72 74M104 7L102 -11M104 7L122 12M117 -4L115 -18M117 -4L130 -1M129 -15L128 -25M129 -15L139 -13M97 34L115 39M97 34L87 49M103 50L117 53M103 50L95 61M109 66L119 68M109 66L103 74M135 17L133 2M135 17L150 21M145 8L144 -4M145 8L157 11M156 -2L155 -10M156 -2L164 0M129 40L144 44M129 40L120 52M134 53L146 56M134 53L127 63M139 66L147 68M139 66L134 73M165 27L164 14M165 27L178 30M174 19L173 10M174 19L183 22M182 12L181 5M182 12L189 13M161 45L173 48M161 45L153 56M165 56L174 58M165 56L159 64M169 67L175 69M169 67L165 72M196 37L195 27M196 37L205 39M203 31L202 24M203 31L210 33M209 25L208 20M209 25L214 26M192 51L202 53M192 51L187 59M195 59L203 61M195 59L191 65M198 68L204 69M198 68L195 72M52 19L64 -10M52 19L74 41M80 14L89 -8M80 14L96 30M107 8L114 -7M107 8L119 20M19 52L41 74M19 52L-10 64M14 80L30 96M14 80L-8 89M8 107L20 119M8 107L-7 114M79 50L90 25M79 50L98 69M103 45L111 26M103 45L118 60M127 40L133 27M127 40L138 51M50 79L69 98M50 79L25 90M45 103L60 118M45 103L26 111M40 127L51 138M40 127L27 133M106 81L115 59M106 81L123 98M127 77L134 60M127 77L140 90M148 73L153 61M148 73L157 82M81 106L98 123M81 106L59 115M77 127L90 140M77 127L60 134M73 148L82 157M73 148L61 153M133 112L141 93M133 112L147 126M151 108L157 94M151 108L161 119M168 105L172 95M168 105L176 112M112 133L126 147M112 133L93 141M108 151L119 161M108 151L94 157M105 168L112 176M105 168L95 172M160 143L166 128M160 143L171 154M174 140L179 128M174 140L183 149M189 137L192 129M189 137L195 143M143 160L154 171M143 160L128 166M140 174L149 183M140 174L128 179M137 189L143 195M137 189L129 192M187 174L192 162M187 174L196 182M198 172L202 163M198 172L205 178M209 169L212 163M209 169L214 174M174 187L182 196M174 187L162 192M172 198L178 205M172 198L163 202M169 209L174 214M169 209L163 212M23 34L43 20M23 34L29 58M44 42L59 31M44 42L48 60M64 49L75 41M64 49L67 62M-13 43L-7 67M-13 43L-37 40M-27 59L-23 77M-27 59L-46 57M-42 76L-39 88M-42 76L-55 74M28 66L46 53M28 66L34 87M47 72L60 63M47 72L51 88M65 79L74 72M65 79L68 90M-3 74L2 94M-3 74L-24 71M-16 88L-12 104M-16 88L-32 86M-29 102L-26 114M-29 102L-40 101M34 97L49 87M34 97L39 115M50 103L61 95M50 103L53 117M66 109L74 103M66 109L68 119M7 104L12 122M7 104L-11 102M-4 117L-1 130M-4 117L-18 115M-15 129L-13 139M-15 129L-25 128M40 129L52 120M40 129L44 144M53 134L63 127M53 134L56 146M66 139L73 134M66 139L68 147M17 135L21 150M17 135L2 133M8 145L11 157M8 145L-4 144M-2 156L0 164M-2 156L-10 155M45 161L56 153M45 161L48 173M56 165L64 159M56 165L58 174M67 169L72 165M67 169L69 175M27 165L30 178M27 165L14 164M19 174L22 183M19 174L10 173M12 182L13 189M12 182L5 181M51 192L59 187M51 192L53 202M59 195L65 191M59 195L61 203M68 198L72 195M68 198L69 204M37 196L39 205M37 196L27 195M31 203L33 210M31 203L24 202M25 209L26 214M25 209L20 208'/%3E%3C/g%3E%3C/svg%3E") bottom left / min(230px, 18vw) no-repeat;
+    background: var(--vc-voicebox-fern), radial-gradient(ellipse at center, transparent 56%, rgb(190 227 255 / 18%) 78%, rgb(224 242 254 / 58%) 100%);
+    box-shadow: inset 0 0 30px 5px rgb(240 249 255 / 55%), inset 0 0 90px 14px rgb(170 215 250 / 26%);
+}
+
+/* the same frost on the other side, mirrored */
+.vc-voicebox-toy-frost::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    transform: scaleX(-1);
+    background: var(--vc-voicebox-fern);
 }
 
 /* candle: a warm glow that wavers */
 .vc-voicebox-toy-glow {
-    background: radial-gradient(ellipse at 50% 110%, rgb(251 146 60 / 55%), rgb(251 191 36 / 18%) 45%, transparent 72%);
+    background:
+        radial-gradient(ellipse 42% 34% at 50% 106%, rgb(255 244 200 / 75%), rgb(255 205 110 / 30%) 45%, transparent 72%),
+        radial-gradient(ellipse 100% 82% at 50% 112%, rgb(251 146 60 / 52%), rgb(251 191 36 / 16%) 48%, transparent 74%),
+        radial-gradient(ellipse at 50% 40%, transparent 55%, rgb(90 30 0 / 24%));
+    transform-origin: 50% 100%;
     animation: vc-voicebox-toy-glow 3.4s ease-in-out infinite;
 }
 
 @keyframes vc-voicebox-toy-glow {
-    0%, 100% { filter: brightness(1); }
-    35% { filter: brightness(1.2); }
-    70% { filter: brightness(0.85); }
+    0%, 100% { filter: brightness(1); transform: scale(1); }
+    18% { filter: brightness(1.14); transform: scale(1.012, 1.03); }
+    31% { filter: brightness(0.93); transform: scale(0.998, 0.985); }
+    47% { filter: brightness(1.2); transform: scale(1.016, 1.045); }
+    64% { filter: brightness(1.02); transform: scale(1.004, 1.01); }
+    79% { filter: brightness(0.86); transform: scale(0.992, 0.97); }
 }
 
 /* feather: a small tickly wobble. paddle: one short knock */
@@ -235,6 +259,36 @@
     border: 2px solid #d4a017;
     cursor: pointer;
     pointer-events: auto;
+}
+
+/* why something was blocked: offered for a moment, and told when pressed */
+.vc-voicebox-banner.vc-voicebox-why {
+    left: 320px;
+    bottom: 140px;
+    max-width: min(50vw, 480px);
+    pointer-events: auto;
+}
+
+.vc-voicebox-why button {
+    min-height: 24px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.vc-voicebox-why button:focus-visible {
+    outline: 2px solid currentcolor;
+    outline-offset: 4px;
+}
+
+/* calm mode: whatever of ours would still move or ease holds still */
+.vc-voicebox-calm :is(.vc-voicebox-toy, .vc-voicebox-piece, .vc-voicebox-ceremony, .vc-voicebox-darkline, .vc-voicebox-spinner) {
+    animation: none !important;
+    transition: none !important;
 }
 
 /* faceless: everyone is "someone", with no picture. Keyholders are let off by rules naming them */
@@ -395,36 +449,75 @@
     text-align: center;
 }
 
-.vc-voicebox-wheel::before {
-    content: "▼";
+/* the pointer: a brass blade hanging over the rim */
+.vc-voicebox-wheel::before,
+.vc-voicebox-pointer {
+    content: "";
+    position: relative;
+    z-index: 1;
     display: block;
-    color: #fff;
-    font-size: 28px;
-    text-shadow: 0 0 6px #000;
+    width: 26px;
+    height: 34px;
+    margin: 0 auto -18px;
+    background: linear-gradient(90deg, #8a5f0d, #fff0b8 28%, #e3b03a 52%, #7a5208);
+    clip-path: polygon(50% 100%, 8% 34%, 0 14%, 14% 0, 86% 0, 100% 14%, 92% 34%);
+}
+
+.vc-voicebox-wheel-disc,
+.vc-voicebox-spinner {
+    position: relative;
+    width: 240px;
+    height: 240px;
+    border-radius: 50%;
+    box-shadow: 0 0 0 12px #5c3f08, 0 18px 46px 8px rgb(0 0 0 / 60%), inset 0 0 0 3px rgb(20 12 30 / 85%), inset 0 0 34px 6px rgb(0 0 0 / 45%);
 }
 
 .vc-voicebox-wheel-disc {
-    width: 240px;
-    height: 240px;
-    border: 6px solid #fff;
-    border-radius: 50%;
-    box-shadow: 0 0 24px rgb(0 0 0 / 70%);
     transition: transform 2.9s cubic-bezier(0.15, 0.7, 0.2, 1);
+}
+
+.vc-voicebox-spinner {
+    margin: 0 auto 26px;
+    transition: transform 3s cubic-bezier(0.1, 0.7, 0.1, 1);
+}
+
+/* the brass rim, with pegs all the way round, and the hub */
+:is(.vc-voicebox-wheel-disc, .vc-voicebox-spinner)::before {
+    content: "";
+    position: absolute;
+    inset: -11px;
+    border-radius: 50%;
+    background:
+        repeating-conic-gradient(rgb(255 252 235 / 95%) 0 1.6deg, rgb(70 45 0 / 55%) 1.6deg 2.4deg, transparent 2.4deg 15deg),
+        conic-gradient(#fff0b8, #d49a22 12%, #8a5f0d 26%, #fbe08c 40%, #c8922a 52%, #7a5208 66%, #ffe9a3 80%, #b47d18 92%, #fff0b8);
+    -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 11px), #000 calc(100% - 10px));
+    mask: radial-gradient(farthest-side, transparent calc(100% - 11px), #000 calc(100% - 10px));
+}
+
+:is(.vc-voicebox-wheel-disc, .vc-voicebox-spinner)::after {
+    content: "";
+    position: absolute;
+    inset: calc(50% - 21px);
+    border-radius: 50%;
+    background: radial-gradient(circle, #fff6d6 0 8%, #e9bd45 32%, #a87513 66%, #5c3f08 70% 100%);
+    box-shadow: 0 2px 10px rgb(0 0 0 / 60%);
 }
 
 .vc-voicebox-wheel-said {
     display: inline-block;
-    margin-top: 10px;
-    padding: 4px 14px;
+    margin-top: 28px;
+    padding: 6px 18px;
+    border: 1px solid rgb(233 189 69 / 70%);
     border-radius: 8px;
-    background: rgb(0 0 0 / 80%);
+    background: rgb(18 14 28 / 92%);
     color: #fff;
     font-size: 20px;
     font-weight: 700;
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .vc-voicebox-wheel-disc {
+    .vc-voicebox-wheel-disc,
+    .vc-voicebox-spinner {
         transition: none;
     }
 }
@@ -509,7 +602,7 @@
 /* a jacket or binder: squeezed tight, with straps drawing in across the window */
 .vc-voicebox-move-cinch { animation-name: vc-voicebox-move-cinch; }
 .vc-voicebox-sweep-cinch {
-    background: repeating-linear-gradient(0deg, transparent 0 90px, rgb(18 18 22 / 85%) 90px 104px);
+    background: repeating-linear-gradient(180deg, transparent 0 92px, rgb(0 0 0 / 80%) 92px 94px, #5a5e69 95px, #33363e 99px, #22242a 108px, #17181c 114px, rgb(0 0 0 / 80%) 115px 117px);
     animation-name: vc-voicebox-sweep-cinch;
 }
 
@@ -523,14 +616,14 @@
 /* a blindfold: wrapped across, with a band running over the window */
 .vc-voicebox-move-wrap { animation-name: vc-voicebox-move-wrap; }
 .vc-voicebox-sweep-wrap {
-    background: linear-gradient(105deg, transparent 38%, rgb(10 10 14 / 90%) 44% 56%, transparent 62%);
+    background: linear-gradient(105deg, transparent 37%, rgb(6 6 9 / 95%) 39%, #2b2e37 42%, #16181e 46%, #262932 50%, #121318 55%, #1f2129 58%, rgb(6 6 9 / 95%) 61%, transparent 63%);
     animation-name: vc-voicebox-sweep-wrap;
 }
 
 /* mitts, cuffs and shackles: slammed shut with a flash and a shake */
 .vc-voicebox-move-clasp { animation-name: vc-voicebox-move-clasp; }
 .vc-voicebox-sweep-clasp {
-    background: radial-gradient(circle at center, rgb(255 255 255 / 55%), transparent 45%);
+    background: radial-gradient(circle at center, rgb(255 255 255 / 58%), rgb(214 226 240 / 16%) 17%, transparent 27%, rgb(255 255 255 / 26%) 31%, transparent 37%);
     animation-name: vc-voicebox-sweep-flash;
 }
 
@@ -544,7 +637,11 @@
 /* a padlock, a choker or a gag: a quick buckle and a click of light */
 .vc-voicebox-move-buckle { animation-name: vc-voicebox-move-buckle; }
 .vc-voicebox-sweep-buckle {
-    background: radial-gradient(circle at center, rgb(212 160 23 / 35%), transparent 40%);
+    background:
+        radial-gradient(circle at center, rgb(255 226 140 / 42%), rgb(212 160 23 / 18%) 22%, transparent 42%),
+        repeating-conic-gradient(from 4deg, rgb(255 220 120 / 20%) 0 3deg, transparent 5deg 17deg, rgb(255 220 120 / 12%) 19deg 20deg, transparent 22deg 30deg);
+    -webkit-mask: radial-gradient(circle at center, #000 12%, transparent 48%);
+    mask: radial-gradient(circle at center, #000 12%, transparent 48%);
     animation-name: vc-voicebox-sweep-flash;
 }
 
@@ -764,20 +861,6 @@
     flex-wrap: wrap;
     gap: 6px;
     margin-bottom: 16px;
-}
-
-.vc-voicebox-wheel {
-    width: 200px;
-    height: 200px;
-    margin: 0 auto;
-    border: 4px solid var(--border-subtle);
-    border-radius: 50%;
-    transition: transform 3s cubic-bezier(0.1, 0.7, 0.1, 1);
-}
-
-.vc-voicebox-pointer {
-    text-align: center;
-    color: var(--text-default);
 }
 
 .vc-voicebox-earmuffs [data-is-self="false"] [id^="message-content-"] {

@@ -14,12 +14,12 @@ import { ChannelType } from "@vencord/discord-types/enums";
 import { ChannelStore, RelationshipStore, RestAPI, showToast, UserStore } from "@webpack/common";
 
 import {
-    addLink, decodeFrame, fitFrame, groupTrusted, HELLO_BATCH, HELLO_EVERY_MS, LinkEntry, Look, lookOf, lookSummary, mayAnswer, mayAsk, needsAsk, newBook, noteAnswer, noteAsk, notePush, PeerMessage, pushTargets, ShareLevel, SUB_MS, syncAllTargets, wearerRows
+    addLink, decodeFrame, fitFrame, groupTrusted, HELLO_BATCH, HELLO_EVERY_MS, isNews, LinkEntry, Look, lookOf, lookSummary, mayAnswer, mayAsk, needsAsk, newBook, noteAnswer, noteAsk, notePush, PeerMessage, pushTargets, SentLook, sentLookOf, ShareLevel, SILENT_LIMIT, SUB_MS, syncAllTargets, wearerRows
 } from "./core/peer";
 import { VERSION } from "./core/types";
 import { cleanVersion } from "./core/update";
 import { internalMarks, internalRequest } from "./guard";
-import { saveHeldCollars, savePeerHello, savePeerVersions, saveWearers, settings } from "./settings";
+import { saveHeldCollars, savePeerHello, savePeerSilent, savePeerVersions, saveWearers, settings } from "./settings";
 import { getState, subscribe } from "./state";
 import { redrawCollars } from "./ui/collar";
 
@@ -38,7 +38,7 @@ const timers = new Set<ReturnType<typeof setTimeout>>();
 let stopWatching: (() => void) | undefined;
 let pushTimer: ReturnType<typeof setTimeout> | undefined;
 /** what each keyholder was last sent, so one who is up to date isn't sent it again */
-const sentLook = new Map<string, string>();
+const sentLook = new Map<string, SentLook>();
 let opened: string | undefined;
 let lastLevel: ShareLevel | undefined;
 let count = 0;
@@ -196,6 +196,7 @@ export function handleFrame(message: { channel_id: string; content?: string; aut
     if (!direct && !inGroup) return note("got", frame.t, from, "ignored: not in a direct chat with them");
     const now = Date.now();
     const { keyholders, wearers } = settings.store;
+    heard(from);
     const version = "ver" in frame ? frame.ver : undefined;
     noteVersion(from, version);
 
@@ -210,7 +211,7 @@ export function handleFrame(message: { channel_id: string; content?: string; aut
             note("got", "ask", from, inGroup ? "in a group" : undefined);
             noteAnswer(book, from, now);
             const look = currentLook(now);
-            sentLook.set(from, JSON.stringify(look));
+            sentLook.set(from, sentLookOf(look, now));
             remove(message.channel_id, post(message.channel_id, { t: "look", id: frame.id, look }));
             return;
         }
@@ -255,6 +256,15 @@ export function handleFrame(message: { channel_id: string; content?: string; aut
     }
 }
 
+/** Somebody whose plugin says something is there after all, and may be asked on its own again. */
+function heard(userId: string) {
+    const { [userId]: silent, ...others } = settings.store.peerSilent ?? {};
+    if (silent) savePeerSilent(others);
+}
+
+/** Whether somebody may still be asked without a press of a button: not when nothing ever answers there. */
+const answersUs = (userId: string): boolean => (settings.store.peerSilent?.[userId] ?? 0) < SILENT_LIMIT;
+
 /** Asks somebody's plugin for its look. Returns why not, or nothing. A press of a button always says how it went. */
 export function askLook(userId: string, button = false): string | undefined {
     const channelId = ChannelStore.getDMFromUserId(userId);
@@ -268,6 +278,7 @@ export function askLook(userId: string, button = false): string | undefined {
     ask.timer = setTimeout(() => {
         asks.delete(id);
         remove(channelId, sent, 0);
+        if (!button) savePeerSilent({ ...settings.store.peerSilent, [userId]: (settings.store.peerSilent?.[userId] ?? 0) + 1 });
         if (button) showToast({ text: `Voicebox: ${nameOf(userId)} didn't answer. They may be away, not running the plugin, or not sharing with you.`, variant: "critical" });
     }, peerTuning.answerWaitMs);
     asks.set(id, ask);
@@ -328,7 +339,7 @@ export function syncAll(): number {
 
 /** Somebody you hold keys for spoke somewhere: their look is asked for again if what you know of it is old. */
 export function onWearerSeen(userId: string) {
-    if (!settings.store.peerAsk || !(userId in settings.store.wearers) || !needsAsk(settings.store.heldCollars[userId], Date.now())) return;
+    if (!settings.store.peerAsk || !(userId in settings.store.wearers) || !answersUs(userId) || !needsAsk(settings.store.heldCollars[userId], Date.now())) return;
     later(() => void askLook(userId, false), peerTuning.askDelayMs);
 }
 
@@ -345,7 +356,7 @@ export function onChannelOpen(channelId: string | undefined) {
         return;
     }
     const partner = partnerOf(channelId);
-    if (!partner || !settings.store.peerAsk || !(partner in settings.store.wearers)) return;
+    if (!partner || !settings.store.peerAsk || !(partner in settings.store.wearers) || !answersUs(partner)) return;
     if (!needsAsk(settings.store.heldCollars[partner], Date.now())) return;
     later(() => {
         // still looking at that chat
@@ -424,15 +435,15 @@ function push() {
     }
     if (level() === "off") return;
     const look = currentLook(now);
-    const key = JSON.stringify(look);
+    const news = sentLookOf(look, now);
     // those who asked lately and don't have this yet
-    const due = Object.keys(keyholders).filter(id => id !== settings.store.alertAccount && (book.subs[id] ?? 0) > now && sentLook.get(id) !== key);
+    const due = Object.keys(keyholders).filter(id => id !== settings.store.alertAccount && (book.subs[id] ?? 0) > now && isNews(sentLook.get(id), news));
     const targets = pushTargets(book, due, now);
     for (const id of targets) {
         const channelId = ChannelStore.getDMFromUserId(id);
         if (!channelId) continue;
         notePush(book, id, now);
-        sentLook.set(id, key);
+        sentLook.set(id, news);
         remove(channelId, post(channelId, { t: "look", id: "", look }));
     }
     // somebody had to wait their turn: look again when it comes
