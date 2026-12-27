@@ -27,6 +27,8 @@ export function internalRequest<T extends object>(data: T): T {
 export interface GuardHooks {
     deps(): Omit<GuardDeps, "isMarked">;
     isAnythingActive(): boolean;
+    /** the check itself failed, so what it should have gagged is stopped instead */
+    onFailed(): void;
     onBlocked(reason: string, penalty?: "blocked"): void;
 }
 
@@ -77,9 +79,9 @@ function decide(method: Method, data: any): Verdict {
         logger.error("Network guard failed", error);
         // fail closed for anything carrying words while a gag is on, open for everything else
         const route = typeof data?.url === "string" ? classify(method, data.url) : null;
-        return route && active.isAnythingActive()
-            ? { allow: false, reason: "This couldn't be gagged, so it wasn't sent." }
-            : { allow: true, data };
+        if (!route || !active.isAnythingActive()) return { allow: true, data };
+        active.onFailed();
+        return { allow: false, reason: "This couldn't be gagged, so it wasn't sent." };
     }
 }
 

@@ -11,7 +11,7 @@ import { Parser, Tooltip, UserStore } from "@webpack/common";
 
 import { effectiveRestraints } from "../core/events";
 import { garble } from "../core/gags";
-import { activeGag, describeState } from "../core/lock";
+import { activeGag, describeState, timeUntold } from "../core/lock";
 import { formatDuration } from "../core/text";
 import { notify, originalOf, placeOf, runCommand, wasGagged } from "../engine";
 import { isExcluded } from "../restraints";
@@ -24,7 +24,7 @@ import { openPanel } from "./Panel";
 export const GagChatButton: ChatBarButtonFactory = ({ isAnyChat, channel }) => {
     const state = useGagState();
     const { lock } = state;
-    const counting = lock && lock.remainingMs !== null && lock.padlock !== "mystery";
+    const counting = lock && lock.remainingMs !== null && !timeUntold(lock);
     useClock(!!counting);
     if (!isAnyChat) return null;
 

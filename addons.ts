@@ -12,22 +12,20 @@ import { Logger } from "@utils/Logger";
 import { PluginNative } from "@utils/types";
 
 import {
-    AddonTest, allowedUrl, CallEntry, callLines, chasterAllowance, ConnectorId, CONNECTORS, Guards, Intent, intentEnabled, isTailscale, logCall, mayCall, noteAnswer, noteCall, scrub, whereOf
+    AddonTest, CallEntry, callLines, chasterAllowance, ConnectorId, CONNECTORS, Guards, Intent, intentEnabled, isTailscale, logCall, mayCall, noteAnswer, noteCall, scrub, whereOf
 } from "./core/addons";
 import { ALERT_KINDS, alertKind } from "./core/alerts";
 import {
     chasterAddTimeRequest, chasterGagLevel, chasterHistoryRequest, ChasterLock, chasterLocksRequest, emlaInfoRequest, EmlaSession, HaAccess, haAccess,
-    haAdminRequest, haBase, haLightRequest, haNotifyRequest, haPingRequest, haSceneRequest, haTokenOk, LIGHT_COLOURS, LightState, lightState, ntfyLevel, ntfyRequest, ntfyTopicOk, openshockControlRequest, openshockPlan, openshockSelfRequest, OpenShockType, parseChasterHistory, parseChasterLocks, parseEmla, parseEntities, parseScenes,
-    Req, telegramChatOk, telegramRequest, telegramSelfRequest, telegramTokenOk, webhookRequest
+    haAdminRequest, haBase, haLightRequest, haNotifyRequest, haPingRequest, haSceneRequest, haTokenOk, LIGHT_COLOURS, LightState, lightState, ntfyLevel, ntfyRequest, openshockControlRequest, openshockPlan, openshockSelfRequest, OpenShockType, parseChasterHistory, parseChasterLocks, parseEmla, parseEntities, parseScenes,
+Req
 } from "./core/connectors";
-import { effectiveRestraints } from "./core/events";
 import { holderTag } from "./core/extras";
 import { rel } from "./core/format";
 import { MYSTERY } from "./core/gags";
 import { oneLine } from "./core/help";
 import { widgetLine } from "./core/life";
 import { casualGags } from "./core/lock";
-import { mqttAddress, MqttMessage, mqttTopicOk } from "./core/mqtt";
 import { parsePatternMap, PatternName } from "./core/patterns";
 import { formatDuration } from "./core/text";
 import { GagState, HOUR, MAX_INTENSITY, MINUTE } from "./core/types";
@@ -59,8 +57,7 @@ export const addonHooks = {
     /** words for your own screen: a toast and a notification, and your second account when it asked for those */
     tell(_text: string) { },
     transport: nativeTransport as (id: ConnectorId, req: Req, wantBody: boolean) => Promise<Answer>,
-    tailscale: nativeTailscale as () => Promise<boolean | undefined>,
-    mqtt: ((...args) => nativeMqtt(...args)) as typeof nativeMqtt
+    tailscale: nativeTailscale as () => Promise<boolean | undefined>
 };
 
 // ---- what is known, kept in memory only ----
@@ -82,7 +79,7 @@ let unsubscribe: (() => void) | undefined;
 let leasePausedUntil = 0;
 let removingLease = false;
 
-const POLL_MS = { chaster: MINUTE, history: 2 * MINUTE, emla: 5 * MINUTE, ha: 10 * MINUTE, tailscale: 20_000, status: MINUTE, mqtt: 15_000 };
+const POLL_MS = { chaster: MINUTE, history: 2 * MINUTE, emla: 5 * MINUTE, ha: 10 * MINUTE, tailscale: 20_000, status: MINUTE };
 /** Tailscale was seen off while Home Assistant couldn't be reached: worth another try when it comes back */
 let tailscaleWasOff = false;
 /** an admin check older than this no longer counts */
@@ -91,8 +88,7 @@ const LEASE_MS = 5 * MINUTE;
 
 const secrets = () => [
     settings.store.addonNtfyTopic, settings.store.addonNtfyStatusTopic, settings.store.addonEmlaKey, settings.store.addonEmlaUser, settings.store.addonChasterToken, settings.store.addonHaToken,
-    settings.store.addonOpenShockToken, settings.store.addonOpenShockShocker,
-    settings.store.addonTelegramToken, settings.store.addonTelegramChat, settings.store.addonWebhookUrl, settings.store.addonMqttPassword
+    settings.store.addonOpenShockToken, settings.store.addonOpenShockShocker
 ];
 const say = (text: string) => addonHooks.tell(scrub(text, secrets()));
 /** a failure is told once until it works again, so a service that is down doesn't fill your screen */
@@ -131,8 +127,7 @@ async function call(id: ConnectorId, req: Req | null, wantBody = true): Promise<
     const done = Date.now();
     guards = noteAnswer(guards, id, done, answer.status, answer.retryAfter);
     const { host, what } = whereOf(req.url);
-    // a webhook's path is often its key
-    callLog = logCall(callLog, { at: now, id, host, what: id === "webhook" ? "" : what, status: answer.status, ok: ok(answer) });
+    callLog = logCall(callLog, { at: now, id, host, what, status: answer.status, ok: ok(answer) });
     return answer;
 }
 
@@ -160,81 +155,6 @@ export async function pushNtfy(text: string, title = "Voicebox"): Promise<boolea
     }
     sayOnce("ntfy", `ntfy: no push went out (${why(answer)}).`);
     return false;
-}
-
-/** Your alert through your own Telegram bot. */
-export async function pushTelegram(text: string): Promise<boolean> {
-    const { addonTelegram, addonTelegramToken, addonTelegramChat } = settings.store;
-    if (!addonTelegram) return false;
-    const answer = await call("telegram", telegramRequest(addonTelegramToken, addonTelegramChat, text));
-    if (ok(answer)) return worked("telegram"), true;
-    sayOnce("telegram", `Telegram: no message went out (${telegramWhy(answer)}).`);
-    return false;
-}
-
-/** The same alert to an address of your own. */
-export async function pushWebhook(text: string, title = "Voicebox"): Promise<boolean> {
-    if (!settings.store.addonWebhook) return false;
-    const answer = await call("webhook", webhookRequest(settings.store.addonWebhookUrl, alertKind(title, text), title, text, Date.now()), false);
-    if (ok(answer)) return worked("webhook"), true;
-    sayOnce("webhook", `Webhook: it didn't arrive (${why(answer)}).`);
-    return false;
-}
-
-const telegramWhy = (answer: Answer): string => {
-    const said = json(answer.text)?.description;
-    return answer.status === 401 || answer.status === 404 ? "the bot's token was refused" : /chat not found/i.test(said) ? "that chat id isn't known: write to your bot once first"
-        : /blocked/i.test(said) ? "you blocked the bot" : why(answer);
-};
-
-async function nativeMqtt(broker: string, login: { user?: string; password?: string; }, messages: MqttMessage[]): Promise<{ ok: boolean; error?: string; }> {
-    const native = (globalThis as any).VencordNative?.pluginHelpers?.Voicebox as PluginNative<typeof import("./native")> | undefined;
-    return await native?.mqttPublish?.(broker, login, messages) ?? { ok: false, error: "not available here" };
-}
-
-/** Publishes under your topic, kept to the same pace and written down like every other call. */
-async function publish(messages: MqttMessage[]): Promise<{ ok: boolean; error?: string; }> {
-    const { addonMqttUrl, addonMqttUser, addonMqttPassword, addonMqttTopic } = settings.store;
-    const to = mqttAddress(addonMqttUrl);
-    if (!to) return { ok: false, error: "the broker's address isn't right" };
-    if (!mqttTopicOk(addonMqttTopic)) return { ok: false, error: "the topic isn't right" };
-    const now = Date.now();
-    const may = mayCall(guards, "mqtt", now);
-    if (!may.ok) return { ok: false, error: `held back: ${may.why}` };
-    guards = noteCall(guards, "mqtt", now);
-    const done = await addonHooks.mqtt(addonMqttUrl, { user: addonMqttUser, password: addonMqttPassword }, messages.map(m => ({ ...m, topic: `${addonMqttTopic}/${m.topic}` })))
-        .catch(() => ({ ok: false, error: "couldn't be reached" }));
-    guards = noteAnswer(guards, "mqtt", Date.now(), done.ok ? 200 : 0);
-    callLog = logCall(callLog, { at: now, id: "mqtt", host: to.host, what: `/${messages.map(m => m.topic).join("+")}`, status: done.ok ? 200 : 0, ok: done.ok });
-    return done;
-}
-
-let lastMqtt = "";
-/** How you are held, as a few plain facts for a smart home: never a word anybody wrote, nor who. */
-async function publishStatus(now: number) {
-    const state = getState();
-    const worn = effectiveRestraints(state, now);
-    const left = state.lock?.remainingMs;
-    const status = JSON.stringify({
-        gagged: !!state.lock || casualGags(state, now).length > 0, locked: !!state.lock, collared: !!state.collar,
-        gear: Object.values(worn).filter(Boolean).length, strikes: state.lock?.strikes ?? 0,
-        minutes_left: typeof left === "number" && !state.lock?.hiddenTimer ? Math.ceil(left / MINUTE) : null
-    });
-    if (status === lastMqtt) return;
-    const done = await publish([{ topic: "status", payload: status, retain: true }]);
-    if (done.ok) {
-        lastMqtt = status;
-        worked("mqtt");
-    } else sayOnce("mqtt", `MQTT: the status didn't go (${done.error}).`);
-}
-
-/** Whether any of your own channels wants alerts, and sending one to each that does. */
-export const pushesOn = (): boolean => settings.store.addonNtfy || settings.store.addonTelegram || settings.store.addonWebhook || settings.store.addonMqtt;
-export function pushEverywhere(text: string, title = "Voicebox") {
-    if (settings.store.addonNtfy) void pushNtfy(text, title);
-    void pushTelegram(text);
-    void pushWebhook(text, title);
-    if (settings.store.addonMqtt) void publish([{ topic: "alert", payload: JSON.stringify({ kind: alertKind(title, text), at: new Date().toISOString() }) }]);
 }
 
 /** what the status topic last got, with its times left out so a ticking clock isn't news */
@@ -577,9 +497,9 @@ export async function runIntent(intent: Intent): Promise<string> {
 
 // ---- looking and testing, for the panel and !addon test ----
 
-const LABELS: Record<ConnectorId, string> = { ntfy: "ntfy", telegram: "Telegram", webhook: "Webhook", mqtt: "MQTT", emlalock: "EmlaLock", chaster: "Chaster", homeassistant: "Home Assistant", openshock: "OpenShock" };
+const LABELS: Record<ConnectorId, string> = { ntfy: "ntfy", emlalock: "EmlaLock", chaster: "Chaster", homeassistant: "Home Assistant", openshock: "OpenShock" };
 /** the key each addon's one-time failure notice is kept under */
-const TOLD: Record<ConnectorId, string> = { ntfy: "ntfy", telegram: "telegram", webhook: "webhook", mqtt: "mqtt", emlalock: "emla", chaster: "chaster", homeassistant: "ha", openshock: "openshock" };
+const TOLD: Record<ConnectorId, string> = { ntfy: "ntfy", emlalock: "emla", chaster: "chaster", homeassistant: "ha", openshock: "openshock" };
 
 /** A dry run: the safest call the service has, and what it saw. Works before an addon is switched on. */
 export async function testAddon(id: ConnectorId): Promise<string> {
@@ -588,21 +508,6 @@ export async function testAddon(id: ConnectorId): Promise<string> {
             const { addonNtfyServer, addonNtfyTopic } = settings.store;
             const answer = await call("ntfy", ntfyRequest(addonNtfyServer, addonNtfyTopic, "Voicebox", "Test: if this reaches your phone, pushes work."));
             return ok(answer) ? "ntfy: a test push was sent." : `ntfy: the test push didn't go (${why(answer)}).`;
-        }
-        case "telegram": {
-            const { addonTelegramToken, addonTelegramChat } = settings.store;
-            const self = await call("telegram", telegramSelfRequest(addonTelegramToken));
-            if (!ok(self)) return `Telegram: the bot didn't answer (${telegramWhy(self)}).`;
-            const answer = await call("telegram", telegramRequest(addonTelegramToken, addonTelegramChat, "Test from Voicebox: if you read this, it works."));
-            return ok(answer) ? "Telegram: a test message was sent." : `Telegram: the bot is there, but no message went out (${telegramWhy(answer)}).`;
-        }
-        case "webhook": {
-            const answer = await call("webhook", webhookRequest(settings.store.addonWebhookUrl, "test", "Voicebox", "Test from Voicebox.", Date.now()), false);
-            return ok(answer) ? `Webhook: your address took it (${answer.status}).` : `Webhook: it didn't arrive (${why(answer)}).`;
-        }
-        case "mqtt": {
-            const done = await publish([{ topic: "test", payload: "hello from voicebox" }]);
-            return done.ok ? `MQTT: published to ${settings.store.addonMqttTopic}/test.` : `MQTT: it didn't go (${done.error}).`;
         }
         case "emlalock": return pollEmla();
         case "chaster": return pollChaster();
@@ -614,36 +519,10 @@ export async function testAddon(id: ConnectorId): Promise<string> {
     }
 }
 
-/** What has to be there before a test can work, each with whether it is: the first that isn't is what to mend. */
-export function addonSteps(id: ConnectorId): [what: string, ok: boolean][] {
-    const s = settings.store;
-    switch (id) {
-        case "ntfy": return [["a topic is saved", !!s.addonNtfyTopic], ["the topic is long enough, with only letters, digits, - and _", ntfyTopicOk(s.addonNtfyTopic)]];
-        case "telegram": return [["a bot token is saved", !!s.addonTelegramToken], ["it looks like a bot token (digits, a colon, letters)", telegramTokenOk(s.addonTelegramToken)], ["a chat id is saved, in digits", telegramChatOk(s.addonTelegramChat)]];
-        case "webhook": return [["an address is saved", !!s.addonWebhookUrl], ["it is https, or on your own network", !!allowedUrl("webhook", s.addonWebhookUrl)]];
-        case "mqtt": return [["a broker is saved", !!s.addonMqttUrl], ["its address is mqtts://…, or mqtt://… on your own network", !!mqttAddress(s.addonMqttUrl)], ["the topic is plain words with slashes", mqttTopicOk(s.addonMqttTopic)]];
-        case "emlalock": return [["a user id is saved", !!s.addonEmlaUser], ["an API key is saved", !!s.addonEmlaKey]];
-        case "chaster": return [["a developer token is saved", !!s.addonChasterToken]];
-        case "homeassistant": return [["an address is saved", !!s.addonHaUrl], ["it is https, or on your own network", !!haBase(s.addonHaUrl)], ["a long-lived token is saved", haTokenOk(s.addonHaToken)]];
-        case "openshock": return [["a token is saved", !!s.addonOpenShockToken], ["a device id is saved", !!s.addonOpenShockShocker]];
-    }
-}
-
-/** The test, with exactly where it stops: a missing piece is named before anything is called. */
-export async function diagnoseAddon(id: ConnectorId): Promise<string[]> {
-    const steps = addonSteps(id);
-    const stuck = steps.findIndex(([, fine]) => !fine);
-    if (stuck >= 0) return [...steps.slice(0, stuck).map(([what]) => `✔ ${what}`), `✖ Not yet: ${steps[stuck][0]}`];
-    return [...steps.map(([what]) => `✔ ${what}`), await testAddon(id)];
-}
-
 /** Whatever the panel shows about one addon. */
 export function addonLine(id: ConnectorId): string {
     switch (id) {
         case "ntfy": return settings.store.addonNtfyTopic ? "A topic is set." : "No topic yet.";
-        case "telegram": return settings.store.addonTelegramToken && settings.store.addonTelegramChat ? "A bot and a chat are set." : "A bot token and a chat id are needed.";
-        case "webhook": return settings.store.addonWebhookUrl ? "An address is set." : "No address yet.";
-        case "mqtt": return settings.store.addonMqttUrl ? `A broker is set; everything goes under ${settings.store.addonMqttTopic}/.` : "No broker yet.";
         case "emlalock": return emlaLine();
         case "chaster": return chasterLine();
         case "openshock": return settings.store.addonOpenShockToken && settings.store.addonOpenShockShocker ? "A token and a device are set." : "A token and a device id are needed.";
@@ -656,9 +535,6 @@ export function addonHealth(now = Date.now()): { name: string; on: boolean; ok: 
     const s = settings.store;
     const known: Record<ConnectorId, [on: boolean, set: boolean]> = {
         ntfy: [s.addonNtfy, !!s.addonNtfyTopic],
-        telegram: [s.addonTelegram, !!s.addonTelegramToken && !!s.addonTelegramChat],
-        webhook: [s.addonWebhook, !!s.addonWebhookUrl],
-        mqtt: [s.addonMqtt, !!s.addonMqttUrl],
         emlalock: [s.addonEmla, !!s.addonEmlaUser && !!s.addonEmlaKey],
         chaster: [s.addonChaster, !!s.addonChasterToken],
         homeassistant: [s.addonHa, access?.value === "admin"],
@@ -682,12 +558,6 @@ export const guardLine = (id: ConnectorId, now = Date.now()): string => {
 export function forgetAddon(id: ConnectorId) {
     const s = settings.store;
     if (id === "ntfy") Object.assign(s, { addonNtfy: false, addonNtfyTopic: "", addonNtfyServer: "https://ntfy.sh", addonNtfyStatus: false, addonNtfyStatusTopic: "" });
-    if (id === "telegram") Object.assign(s, { addonTelegram: false, addonTelegramToken: "", addonTelegramChat: "" });
-    if (id === "webhook") Object.assign(s, { addonWebhook: false, addonWebhookUrl: "" });
-    if (id === "mqtt") {
-        Object.assign(s, { addonMqtt: false, addonMqttUrl: "", addonMqttUser: "", addonMqttPassword: "", addonMqttTopic: "voicebox" });
-        lastMqtt = "";
-    }
     if (id === "emlalock") Object.assign(s, { addonEmla: false, addonEmlaUser: "", addonEmlaKey: "" });
     if (id === "chaster") {
         Object.assign(s, { addonChaster: false, addonChasterGag: false, addonChasterFeed: false, addonChasterTime: false, addonChasterToken: "" });
@@ -718,7 +588,6 @@ export function addonChanged(id: ConnectorId) {
     }
     if (id === "chaster") lastRun.delete("chaster");
     if (id === "emlalock") lastRun.delete("emla");
-    if (id === "mqtt") lastMqtt = "";
     delete guards[id];
     told.clear();
 }
@@ -736,7 +605,6 @@ function due(key: keyof typeof POLL_MS, now: number, task: () => Promise<unknown
 export function tickAddons(now = Date.now()) {
     const s = settings.store;
     if (s.addonNtfy && s.addonNtfyStatus && s.addonNtfyStatusTopic) due("status", now, () => pushStatus(Date.now()));
-    if (s.addonMqtt && s.addonMqttUrl) due("mqtt", now, () => publishStatus(Date.now()));
     if (s.addonChaster && s.addonChasterToken) {
         due("chaster", now, pollChaster);
         if (s.addonChasterFeed) due("history", now, pollHistory);
@@ -767,7 +635,6 @@ export function stopAddons() {
     inFlight.clear();
     chaster = emla = access = lastLight = lastScene = undefined;
     lastStatus = { shape: "", at: 0 };
-    lastMqtt = "";
     tailscaleWasOff = false;
     history = { lastAt: 0, ready: false };
     leasePausedUntil = 0;

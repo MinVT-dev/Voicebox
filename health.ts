@@ -15,6 +15,7 @@ import { patches } from "@webpack/patcher";
 import { Check, watchdogDetails, watchdogText } from "./core/live";
 import { guardDryRun } from "./core/selfcheck";
 import { isGuardAttached } from "./guard";
+import { faults } from "./heal";
 
 const SoundboardStore = findStoreLazy("SoundboardStore");
 const VoiceActions = findByPropsLazy("toggleSelfMute");
@@ -85,6 +86,8 @@ function probe(name: string, broken: string, test: () => boolean): Check {
 
 export function runHealthChecks(): Check[] {
     return [
+        // what stopped working while it ran, and was switched off by itself
+        ...faults().map(({ label, error }) => ({ name: label, ok: false, detail: `switched off by itself (${error}), tried again every ten minutes` })),
         probe("Network guard", "not attached, so locks are refused", isGuardAttached),
         probe("Voice gag", "Discord's mute controls weren't found", () =>
             typeof VoiceActions.toggleSelfMute === "function"

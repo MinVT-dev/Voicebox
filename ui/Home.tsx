@@ -74,7 +74,7 @@ export function HomeTab({ state, now, place, open }: { state: GagState; now: num
                         <Paragraph>{step.done ? "✔" : "○"} {step.label}</Paragraph>
                         {!step.done && <div className="vc-voicebox-row">
                             {step.id === "gag" && <>
-                                <Pick value={defaultGagType ?? "muffled"} onChange={v => { settings.store.defaultGagType = v; mark({ gag: true }); }}
+                                <Pick label="My usual gag" value={defaultGagType ?? "muffled"} onChange={v => { settings.store.defaultGagType = v; mark({ gag: true }); }}
                                     options={GAGS.map(gag => [gag.id, gag.label] as [string, string])} />
                                 <Button size="small" variant="secondary" onClick={() => mark({ gag: true })}>Keep it</Button>
                             </>}
@@ -84,7 +84,7 @@ export function HomeTab({ state, now, place, open }: { state: GagState; now: num
                         </div>}
                     </div>
                 ))}
-                <Paragraph>Your way out is always /safeword (or !safeword), unless you switch it off yourself.</Paragraph>
+                <Paragraph>Your way out is always /safeword (or !safeword), unless you switch it off yourself. An emergency code (Safety tab) works even then.</Paragraph>
                 <div className="vc-voicebox-row">
                     <Button size="small" variant="secondary" onClick={() => mark({ hidden: true })}>Put this away</Button>
                 </div>

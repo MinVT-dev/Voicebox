@@ -11,6 +11,7 @@
 import { mastered } from "./companion";
 import { bar, bullets, day, ICON, section, small } from "./format";
 import { getGag, MYSTERY } from "./gags";
+import { timeUntold } from "./lock";
 import { formatDuration } from "./text";
 import { DAY, GagSetup, GagState, HOUR, MonthTally } from "./types";
 
@@ -198,7 +199,7 @@ export function expireExcludes(state: GagState, now: number): { state: GagState;
 export function upcoming(state: GagState, now: number, withinMs = WEEK_MS): { at: number; text: string; }[] {
     const { lock } = state;
     const items: { at: number; text: string; }[] = [
-        lock && lock.remainingMs !== null && !lock.hiddenTimer ? { at: now + lock.remainingMs, text: "Your lock's timer ends" } : null,
+        lock && lock.remainingMs !== null && !timeUntold(lock) ? { at: now + lock.remainingMs, text: "Your lock's timer ends" } : null,
         lock ? { at: lock.hardReleaseAt, text: "Hard release" } : null,
         state.collar && state.collarUntil ? { at: state.collarUntil, text: "Your collar comes off" } : null,
         state.box ? { at: state.box.at, text: "A box opens" } : null,

@@ -6,10 +6,6 @@ inside your Vencord folder, in `src/userplugins/voicebox` (the folder may have a
 Your settings, keyholders and any lock are saved by Vencord, not in that folder, so updating does not reset them and
 does not release you. If you want a copy anyway, type `!backup save` first.
 
-> **From V10.4 on:** when a new version is out, the Health tab shows what changed and has an **Update now** button for git
-> installs. It only takes files from this repository, leaves a copy you changed by hand alone, and builds Vencord for you;
-> you restart Discord yourself. The steps below do the same by hand.
-
 ## What version have I got?
 
 Open **Settings → Vencord → Plugins**: the line under **Voicebox** says `Voicebox V10.3` or whatever you have. In

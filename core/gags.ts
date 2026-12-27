@@ -4,7 +4,6 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { punctuate, QUIET_GAGS, spellNumbers } from "./mouth";
 import { antiCheat, isVowel, matchCase, seededRandom, splitProtected, withoutEmoji } from "./text";
 import { CORSET_WORDS, CustomGag, FULL_INTENSITY, MAX_INTENSITY, MAX_LAYERS, MAX_STACK, Restraints } from "./types";
 
@@ -74,6 +73,17 @@ const pick = <T>(list: T[], ctx: GagContext) => list[Math.floor(ctx.rng() * list
 /** Drops a noise into some of the gaps between words. Never touches line breaks. */
 const interject = (text: string, ctx: GagContext, noises: string[], chance: number) =>
     text.replace(/ +/g, gap => ctx.rng() < chance * ctx.level ? ` ${pick(noises, ctx)} ` : gap);
+
+/** for the gags in style packs: the same tools the built-in ones are made with */
+export const interjectNoises = interject;
+export const swapWords = (text: string, ctx: GagContext, noises: string[]) => words(text, ctx, word => matchCase(pick(noises, ctx), word));
+export function swapLetters(text: string, ctx: GagContext, pairs: [from: string, to: string][]): string {
+    if (!pairs.length) return text;
+    // longest first and in one pass, so one swap never rewrites another's output
+    const sorted = [...pairs].sort((a, b) => b[0].length - a[0].length);
+    return text.replace(new RegExp(sorted.map(([from]) => from).join("|"), "giu"), found => ctx.hit()
+        ? matchCase(sorted.find(([from]) => from.toLowerCase() === found.toLowerCase())![1], found) : found);
+}
 
 const animal = (id: string, label: string, noises: string[]): Gag => ({
     id, label,
@@ -291,10 +301,7 @@ export const GAGS: Gag[] = [
         apply: (text, ctx) => {
             // with no rules made yet it would gag nothing at all
             if (!ctx.letterRules?.length) return vowelsTo("m")(text, ctx);
-            const rules = [...ctx.letterRules].sort((a, b) => b[0].length - a[0].length);
-            const pattern = new RegExp(rules.map(([from]) => from).join("|"), "giu");
-            return text.replace(pattern, found => ctx.hit()
-                ? matchCase(rules.find(([from]) => from.toLowerCase() === found.toLowerCase())![1], found) : found);
+            return swapLetters(text, ctx, ctx.letterRules);
         }
     },
     {
@@ -338,9 +345,25 @@ export const GAGS: Gag[] = [
 ];
 
 export const MYSTERY = "mystery";
-export const GAG_IDS: ReadonlySet<string> = new Set([...GAGS.map(g => g.id), MYSTERY]);
+const BUILT_IN: ReadonlySet<string> = new Set([...GAGS.map(g => g.id), MYSTERY]);
+const ids = new Set(BUILT_IN);
+/** every name a gag can be asked for by, those of your style packs included */
+export const GAG_IDS: ReadonlySet<string> = ids;
 
-export const getGag = (id: string) => GAGS.find(g => g.id === id);
+/** the gags your style packs added */
+let packGags: Gag[] = [];
+
+/** Takes the place of the gags that came from packs. One that is worn while its pack goes away gags like a muffled one. */
+export function setPackGags(gags: Gag[]) {
+    packGags = gags.filter(gag => !BUILT_IN.has(gag.id));
+    ids.clear();
+    for (const id of [...BUILT_IN, ...packGags.map(gag => gag.id)]) ids.add(id);
+}
+
+/** every gag there is to choose from */
+export const allGags = (): Gag[] => packGags.length ? [...GAGS, ...packGags] : GAGS;
+
+export const getGag = (id: string) => GAGS.find(g => g.id === id) ?? packGags.find(g => g.id === id);
 
 /** Turns requested gag names into the layers actually worn. A mystery gag is decided here, once. */
 export function resolveLayers(requested: string[], fallback: string, rng: () => number = Math.random) {
@@ -387,13 +410,6 @@ export interface GarbleOptions {
     letterRules?: [from: string, to: string][];
     /** words left readable */
     keep?: string[];
-    /** numbers are said as words first, and sentence marks sound like the gag */
-    numbers?: boolean;
-    punctuation?: boolean;
-    /** levels added by a tired mouth */
-    tired?: number;
-    /** gags under which code blocks and links are garbled as well */
-    reach?: string[];
     /** how many words marked "~like" this may come out clearly */
     clear?: number;
 }
@@ -429,7 +445,7 @@ export function garble(input: string, options: GarbleOptions): string {
     if (cut) text = kept;
 
     const layers = options.layers.slice(0, MAX_STACK).map(id => getGag(id) ?? getGag("muffled")!);
-    const intensity = Math.min(MAX_INTENSITY, Math.max(1, options.intensity + (options.tired ?? 0)));
+    const intensity = Math.min(MAX_INTENSITY, Math.max(1, options.intensity));
     const level = Math.min(FULL_INTENSITY, intensity) / FULL_INTENSITY;
     const rng = seededRandom(text);
     const ctx: GagContext = {
@@ -463,12 +479,6 @@ export function garble(input: string, options: GarbleOptions): string {
         });
     }
 
-    // some gags reach further, when their wearer said so: into code and links, never into pings and emoji
-    if (options.reach?.some(id => layers.some(gag => gag.id === id)))
-        segments = segments.map(s => s.protected && /^(?:`|<?https?:)/.test(s.text) ? { ...s, protected: false } : s);
-    if (options.numbers && layers.some(gag => !QUIET_GAGS.has(gag.id)))
-        segments = segments.map(s => s.protected ? s : { ...s, text: spellNumbers(s.text) });
-
     // kept words are set aside like links, so no layer reaches them
     const keep = (options.keep ?? []).filter(Boolean).map(word => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
     if (keep.length) {
@@ -487,8 +497,6 @@ export function garble(input: string, options: GarbleOptions): string {
         segments = segments.map(s => s.protected ? s : { ...s, text: gag.apply(s.text, ctx) });
         if (gag.reverses) segments.reverse();
     }
-    const loudest = layers.at(-1)?.id;
-    if (options.punctuation && loudest) segments = segments.map(s => s.protected ? s : { ...s, text: punctuate(s.text, loudest) });
     for (const [at, , apply] of SEVERITY) {
         if (intensity >= at) segments = segments.map(s => s.protected ? s : { ...s, text: apply(s.text, ctx, intensity) });
     }

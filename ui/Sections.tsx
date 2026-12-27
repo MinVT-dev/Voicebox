@@ -10,14 +10,12 @@ import { FormSwitch } from "@components/FormSwitch";
 import { Paragraph } from "@components/Paragraph";
 import { copyToClipboard } from "@utils/clipboard";
 import { chooseFile, saveFile } from "@utils/web";
-import { ChannelStore, TextInput, useEffect, UserStore, useState } from "@webpack/common";
+import { TextInput, useEffect, UserStore, useState } from "@webpack/common";
 
 import { addonHealth } from "../addons";
-import { clashesWith } from "../core/clock";
 import { writeLine } from "../core/drills";
 import { parseSchedule } from "../core/events";
 import { logText } from "../core/help";
-import { openSends } from "../core/outbox";
 import { linkLine as entryLine } from "../core/peer";
 import { PUNISHMENT_LABELS, strikeForecast } from "../core/penalties";
 import { formatDuration } from "../core/text";
@@ -27,13 +25,15 @@ import { guardRequestCount } from "../guard";
 import { Check, runHealthChecks, runSelfCheck, watchdogForPanel } from "../health";
 import { applyBackup, BACKUP_KEY, takeBackup } from "../owner";
 import { clearLinkLog, getLinkLog, subscribeLink } from "../peer";
-import { problemReport } from "../readout";
-import { checkSending, forgetSends, retrySend, sendList, subscribeSends } from "../send";
+import { problemReport, readout } from "../readout";
+import { syncRestraints } from "../restraints";
 import { settings } from "../settings";
 import { getState, setState } from "../state";
 import { deviceStatus } from "../toyDevice";
-import { checkUpdate, installUpdate, updateNews, updateStatus } from "../update";
-import { Pick, Section, useClock } from "./controls";
+import { checkUpdate, updateStatus } from "../update";
+import { redrawCollars } from "./collar";
+import { Pick, Section } from "./controls";
+import { StylePacks } from "./Packs";
 
 type TextKey =
     | "forbiddenWords" | "requiredEnding" | "requiredOpening" | "requiredTitle" | "curfew" | "schedule" | "workPhrase" | "phrasebook" | "petNameServers"
@@ -110,7 +110,7 @@ function Lines({ state }: { state: GagState; }) {
             <Paragraph>
                 {formatDuration(owed)} of penalty time. Type "{phrase}" {lines} times, pressing Enter each time, to remove {formatDuration(rewardMs)}. Done: {done}.
             </Paragraph>
-            <input className="vc-voicebox-line" value={typed} spellCheck={false} autoComplete="off"
+            <input className="vc-voicebox-line" aria-label="Type the line here" value={typed} spellCheck={false} autoComplete="off"
                 onChange={e => setTyped(e.currentTarget.value)}
                 onPaste={e => e.preventDefault()} onDrop={e => e.preventDefault()}
                 onKeyDown={e => { if (e.key === "Enter") submit(); }} />
@@ -134,7 +134,7 @@ function Penance({ state }: { state: GagState; }) {
     return (
         <div className="vc-voicebox-section">
             <Paragraph>You owe lines. Type "{penance.line}" and press Enter, {penance.left} more of {penance.total}.</Paragraph>
-            <input className="vc-voicebox-line" value={typed} spellCheck={false} autoComplete="off"
+            <input className="vc-voicebox-line" aria-label="Type the line here" value={typed} spellCheck={false} autoComplete="off"
                 onChange={e => setTyped(e.currentTarget.value)}
                 onPaste={e => e.preventDefault()} onDrop={e => e.preventDefault()}
                 onKeyDown={e => { if (e.key === "Enter") submit(); }} />
@@ -183,7 +183,7 @@ export function PenaltySection({ state }: { state: GagState; }) {
             <SwitchSetting disabled={locked} setting="penaltyEscalate" label="Repeats cost more" />
             <NumberSetting disabled={locked} setting="strikeBurstSeconds" label="One strike for repeats within (seconds)" />
             <NumberSetting disabled={locked} setting="strikeFadeMinutes" label="A strike fades after quiet (minutes)" />
-            <Pick disabled={locked} value={penaltyEffect ?? "none"} onChange={v => { settings.store.penaltyEffect = v as any; }}
+            <Pick label="Something extra every few strikes" disabled={locked} value={penaltyEffect ?? "none"} onChange={v => { settings.store.penaltyEffect = v as any; }}
                 options={[["none", "Nothing extra"], ["ladder", "The punishment ladder"], ["random", "Random extra"],
                     ...PUNISHMENTS.map(p => [p, PUNISHMENT_LABELS[p]] as [string, string])]} />
             <NumberSetting disabled={locked} setting="penaltyEffectEvery" label="Strikes needed for the extra" />
@@ -201,7 +201,7 @@ export function RulesSection({ locked }: { locked: boolean; }) {
     return (
         <Section title="Rules and timing">
             <TextSetting disabled={locked} setting="forbiddenWords" label="Forbidden words, comma separated" />
-            <Pick disabled={locked} value={forbiddenAction ?? "block"} onChange={v => { settings.store.forbiddenAction = v as any; }}
+            <Pick label="What a forbidden word does" disabled={locked} value={forbiddenAction ?? "block"} onChange={v => { settings.store.forbiddenAction = v as any; }}
                 options={[["block", "Block the message"], ["time", "Send it, but add time"]]} />
             <TextSetting disabled={locked} setting="requiredEnding" label="Required ending" />
             <TextSetting disabled={locked} setting="requiredOpening" label="Required opening" />
@@ -243,7 +243,7 @@ export function RulesSection({ locked }: { locked: boolean; }) {
 }
 
 export function PhoneSection({ locked }: { locked: boolean; }) {
-    const { phoneLockdown, sealedSwitches, blindfoldStrength } = settings.use(["phoneLockdown", "sealedSwitches", "blindfoldStrength"]);
+    const { phoneLockdown, sealedSwitches, blindfoldStrength, calmMode } = settings.use(["phoneLockdown", "sealedSwitches", "blindfoldStrength", "calmMode"]);
     return (
         <>
             <Section title="Other devices">
@@ -273,6 +273,8 @@ export function PhoneSection({ locked }: { locked: boolean; }) {
                 <TextSetting disabled={locked} setting="petNameServers" label="Server IDs where a pet name may be set (or right-click a server)" />
             </Section>
             <Section title="Looks and behaviour">
+                <FormSwitch title="Calm mode: no flashing, shaking, moving pictures or sounds from this plugin" value={!!calmMode} hideBorder
+                    onChange={v => { settings.store.calmMode = v; syncRestraints(); redrawCollars(); }} />
                 <SwitchSetting setting="lockedTheme" label="Tint Discord while locked" />
                 <SwitchSetting setting="statusBadge" label="Floating badge: time, what I wear, strikes" />
                 <SwitchSetting setting="strikeHeat" label="Darken the screen edges as strikes climb" />
@@ -283,13 +285,14 @@ export function PhoneSection({ locked }: { locked: boolean; }) {
                 <SwitchSetting disabled={locked} setting="blindfoldHideAvatars" label="Blindfold also hides avatars" />
                 <SwitchSetting disabled={locked} setting="blindfoldShowKeyholders" label="Blindfold and hood leave my keyholders visible" />
                 <Paragraph>Blindfold strength: light darkens the window 20%, medium 50%, heavy as below.</Paragraph>
-                <Pick value={blindfoldStrength} options={[["light", "Light"], ["medium", "Medium"], ["heavy", "Heavy"]]}
+                <Pick label="Blindfold strength" value={blindfoldStrength} options={[["light", "Light"], ["medium", "Medium"], ["heavy", "Heavy"]]}
                     onChange={v => { settings.store.blindfoldStrength = v as "light" | "medium" | "heavy"; }} />
                 <NumberSetting setting="blindfoldHeavyPercent" label="Heavy blindfold: how black, in percent (80-100)" />
                 <TextSetting setting="blindfoldLine" label="Heavy blindfold: my own line on the black (empty = none)" />
                 <SwitchSetting setting="blindfoldSounds" label="A keyholder's heartbeat, rain or clock may play under a heavy blindfold" />
                 <NumberSetting disabled={locked} setting="creepMinutes" label="Creeping gag: a step every (minutes, 0 = off)" />
             </Section>
+            <StylePacks />
         </>
     );
 }
@@ -301,7 +304,7 @@ export function BackupSection({ locked }: { locked: boolean; }) {
 
     return (
         <Section title="Backup">
-            <Paragraph>Settings, keyholders, presets and templates. Restoring waits until you aren't locked.</Paragraph>
+            <Paragraph>Settings, keyholders, presets, templates, hotkeys and style packs. Left out: what you wear, macros, message colours, how addons are reached, and your diary and progress. Restoring waits until you aren't locked.</Paragraph>
             <div className="vc-voicebox-row">
                 <Button variant="secondary" onClick={() => DataStore.set(BACKUP_KEY, takeBackup()).then(() => notify("Backup saved.", "success"))}>
                     Save backup
@@ -361,35 +364,6 @@ function ConnectionsSection() {
     );
 }
 
-const SEND_WORDS = { waiting: "⏳ trying", sent: "✔ sent", failed: "✖ not sent" };
-
-/** What became of the plugin's own messages: which are still trying, which gave up, and a check that Discord answers. */
-function SendingSection() {
-    const [, redraw] = useState(0);
-    useEffect(() => subscribeSends(() => redraw(n => n + 1)), []);
-    const now = useClock(true, 1000);
-    const [said, setSaid] = useState("");
-    const { waiting, failed } = openSends(sendList());
-    const recent = [...sendList()].reverse().filter(entry => entry.state !== "sent" || entry.tries > 1).slice(0, 10);
-    const where = (id: string) => {
-        const channel = ChannelStore.getChannel(id);
-        return channel?.name || UserStore.getUser(channel?.recipients?.[0] ?? "")?.username || "a chat";
-    };
-    return (
-        <Section title="Sending">
-            <Paragraph>{said || (waiting.length || failed.length ? `${waiting.length} still trying, ${failed.length} not sent.` : "Everything the plugin sent has arrived.")}</Paragraph>
-            {recent.map(entry => <div className="vc-voicebox-row" key={entry.id}>
-                <Paragraph>{SEND_WORDS[entry.state]} to {where(entry.channelId)}, {new Date(entry.at).toLocaleTimeString()}, {entry.tries} {entry.tries === 1 ? "try" : "tries"}{entry.why ? ` (${entry.why})` : ""}{entry.nextAt ? `, again in ${formatDuration(entry.nextAt - now)}` : ""}</Paragraph>
-                {entry.state === "failed" && <Button size="xs" variant="secondary" onClick={() => retrySend(entry.id)}>Try again</Button>}
-            </div>)}
-            <div className="vc-voicebox-row">
-                <Button size="small" variant="secondary" onClick={() => void checkSending().then(setSaid)}>Check sending (sends nothing)</Button>
-                {!!failed.length && <Button size="small" variant="secondary" onClick={forgetSends}>Forget those that failed</Button>}
-            </div>
-        </Section>
-    );
-}
-
 export function HealthSection() {
     const [full, setFull] = useState<Check[] | null>(null);
     const [watchdog, setWatchdog] = useState<{ line: string; lastRestart?: string; hint?: string; }>({ line: "Looking…" });
@@ -397,10 +371,6 @@ export function HealthSection() {
     const look = () => void watchdogForPanel().then(setWatchdog);
     useEffect(look, []);
     const [updates, setUpdates] = useState(updateStatus());
-    const [sure, setSure] = useState(false);
-    const [busy, setBusy] = useState(false);
-    const news = updateNews();
-    const clashes = clashesWith(name => !!(globalThis as any).Vencord?.Plugins?.isPluginEnabled?.(name));
     return (<>
         <Section title="Health">
             {(full ?? runHealthChecks()).map(check => (
@@ -411,20 +381,8 @@ export function HealthSection() {
             <Paragraph>Last restart by the watchdog: {watchdog.lastRestart ?? "none in its log"}</Paragraph>
             {watchdog.hint && <Paragraph>{watchdog.hint}</Paragraph>}
             <Paragraph>{updates}</Paragraph>
-            {news && <div className="vc-voicebox-section vc-voicebox-card-plain">
-                <Paragraph><b>New in V{news.version}</b></Paragraph>
-                <ul className="vc-voicebox-list">{news.lines.map((line, i) => <li key={i}><Paragraph>{line}</Paragraph></li>)}</ul>
-                <div className="vc-voicebox-row">
-                    <Button size="small" variant={sure ? "dangerPrimary" : "secondary"} disabled={busy} onClick={async () => {
-                        if (!sure) return setSure(true);
-                        setSure(false);
-                        setBusy(true);
-                        setUpdates(await installUpdate());
-                        setBusy(false);
-                    }}>{busy ? "Updating…" : sure ? "Yes: get it and build Vencord" : "Update now (git installs)"}</Button>
-                    {sure && <Button size="small" variant="secondary" onClick={() => setSure(false)}>Not now</Button>}
-                </div>
-            </div>}
+            <Paragraph><b>What the plugin holds</b></Paragraph>
+            {readout().map((line, i) => <Paragraph key={i}>{line}</Paragraph>)}
             <div className="vc-voicebox-row">
                 <Button variant="secondary" onClick={() => void copyToClipboard(problemReport()).then(() => notify("Problem report copied. Account, chat and server numbers are replaced in it: paste it into an issue.", "success"))}>
                     Copy a problem report
@@ -440,11 +398,6 @@ export function HealthSection() {
                 </Button>
             </div>
         </Section>
-        <SendingSection />
-        {!!clashes.length && <Section title="Other plugins that touch the same things">
-            <Paragraph>Nothing here has to be switched off. It is where to look first when something seems odd.</Paragraph>
-            {clashes.map(line => <Paragraph key={line}>{line}.</Paragraph>)}
-        </Section>}
         <ConnectionsSection />
         <LinkLogSection />
     </>);

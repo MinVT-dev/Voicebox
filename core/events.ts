@@ -10,7 +10,7 @@ import { GAG_IDS, resolveLayers } from "./gags";
 import { activeGag, cornered, listsPlace, putSoftGag } from "./lock";
 import { formatDuration } from "./text";
 import {
-    Blocker, CHOKER_LIMITS, Effect, GagSetup, GagState, HOUR, INFLATE_EASE_MS, MAX_INTENSITY, MAX_STACK, MINUTE, MODE_PROTOCOL,
+    Blocker, CHOKER_LIMITS, CondRule, Effect, GagSetup, GagState, HOUR, INFLATE_EASE_MS, MAX_INTENSITY, MAX_STACK, MINUTE, MODE_PROTOCOL,
     MODE_RESTRAINTS, Place, Protocol, PUNISHED_BLOCKERS, PUNISHED_SLOW_SECONDS, PUNISHED_WORD_LIMIT, RESTRAINT_BLOCKERS,
     RESTRAINTS, Restraints, Rules, SHACKLE_HOPS, STEEL_CHOKER, SurpriseKind, WEEKEND_HOUR
 } from "./types";
@@ -105,7 +105,7 @@ export function armsBound(state: GagState, now: number): boolean {
 
 /** What still works with your arms bound: the ways out and the questions. */
 export const worksBound = (name: string, action?: string) =>
-    ["safeword", "help", "status", "revoke"].includes(name) || (name === "keyholder" && action !== "add") || (name === "toy" && action === "stop");
+    ["safeword", "help", "status", "revoke", "why"].includes(name) || (name === "keyholder" && action !== "add") || (name === "toy" && action === "stop");
 
 /** 0 when no choker is on, otherwise 1 to 3. Each choker punishment on top tightens it a level. */
 export function chokerLevel(state: GagState, now: number): number {
@@ -185,28 +185,41 @@ export const speaksFreely = (state: GagState, place: Place, now: number, exclude
 
 const strictest = (...values: number[]) => Math.min(...values.filter(v => v > 0), Infinity);
 
-/** The rules in force: the lock's own (or the casual ones), the keyholder's, and any punishment's. */
-export function effectiveRules(state: GagState, base: Rules, now: number): Rules {
+/** The rules that only apply sometimes and do so here and now: every condition of one has to hold. */
+export function condRulesHere(state: GagState, place: Place, now: number): CondRule[] {
+    return (state.condRules ?? []).filter(({ by, where, dm, hours }) =>
+        (!where || (where.kind === "server" ? place.guildId === where.id : [place.channelId, place.parentId].includes(where.id)))
+        && (!dm || place.dmWith === by)
+        && (!hours || !!activeWindow(parseSchedule(hours).windows, new Date(now))));
+}
+
+/**
+ * The rules in force: the lock's own (or the casual ones), the keyholder's, and any punishment's. With a place, also the
+ * ones that only apply there; of two that can't both hold, like two endings, the one for this place counts.
+ */
+export function effectiveRules(state: GagState, base: Rules, now: number, place?: Place): Rules {
     const key = state.keyRules;
+    const here = place ? condRulesHere(state, place, now).map(rule => rule.rules) : [];
+    const first = <K extends "ending" | "opening" | "emoji" | "signoff" | "title">(name: K) => here.find(rules => rules[name])?.[name];
     const effects = live(state.lock?.effects, now).filter(e => e.type === "rule");
     const has = (rule: "slow" | "wordlimit") => effects.some(e => e.type === "rule" && e.rule === rule);
-    const words = strictest(base.wordLimit, key?.wordLimit ?? 0, has("wordlimit") ? PUNISHED_WORD_LIMIT : 0);
+    const words = strictest(base.wordLimit, key?.wordLimit ?? 0, ...here.map(rules => rules.wordLimit ?? 0), has("wordlimit") ? PUNISHED_WORD_LIMIT : 0);
     const ration = strictest(base.ration ?? 0, key?.ration ?? 0);
     const letters = strictest(base.letters ?? 0, key?.letters ?? 0);
     return {
-        forbidden: [...base.forbidden, ...key?.forbidden ?? []],
+        forbidden: [...base.forbidden, ...key?.forbidden ?? [], ...here.flatMap(rules => rules.forbidden)],
         forbiddenAction: base.forbiddenAction,
-        ending: key?.ending ?? base.ending,
-        opening: key?.opening ?? base.opening,
-        slowSeconds: Math.max(base.slowSeconds, key?.slowSeconds ?? 0, has("slow") ? PUNISHED_SLOW_SECONDS : 0),
+        ending: first("ending") ?? key?.ending ?? base.ending,
+        opening: first("opening") ?? key?.opening ?? base.opening,
+        slowSeconds: Math.max(base.slowSeconds, key?.slowSeconds ?? 0, ...here.map(rules => rules.slowSeconds ?? 0), has("slow") ? PUNISHED_SLOW_SECONDS : 0),
         wordLimit: words === Infinity ? 0 : words,
         ration: ration === Infinity ? 0 : ration,
         letters: letters === Infinity ? 0 : letters,
-        protocol: [...new Set<Protocol>([...base.protocol ?? [], ...key?.protocol ?? [], ...isSteel(state) ? ["thirdperson" as const] : [],
+        protocol: [...new Set<Protocol>([...base.protocol ?? [], ...key?.protocol ?? [], ...here.flatMap(rules => rules.protocol ?? []), ...isSteel(state) ? ["thirdperson" as const] : [],
             ...modeOf(state) ? MODE_PROTOCOL[modeOf(state)!] : [], ...builtRules(state)?.protocol ?? []])],
-        emoji: key?.emoji ?? base.emoji,
-        signoff: key?.signoff ?? base.signoff,
-        title: state.dayTitle?.title ?? key?.title ?? base.title
+        emoji: first("emoji") ?? key?.emoji ?? base.emoji,
+        signoff: first("signoff") ?? key?.signoff ?? base.signoff,
+        title: first("title") ?? state.dayTitle?.title ?? key?.title ?? base.title
     };
 }
 

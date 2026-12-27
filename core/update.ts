@@ -11,10 +11,6 @@ import { formatDuration } from "./text";
 
 /** the plugin's own source on GitHub, where its version is written */
 export const UPDATE_URL = "https://raw.githubusercontent.com/MinVT-dev/Voicebox/main/core/types.ts";
-/** the changelog there, for what is new in a version */
-export const NOTES_URL = "https://raw.githubusercontent.com/MinVT-dev/Voicebox/main/CHANGELOG.md";
-/** the only place an update is ever taken from */
-export const REPO = /^(?:https:\/\/github\.com\/|git@github\.com:)MinVT-dev\/Voicebox(?:\.git)?\/?$/i;
 export const CHECK_EVERY_MS = 24 * 60 * 60_000;
 
 /** The version written in the plugin's source, or nothing when it isn't there. */
@@ -46,17 +42,6 @@ export function versionNote(theirs: string | undefined, ours: string): string {
     if (isNewer(ours, version)) return `their plugin is older (V${version}), so some things may not sync`;
     if (isNewer(version, ours)) return `their plugin is newer (V${version})`;
     return "";
-}
-
-/** One version's part of the changelog, a line for each thing, without its markup. */
-export function notesFor(changelog: string, version: string): string[] {
-    const lines = changelog.replace(/\r/g, "").split("\n");
-    const start = lines.findIndex(line => line.trim() === `## V${version}`);
-    if (start < 0) return [];
-    const end = lines.findIndex((line, i) => i > start && line.startsWith("## "));
-    return lines.slice(start + 1, end < 0 ? undefined : end).join("\n").split(/\n(?=- )/)
-        .map(item => item.replace(/^- /, "").replace(/\s+/g, " ").replace(/\*\*|`/g, "").trim()).filter(Boolean)
-        .map(item => item.length > 220 ? `${item.slice(0, 219)}…` : item).slice(0, 20);
 }
 
 /** what is known about updates, as one line for the panel */

@@ -16,10 +16,10 @@ type Tighter = "on" | "off" | "more" | "less" | "grow";
 const FREE = new Set([
     "hardReleaseHours", "lockedTheme", "blindfoldStrength", "blindfoldHeavyPercent", "blindfoldLine", "blindfoldSounds", "soundEffects", "soundVolume",
     "showDecoration", "showActivity",
-    "statusBadge", "timeStyle", "chipFade", "chipFullscreen", "gagPunctuation", "gearMaterial", "tagFont", "strikeHeat", "collarMotion", "putOnMotion", "theme", "hushNoise",
+    "calmMode", "statusBadge", "strikeHeat", "collarMotion", "putOnMotion", "theme", "hushNoise",
     "toyWords", "toyWordsNsfw", "toyEffects", "toySounds", "toyDevice", "toyDeviceUrl", "toyDeviceStrength", "toyDeviceMinutes",
     // addons only reach services outside this plugin; none of them loosens a gag or a lock
-    "addonNtfy", "addonTelegram", "addonWebhook", "addonMqtt", "addonEmla", "addonChaster", "addonChasterGag", "addonChasterGagLevel", "addonChasterFeed", "addonChasterTime",
+    "addonNtfy", "addonEmla", "addonChaster", "addonChasterGag", "addonChasterGagLevel", "addonChasterFeed", "addonChasterTime",
     "addonChasterStrikeMinutes", "addonChasterMaxMinutes", "addonChasterDayMinutes", "addonHa", "addonHaLights", "addonHaLightsOff",
     "addonHaRemind", "addonPatterns", "addonIntents", "alertLiveToy",
     // what is shown to you, and how it sounds
@@ -39,13 +39,13 @@ const TIGHTER: Record<string, Tighter> = Object.fromEntries([
         + " surpriseBlindfold surpriseEarmuffs surpriseVoice surpriseMitts surpriseCuffs surpriseBlinkers surpriseHood"
         + " surpriseSack surpriseArmbinder surpriseDeafen surpriseShackles surpriseHobble surpriseBlindtype surpriseNameshuffle surprisePetspeak"
         + " surpriseStraitjacket surpriseLights regagOtherDevice phoneLockdown phoneLeash tellKeyholder collarTag collarHolderOnly"
-        + " gagNumbers tiredMouth collarReport noTakeBacks pingPull summonBell noEdits reactionControls phoneReactions threeKeys"),
-    ...each("off", "ownerSafeword allowPeek blindfoldShowKeyholders livePreview ownCommands"),
+        + " collarReport noTakeBacks pingPull summonBell noEdits reactionControls phoneReactions threeKeys"),
+    ...each("off", "allowPeek blindfoldShowKeyholders livePreview ownCommands"),
     ...each("more", "collarMaxDays intensity helplessDefaultMinutes mysteryMinMinutes mysteryMaxMinutes sharedCapMinutes slowModeSeconds"
         + " penaltyUngagMinutes penaltyDeviceMinutes penaltySwitchOffMinutes penaltyForbiddenMinutes penaltyBlockedMinutes"
         + " penaltyRuleMinutes penaltyUnmuteMinutes penaltyConfinementMinutes penaltyCapMinutes penaltyEffectMinutes workLines"
         + " surpriseDurationMinutes lateSeconds strikeFadeMinutes"),
-    ...each("grow", "petNameServers gagReach"),
+    ...each("grow", "petNameServers"),
     // here nothing at all is the loosest: a limit of zero is no limit
     ...each("less", "wordLimit messageRation letterRation")
 ]);

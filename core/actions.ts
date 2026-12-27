@@ -14,6 +14,7 @@ import { Command, CommandName, parseCommand } from "./commands";
 import { addOutfit, careLines, die, guessShare, hiloResult, isPose, mineCard, newCare, outfitCard, passportCard, plainLine, plaqueCard, topUp } from "./companion";
 import { chaos as rollDice,goodMark, reportDare, reroll, rude as rudeStrike, startCurse, strike, takeDare } from "./conduct";
 import { blindfolded, blindfoldEnds, claimDark, DARK_KEPT, isBlindfoldEffect, keptDark, lighterThanHeavy } from "./dark";
+import { condLine, withRule } from "./condRules";
 import { armsBound, effectiveRestraints, holderOnlyCollar, holdsCollar, pairedOwner, parseSchedule, pinnedTo, randomGags, tightenGag, worksBound,wornGag } from "./events";
 import { BED, CAPTURE_PIECES, dashCard, ESCAPE_CHANCE, ESCAPE_TRIES, isCaptured } from "./extras";
 import { plural } from "./format";
@@ -37,8 +38,8 @@ import { cleanNickname, monthCard, strikesOf } from "./stats";
 import { formatDuration } from "./text";
 import { customToy, describeToys, handedBy, isRunningToy, knownToy, startToy, stopAllToys, stopToys, toyLabel } from "./toys";
 import {
-    BellTone, CALL_MAX_MS, CALL_MS, CLICK_MS, CODE_COOLDOWN_MS, CODE_TRIES, COLLAR_DEFAULT_MS, CollarLevel,
-    CONDUCT_FADE_MS, CORNER_MAX_MS, CURSE_DEFAULT_MS, CURSE_MAX_MS, CUSTOM_TOY_LIMIT, DARE_LIMIT, DarkSound, DarkTimer, EARNED_STYLES, Effect, GagSetup, GagState, HARD_MAX_MS, HEEL_MAX_MS, KENNEL_MAX_MS, KeyRules,
+    BellTone, CALL_MAX_MS, CALL_MS, CLICK_MS, CODE_COOLDOWN_MS, CODE_TRIES, COLLAR_DEFAULT_MS, CollarLevel, COND_LIMIT, CondRule,
+    CONDUCT_FADE_MS, CORNER_MAX_MS, CURSE_DEFAULT_MS, CURSE_MAX_MS, CUSTOM_TOY_LIMIT, DARE_LIMIT, DarkSound, DarkTimer, EARNED_STYLES, Effect, GagSetup, GagState, HARD_MAX_MS, HEEL_MAX_MS, KENNEL_MAX_MS,
     KNEEL_MAX_MS, LEASH_MS, LockLevel, LONGEST_MS, MINUTE, MUFFLE_DEFAULT, noCollar, NOISE_NAMES, noRestraints, ORDER_LIMIT, Outfit, Padlock,
     PAIR_LIMIT, Permissions, Place, PROGRAM_LIMIT, QUEUE_MAX_MS, RENEW_MS, Restraint, RESTRAINT_NAMES, RESTRAINTS, RUNNING_TOYS, SASS_DRAIN_MS, SHOW_MAX_MS,
     SHOW_MS, SPEAK_MAX_MS, STRUGGLE_GAP_MS, STRUGGLE_ODDS, SURPRISE_MIN_MS, SWAP_LIMIT, TALK_DEFAULT_MIN, TORCH_DEFAULT_SIZE, TOTAL_OUTFIT,
@@ -321,7 +322,7 @@ const ADD_ONLY: Partial<Record<CommandName, Check>> = {
     toy: (_, { toggle }) => toggle !== false, maketoy: always,
     teasemeter: (_, { toggle }) => toggle !== false, clickline: (_, { toggle }) => toggle !== false,
     // a rude strike, a roll of the dice and a curse only ever ask more of them; ending a curse is for its setter
-    rude: always, strike: always, roulette: always, race: (state, { toggle }) => toggle !== false && !state.race, chaos: always, curse: (state, { toggle }) => toggle !== false && !state.curse,
+    rude: always, strike: always, onlyif: (_, { action }) => action !== "clear", roulette: always, race: (state, { toggle }) => toggle !== false && !state.race, chaos: always, curse: (state, { toggle }) => toggle !== false && !state.curse,
     // of the outfits only total lockdown purely adds; a saved one may leave things off
     outfit: (_, { text }) => text?.toLowerCase() === "total",
     pair: (_, { toggle }) => toggle !== false,
@@ -1017,6 +1018,32 @@ function act(ctx: CommandContext): Outcome {
             if (at !== undefined && at - now > QUEUE_MAX_MS) return refuse("A day ahead is the furthest.");
             const added = enqueue(state, { by: id, line: wait.line, ...at !== undefined ? { at } : { strikes: wait.strikes } }, ctx.newId());
             return added.reason ? refuse(added.reason) : done(added.state, at !== undefined ? `Waiting: it runs ${chatTime(at)}.` : `Waiting: it runs at ${wait.strikes} strike${wait.strikes === 1 ? "" : "s"}.`);
+        }
+        case "onlyif": {
+            const denied = need("rules");
+            if (denied) return denied;
+            const all = state.condRules ?? [];
+            // the numbers are those of the list, whoever set each one
+            if (command.action === "list")
+                return done(state, all.length ? ["**Rules for some places and times**", ...all.map((rule, i) => `${i + 1}. ${condLine(rule)}`)].join("\n") : "There are no rules for some places or times.");
+            if (command.action === "clear") {
+                const picked = command.value === undefined ? all : all.filter((_, i) => i + 1 === command.value);
+                if (!picked.length) return refuse(command.value === undefined ? "There are none to remove." : "There's no rule with that number.");
+                const mine = picked.filter(rule => rule.by === id || holds || ctx.own);
+                if (!mine.length) return refuse("Only whoever set that, or the collar's holder, takes it off.");
+                const left = all.filter(rule => !mine.includes(rule));
+                return done({ ...state, condRules: left.length ? left : undefined }, mine.length === 1 ? "Rule removed." : `${mine.length} rules removed.`);
+            }
+            const asked = command.onlyIf!;
+            const inner = parseCommand(command.queue!.line);
+            if (!inner?.ok) return refuse("That rule can't be read.");
+            if (asked.server && !place.guildId) return refuse("Send that in the server it is for.");
+            if (asked.dm && ctx.own) return refuse("dm means a keyholder's own chat with you, so only they can use it.");
+            if (all.length >= COND_LIMIT) return refuse(`There's room for ${COND_LIMIT} of these: remove one with \`!onlyif off 1\`.`);
+            const where = asked.server ? { kind: "server" as const, id: place.guildId! }
+                : asked.here || asked.channelId ? { kind: "channel" as const, id: asked.channelId ?? place.channelId } : undefined;
+            const rule: CondRule = { id: ctx.newId(), by: id, ...where ? { where } : {}, ...asked.dm ? { dm: true } : {}, ...asked.hours ? { hours: asked.hours } : {}, rules: withRule(undefined, inner.command) };
+            return done({ ...state, condRules: [...all, rule] }, `Rule set: ${condLine(rule)}.`);
         }
         case "addon": {
             const asked = command.addon;
@@ -2010,28 +2037,8 @@ function act(ctx: CommandContext): Outcome {
         case "clearrules": {
             const denied = need("rules");
             if (denied) return denied;
-            if (name === "clearrules") return done({ ...state, keyRules: undefined }, "Keyholder rules cleared.");
-            const rules = { forbidden: [], ...state.keyRules } as KeyRules;
-            const text = command.text?.toLowerCase() ?? "";
-            const off = command.toggle === false;
-            if (name === "forbid") rules.forbidden = [...new Set([...rules.forbidden, text])].slice(-30);
-            if (name === "unforbid") rules.forbidden = rules.forbidden.filter(w => w !== text);
-            if (name === "ending") rules.ending = off ? undefined : command.text;
-            if (name === "opening") rules.opening = off ? undefined : command.text;
-            if (name === "slow") rules.slowSeconds = off ? undefined : Math.min(3600, command.value!);
-            if (name === "wordlimit") rules.wordLimit = off ? undefined : Math.min(500, command.value!);
-            if (name === "ration") rules.ration = off ? undefined : Math.min(500, command.value!);
-            if (name === "letters") rules.letters = off ? undefined : command.value;
-            if (name === "title") rules.title = off ? undefined : command.text;
-            if (name === "emoji") rules.emoji = off ? undefined : command.emoji;
-            if (name === "signoff") rules.signoff = off ? undefined : text;
-            if (name === "protocol") {
-                const named = command.protocol ?? [];
-                // "!protocol off" drops them all
-                rules.protocol = off
-                    ? named.length ? (rules.protocol ?? []).filter(p => !named.includes(p)) : []
-                    : [...new Set([...rules.protocol ?? [], ...named])];
-            }
+            if (name === "clearrules") return done({ ...state, keyRules: undefined, condRules: undefined }, "Keyholder rules cleared.");
+            const rules = withRule(state.keyRules, command);
             // the words are never repeated back
             return done({ ...state, keyRules: rules }, "Rule updated.");
         }

@@ -9,7 +9,7 @@
 import { JINGLES } from "./core/companion";
 import { packTone } from "./core/soundPacks";
 import { DarkSound, Noise } from "./core/types";
-import { settings } from "./settings";
+import { calm, settings } from "./settings";
 
 export type Sound =
     "gag" | "penalty" | "lock" | "unlock" | "buckle" | "unbuckle" | "corner" | "tug" | "bark" | "denied" | "pet" | "scold" | "bell" | "summon"
@@ -143,7 +143,8 @@ function stopHush() {
 }
 
 /** A noise, a purr or a scene's sound for as long as it is asked for. Its own switch, at the sound volume. */
-export function setHush(kind: Noise) {
+export function setHush(wanted: Noise) {
+    const kind = calm() ? "off" : wanted;
     if ((hush?.kind ?? "off") === kind) return;
     stopHush();
     if (kind === "off") return;
@@ -187,7 +188,8 @@ let darkSound: { kind: DarkSound; stop(): void; } | undefined;
  * A heartbeat, rain or a ticking clock for as long as it is asked for. They have their own switch, not the sound
  * effects one, and the sound volume.
  */
-export function setDarkSound(kind: DarkSound | "off") {
+export function setDarkSound(wanted: DarkSound | "off") {
+    const kind = calm() ? "off" : wanted;
     if ((darkSound?.kind ?? "off") === kind) return;
     darkSound?.stop();
     darkSound = undefined;
@@ -206,7 +208,8 @@ export const rattle = () => [0, 70, 150].forEach(delay => setTimeout(() => playS
 let toyHum: { kind: "buzz" | "purr"; strength: number; audio: AudioContext; tone: OscillatorNode; volume: GainNode; } | undefined;
 
 /** A buzz or a purr for as long as a toy runs, louder and higher the stronger it is. Toy sounds have their own switch. */
-export function setToyHum(kind: "buzz" | "purr" | "off", level = 0) {
+export function setToyHum(wanted: "buzz" | "purr" | "off", level = 0) {
+    const kind = calm() ? "off" : wanted;
     const strength = Math.max(0, Math.round(level));
     if (kind === "off") {
         void toyHum?.audio.close();
@@ -247,7 +250,7 @@ let lastJingle = 0;
 
 /** A keyholder's own few notes, when they message you. */
 export function playJingle(name: string) {
-    if (!Object.hasOwn(JINGLES, name) || !settings.store.soundEffects || Date.now() - lastJingle < JINGLE_GAP_MS) return;
+    if (calm() || !Object.hasOwn(JINGLES, name) || !settings.store.soundEffects || Date.now() - lastJingle < JINGLE_GAP_MS) return;
     lastJingle = Date.now();
     try {
         const audio = new AudioContext();
@@ -269,7 +272,7 @@ export function playJingle(name: string) {
 }
 
 export function playSound(sound: Sound, evenWithEffectsOff = false) {
-    if (!settings.store.soundEffects && !evenWithEffectsOff) return;
+    if (calm() || (!settings.store.soundEffects && !evenWithEffectsOff)) return;
     try {
         const { tone: [from, to, seconds, cutoff], wave } = packTone(sound, SOUNDS[sound], settings.store.putOnSounds);
         const audio = new AudioContext();

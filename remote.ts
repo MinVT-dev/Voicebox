@@ -16,7 +16,7 @@ import { closestCommand, Command, isOwnerName, parseCommand,Parsed } from "./cor
 import { learn, pickName } from "./core/companion";
 import { counted, nextNumber } from "./core/drills";
 import { armsBound, effectiveRestraints, holdsCollar, speaksFreely, worksBound } from "./core/events";
-import { dress } from "./core/format";
+import { dress, isPluginAnswer } from "./core/format";
 import { BOARD, BOARD_TITLE, collarSummary, commandHelp, MENU_TITLE, ownHelp, readCollar } from "./core/help";
 import { activeGag, addEvent, listsPlace, releaseLock, spoke } from "./core/lock";
 import { processOutgoing } from "./core/outgoing";
@@ -26,7 +26,7 @@ import { raceWon } from "./core/play";
 import { splitList } from "./core/text";
 import { answerClick, clickDue, stopAllToys } from "./core/toys";
 import { DAY, Place } from "./core/types";
-import { alertUser, awaitConfirm, bindOriginal, confirmPending, engineHooks, nameOf, notify, outgoingConfig, placeOf, pullTo, reply, runCommand, safewordAvailable, safewordResult } from "./engine";
+import { alertUser, awaitConfirm, bindOriginal, codedSafeword, confirmPending, engineHooks, nameOf, notify, outgoingConfig, placeOf, pullTo, reply, runCommand, safeword, safewordAvailable, safewordResult } from "./engine";
 import { internalMarks, marks, sawEdit, sawNonce } from "./guard";
 import { updateBoard } from "./identity";
 import { runOwner } from "./owner";
@@ -35,6 +35,7 @@ import { handleDevice, handleReaction } from "./phoneActions";
 import { hearLate, hideMessage, syncRestraints } from "./restraints";
 import { react } from "./send";
 import { saveHeldCollars, saveWearers, settings } from "./settings";
+import { hotkeyHooks } from "./hotkeys";
 import { playJingle, playSound } from "./sound";
 import { getState, setState } from "./state";
 import { stopPattern } from "./toyDevice";
@@ -148,6 +149,7 @@ const remember = (set: Set<string>, value: string) => {
 export function startRemote() {
     startedAt = Date.now();
     engineHooks.ownCommand = runTyped;
+    hotkeyHooks.run = runLine;
     lastPull = 0;
     warnedGuardMiss = false;
     handled.clear();
@@ -262,6 +264,23 @@ function runTyped(channelId: string, content: string): boolean {
     return true;
 }
 
+/** A command of your own from a hotkey: run as one you typed here, and never sent. */
+function runLine(channelId: string, line: string) {
+    const parsed = parseCommand(line);
+    if (!parsed?.ok || parsed.command.target) return;
+    const { name, action } = parsed.command;
+    if (name === "safeword") return safeword();
+    // your stop for toys works whatever holds you
+    if (name === "toy" && action === "stop") {
+        setState(stopAllToys(getState()));
+        stopPattern();
+        return notify("Every toy is stopped.", "success");
+    }
+    const message = { id: "", channel_id: channelId, content: line, guild_id: placeOf(channelId).guildId ?? undefined };
+    if (isOwnerName(name)) runOwnerCommand(parsed, message, false);
+    else runOwn(parsed.command, message, false);
+}
+
 function onOwnMessage(message: RawMessage) {
     const { channel_id: channelId, content = "", id } = message;
     const place = placeOf(channelId);
@@ -271,6 +290,9 @@ function onOwnMessage(message: RawMessage) {
     const gagMade = !!content && marks.has(channelId, content, Date.now());
     // some posts made here carry no nonce, but their words are ones gagged or written on this client
     const fromHere = viaGuard || fromPlugin || gagMade || (!!nonce && localNonces.has(nonce));
+    // the safeword with an emergency code, from your phone: typed here it never leaves
+    const coded = fromHere ? null : codedSafeword(content);
+    if (coded !== null) return reply(channelId, coded, { id, guildId: message.guild_id });
     const parsed = parseCommand(content);
     if (!parsed && fromHere) explainOwnTypo(channelId, content);
     // an exact command with no words of its own is not talking, wherever it was typed
@@ -365,7 +387,8 @@ function onOwnMessage(message: RawMessage) {
     if (target && target !== me) {
         sentCommands.set(id, target);
         if (sentCommands.size > 100) sentCommands.delete(sentCommands.keys().next().value!);
-        saveWearers({ ...settings.store.wearers, [target]: Date.now() });
+        // other bots share these words, so a command alone makes nobody a wearer of yours: their plugin's answer does
+        if (target in settings.store.wearers) saveWearers({ ...settings.store.wearers, [target]: Date.now() });
         return;
     }
     if (!parsed) return;
@@ -545,6 +568,7 @@ export function onMessageCreate({ message, optimistic }: { message: RawMessage; 
     if (!isOwn && !message.author.bot) {
         const answered = message.message_reference?.message_id;
         if (answered && sentCommands.get(answered) === message.author.id) {
+            if (isPluginAnswer(message.content)) saveWearers({ ...settings.store.wearers, [message.author.id]: Date.now() });
             wearerReplies.set(message.author.id, { text: (message.content ?? "").slice(0, 500), at: Date.now() });
             replyListeners.forEach(listener => listener());
         }

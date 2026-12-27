@@ -6,31 +6,31 @@
 
 import { IconComponent } from "@utils/types";
 
+import { BUBBLE, SHACKLE, SHACKLE_OPEN, WAVE } from "../core/logo";
+
+/** The logo in one colour: the bubble filled, with the wave cut out of it. */
 export const VoiceboxIcon: IconComponent = ({ width = 20, height = 20, className, children }) => (
-    <svg width={width} height={height} viewBox="0 0 200 200" className={className} fill="none" style={{ scale: "1.1" }}>
-        {["M 35 105 C 35 70, 165 70, 165 105", "M 35 105 C 35 140, 165 140, 165 105"].map(d => (
-            <g key={d}>
-                <path d={d} stroke="currentColor" strokeWidth={12} />
-                <path d={d} stroke="#ffffff" strokeWidth={4} />
-            </g>
-        ))}
-        <path d="M 70 110 L 70 150 M 130 110 L 130 150" stroke="currentColor" strokeWidth={8} strokeLinecap="round" />
-        <circle cx={100} cy={130} r={20} fill="#ffffff" stroke="currentColor" strokeWidth={8} />
-        {children}
+    <svg width={width} height={height} viewBox="0 0 24 24" className={className} fill="none" aria-hidden="true">
+        {children ?? <Lock shackle={SHACKLE} />}
     </svg>
 );
 
-/** off: a red strike. locked: a small padlock. */
+const Lock = ({ shackle }: { shackle: string; }) => (
+    <>
+        <path d={shackle} stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" />
+        <path d={`${BUBBLE} ${WAVE}`} fill="currentColor" fillRule="evenodd" />
+    </>
+);
+
+/** off: an empty speech bubble, free to talk. on: a filled one with its lock open. locked: the lock shut, in red. */
 export function StatusIcon({ status, size = 20 }: { status: "off" | "on" | "locked"; size?: number; }) {
     return (
         <VoiceboxIcon width={size} height={size}>
-            {status === "off" && <line x1="20" y1="180" x2="180" y2="20" stroke="red" strokeWidth="12" strokeLinecap="round" />}
-            {status === "locked" && (
-                <g stroke="var(--status-danger, red)" strokeWidth="12">
-                    <rect x="120" y="125" width="70" height="55" rx="8" fill="var(--status-danger, red)" />
-                    <path d="M 137 125 V 108 a 18 18 0 0 1 36 0 V 125" fill="none" />
-                </g>
-            )}
+            {status === "off" ? <>
+                <path d={BUBBLE} transform="translate(1.08 -0.6) scale(0.91)" stroke="currentColor" strokeWidth={2} strokeLinejoin="round" />
+                <path d={WAVE} transform="translate(1.92 0.65) scale(0.84)" fill="currentColor" />
+            </> : status === "on" ? <Lock shackle={SHACKLE_OPEN} />
+                : <g color="var(--status-danger, #f23f43)"><Lock shackle={SHACKLE} /></g>}
         </VoiceboxIcon>
     );
 }

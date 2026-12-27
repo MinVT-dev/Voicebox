@@ -11,14 +11,15 @@ import { bullets, small } from "./format";
 import { VERSION } from "./types";
 
 const NEW: string[] = [
-    "The safeword: an owner of your collar can switch it on at any time with `!config safeword on` (before, nobody could while you were collared), and off too if you allow it with `ownerSafeword`",
-    "One status chip you can drag anywhere; it fades while you type and hides in full screen. Bubbles no longer slide under your avatar",
-    "The panel: one search box for everything, marks on tabs that need you, ⓘ with an example at each setting, and why a setting is held",
-    "A Usage tab: how much of the processor the plugin and each part of Discord use",
-    "Messages that don't get through are tried again, never twice; the Health tab shows them",
-    "Speech: numbers garble too, punctuation follows the gag, `!set tiredMouth on`, links and code per gag, and your own gag as a code",
-    "Looks: seven collar styles (rope, lace, pearl, padded, studded, vine, neon), gear materials, tag lettering, and the gag fitted to your picture",
-    "Add-ons: Telegram, a webhook and MQTT, and a test that says exactly where it stops"
+    "Emergency code: with the safeword off, `!safeword your-code` still ends everything, once. Set it in the panel, under Safety",
+    "`!onlyif here !slow 30`: a rule for one chat, one server, a keyholder's own chat or some hours",
+    "`!why`, or a press on the note that appears: which rule stopped something, who set it and when it ends",
+    "Roles: `!permit caretaker`, `trainer` or `owner` sets everything a keyholder may do, and `!keyholder welcome` sends them a card to start with",
+    "Hotkeys (My side tab) run your own commands",
+    "Style packs: gags and themes from a file, checked before they are added (PACKS.md in the repo)",
+    "Calm mode: no flashing, shaking or sounds. Every control in the panel has a name for screen readers, and All settings is folded into groups",
+    "A new look: a logo, an icon that shows free, gagged or locked by its shape, and everything worn redrawn",
+    "When a Discord update breaks something, only that part stops, and you are told which"
 ];
 
 const V1031: string[] = [

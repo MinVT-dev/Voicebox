@@ -38,28 +38,6 @@ export function formatDuration(ms: number): string {
     return parts.slice(0, 2).join(" ") || "0s";
 }
 
-/** A long time in years and months, so nobody has to divide 1069 days. Up to two months it reads as before. */
-export function formatLong(ms: number): string {
-    const days = Math.floor(ms / DAY);
-    if (days < 60) return formatDuration(ms);
-    const years = Math.floor(days / 365);
-    // a year of twelve thirties is five days short: those belong to the last month
-    const months = Math.min(11, Math.floor(days % 365 / 30));
-    if (!years) return `${months}mo${days % 30 && months < 11 ? ` ${days % 30}d` : ""}`;
-    return months ? `${years}y ${months}mo` : `${years}y`;
-}
-
-export const TIME_STYLES = ["countdown", "date", "both"] as const;
-export type TimeStyle = typeof TIME_STYLES[number];
-
-/** When something ends, the way you chose to read it: "in 2y 11mo", "on 1 Dec 2029", or both. */
-export function endText(until: number, now: number, style: TimeStyle | undefined): string {
-    const left = `in ${formatLong(until - now)}`;
-    const soon = until - now < 2 * DAY;
-    const date = `on ${new Date(until).toLocaleString(undefined, { day: "numeric", month: "short", ...soon ? { hour: "2-digit", minute: "2-digit" } : { year: "numeric" } })}`;
-    return style === "date" ? date : style === "both" ? `${left} (${date.slice(3)})` : left;
-}
-
 export function splitList(value: string): string[] {
     return value.split(",").map(s => s.trim()).filter(Boolean);
 }

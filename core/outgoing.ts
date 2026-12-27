@@ -11,7 +11,6 @@ import { nextNumber } from "./drills";
 import { chokerLevel, effectiveBlockers, effectiveRestraints, effectiveRules, holdOn, sentLastHour, speaksFreely, wornGag } from "./events";
 import { CLEAR_WORD, garble, getGag, textRestraints } from "./gags";
 import { activeGag, listsPlace } from "./lock";
-import { tiredness } from "./mouth";
 import { tailFor } from "./pets";
 import { clearLeft, speechVerdict, spendsSpeech } from "./speech";
 import { containsEmoji, containsGifLink, containsLink, formatDuration, readable, underline, usedWord, withoutSeal, wordPattern } from "./text";
@@ -20,9 +19,6 @@ import { Blocker, CHOKER_LIMITS, CustomGag, GagState, HOUR, PenaltyKind, Place, 
 import { applySwaps, wornSwaps } from "./words";
 
 export interface OutgoingConfig {
-    /** how a gag treats numbers, sentence marks, code and links; and whether a mouth tires */
-    speech?: { numbers?: boolean; punctuation?: boolean; reach?: string[]; };
-    tires?: boolean;
     /** rules for casual gags; a lock carries its own frozen copy */
     rules: Rules;
     custom: CustomGag;
@@ -197,7 +193,7 @@ export function processOutgoing(state: GagState, message: OutgoingMessage, confi
         // forbidden words hold with no gag on too: wherever the rules reach, new messages and edits alike
         const loose = fresh && !message.isTitle && !/^\s*[!/]/.test(content) && /\p{L}/u.test(readable(content))
             && !listsPlace([...config.excluded ?? [], ...state.lock?.excluded ?? []], place);
-        const own = effectiveRules(state, state.lock?.rules ?? config.rules, now);
+        const own = effectiveRules(state, state.lock?.rules ?? config.rules, now, place);
         const word = loose ? usedWord(withoutSeal(content).trim(), own.forbidden) : undefined;
         if (word && own.forbiddenAction === "block") return { action: "block", reason: `"${word}" is a forbidden word.`, penalty: "forbidden" };
         const forbidden = word ? { forbidden: true } : {};
@@ -234,7 +230,7 @@ export function processOutgoing(state: GagState, message: OutgoingMessage, confi
     }
     if (!content.trim()) return pass;
 
-    const rules = effectiveRules(state, active.lock?.rules ?? config.rules, now);
+    const rules = effectiveRules(state, active.lock?.rules ?? config.rules, now, place);
     const swaps = wornSwaps(state, restraints);
     let body = said.trim();
     let opening = "";
@@ -313,8 +309,6 @@ export function processOutgoing(state: GagState, message: OutgoingMessage, confi
         letterRules: state.gagRules,
         keep: [...config.keep ?? [], ...state.keep ?? []],
         clear,
-        ...config.speech,
-        tired: config.tires ? tiredness(state.sent, now) : 0,
         custom: active.lock?.custom ?? config.custom,
         vocabulary: active.lock?.vocabulary ?? config.vocabulary
         // a message made of nothing but letter emoji leaves nothing behind

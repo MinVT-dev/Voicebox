@@ -6,7 +6,7 @@
 
 // Your own commands never hand your words a way past what holds you.
 
-import { Command, CommandName } from "./commands";
+import { Command, CommandName, parseCommand } from "./commands";
 import { effectiveRestraints } from "./events";
 import { cornered } from "./lock";
 import { kneeling } from "./speech";
@@ -39,6 +39,11 @@ export function settingReaches(state: GagState, setting: string, value: unknown,
 export function pastYourGag(state: GagState, command: Command, now: number): string | null {
     const { name } = command;
     const adds = command.text !== undefined || !!command.pairs;
+    // a rule for some places is judged by the rule in it
+    if (name === "onlyif" && command.queue) {
+        const inner = parseCommand(command.queue.line);
+        return inner?.ok ? pastYourGag(state, inner.command, now) : null;
+    }
     if (CLEAR_WORDS.has(name) && adds) return `!${name} chooses words that get past a gag, so only your keyholders send it.`;
     if (name === "set" && command.setting && settingReaches(state, command.setting, command.settingValue, now))
         return `\`${command.setting}\` could let your words past what holds you. Change it once you're free.`;

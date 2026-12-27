@@ -275,6 +275,23 @@ export function addEvent(state: GagState, text: string, now: number): GagState {
 }
 
 /**
+ * The least a beat has to do when the full one fails: the timer counts down, and the lock ends when it is due. It reads
+ * nothing but the lock's own times, so nothing else that is wrong can keep it from ending.
+ */
+export function plainTick(state: GagState, now: number, activeMs: number): GagState {
+    const { lock } = state;
+    if (!lock) return state;
+    const remainingMs = typeof lock.remainingMs === "number" ? Math.max(0, lock.remainingMs - Math.max(0, activeMs)) : null;
+    if (now < lock.hardReleaseAt && (remainingMs !== 0 || lock.releaseLine)) return { ...state, lock: { ...lock, remainingMs, lastSeenAt: now } };
+    return { ...state, ...unbound(), ...collarOf(state), lock: null, released: [...state.released, lock.id].slice(-100) };
+}
+
+const wholeRules = (rules: Partial<Rules>): Rules => ({
+    forbiddenAction: "block", ending: "", slowSeconds: 0, wordLimit: 0, ...rules,
+    forbidden: Array.isArray(rules.forbidden) ? rules.forbidden : []
+});
+
+/**
  * Checks a stored lock and pulls its deadlines back inside the allowed range, so neither a bad
  * write nor a hand edit can create a lock that outlives the hard maximum.
  */
@@ -290,7 +307,7 @@ export function sanitizeLock(value: unknown, now: number): Lock | null {
     const startedAt = Math.min(lock.startedAt, now);
     const hardReleaseAt = Math.min(lock.hardReleaseAt, startedAt + LONGEST_MS);
     const expired = now >= hardReleaseAt || (lock.remainingMs !== null && lock.remainingMs <= 0 && !lock.releaseLine);
-    return expired ? null : { ...freshProgress(now), ...lock, startedAt, hardReleaseAt };
+    return expired ? null : { ...freshProgress(now), ...lock, rules: wholeRules(lock.rules), startedAt, hardReleaseAt };
 }
 
 /**
@@ -385,6 +402,11 @@ export function describeState(state: GagState, place: Place, now: number, live =
     const corner = !until ? "" : live ? ` In the corner until ${countdown(until)}.` : ` In the corner for ${formatDuration(until - now)}.`;
     return describeWorn(state, place, now, live) + corner;
 }
+
+/** Whether how far a lock has come stays untold: a hidden timer, or a mystery padlock. */
+export const shareUntold = (lock: Lock): boolean => !!lock.hiddenTimer || lock.padlock === "mystery";
+/** Whether the time left stays untold: the same, and an ice padlock, which only shows how much has melted. */
+export const timeUntold = (lock: Lock): boolean => shareUntold(lock) || lock.padlock === "ice";
 
 /** How the lock ends, saying no more than its padlock lets on. */
 export function describeEnd(lock: Lock, now: number, live: boolean): string {
