@@ -8,6 +8,13 @@ your outgoing messages come out garbled. Keyholders you choose can lock the gag 
 Only use it with adults who have agreed to it. Client mods are against Discord's terms, and automatic replies and
 edits add to the risk: use it at your own risk.
 
+<p align="center">
+  <b>Supported by</b><br><br>
+  <a href="https://github.com/Enholio" title="Enholio on GitHub: https://github.com/Enholio"><img src="https://github.com/Enholio.png?size=160" width="80" alt="Enholio's logo"></a><br>
+  <a href="https://github.com/Enholio" title="Enholio on GitHub: https://github.com/Enholio"><b>Enholio</b></a><br>
+  <sub>Thank you! 💜 <a href="https://github.com/sponsors/MinVT-dev">Become a sponsor</a></sub>
+</p>
+
 **[Features](#features)** · **[Install](#install)** · **[Updating](UPDATING.md)** · **[First steps](#first-steps)** ·
 **[Using it with others](#using-it-with-other-people)** · **[Getting out](#getting-out)** · **[AI disclosure](#ai-disclosure)** · **[Changelog](CHANGELOG.md)**
 
