@@ -96,20 +96,6 @@ export interface KeyRules {
     title?: string;
 }
 
-/** A keyholder's rule that only applies sometimes: everything it names has to be true at once. */
-export interface CondRule {
-    id: string;
-    by: string;
-    /** one server, or one chat */
-    where?: { kind: "server" | "channel"; id: string; };
-    /** only in the direct chat with whoever set it */
-    dm?: boolean;
-    /** hours like "21:00-23:00" or "mon-fri 21:00-23:00" */
-    hours?: string;
-    rules: KeyRules;
-}
-export const COND_LIMIT = 10;
-
 export const PRESENCES = ["online", "idle", "dnd"] as const;
 export type Presence = typeof PRESENCES[number];
 
@@ -266,8 +252,18 @@ export const MUZZLE_LEVEL = 10;
 /** how long covered pictures can be shown at a time */
 export const SHOW_MS = 5 * 60_000;
 export const SHOW_MAX_MS = 60 * 60_000;
-export const COLLAR_STYLES = ["velvet", "ribbon", "spiked", "chain", "gold", "crystal", "heart"] as const;
+export const COLLAR_STYLES = ["velvet", "ribbon", "spiked", "chain", "gold", "crystal", "heart", "rope", "lace", "pearl", "padded", "studded", "vine", "neon"] as const;
 export type CollarStyle = typeof COLLAR_STYLES[number];
+/** what your drawn gear is made of */
+export const MATERIALS = ["plain", "leather", "rubber", "rope", "velvet", "lace"] as const;
+export type Material = typeof MATERIALS[number];
+/** the lettering on a collar's tag */
+export const TAG_FONTS: Record<string, string> = {
+    plain: "sans-serif", serif: "Georgia, serif", script: "'Segoe Script', 'Brush Script MT', cursive", typewriter: "Consolas, monospace",
+    stencil: "Impact, sans-serif", storybook: "'Palatino Linotype', Palatino, serif"
+};
+/** where the drawn gag sits on one picture of yours: moved, sized in percent, turned in degrees */
+export interface Fit { x: number; y: number; size: number; turn: number; }
 /** the full obedience rings it takes before a holder can give these */
 export const EARNED_STYLES: Partial<Record<CollarStyle, number>> = { gold: 1, crystal: 3, heart: 5 };
 /** days in one holder's collar that add a mark to it */
@@ -685,8 +681,6 @@ export interface GagState {
     log: WearLog;
     /** the schedule window already acted on, so ungagging during it sticks */
     scheduleKey?: string;
-    /** a code set beforehand that ends everything once, safeword on or off: only its hash is kept */
-    emergency?: import("./emergency").Emergency;
     /** the wearer switched the safeword off; only possible while wearing nothing */
     safewordOff?: boolean;
     /** whether a steel collar stays through the safeword: yes unless set to false. Switched only while free */
@@ -720,8 +714,6 @@ export interface GagState {
     /** the attention bar as it was last filled */
     meter?: { level: number; at: number; };
     keyRules?: KeyRules;
-    /** rules that only apply in some places, at some hours or with one keyholder */
-    condRules?: CondRule[];
     /** temporary effects that don't need a lock */
     timed?: Effect[];
     /** when gagged messages went out in the last hour */
@@ -1095,7 +1087,6 @@ export const unbound = () => ({
     dark: undefined,
     peekUntil: undefined,
     keyRules: undefined,
-    condRules: undefined,
     timed: [] as Effect[],
     granted: 0,
     worn: [] as Restraint[],

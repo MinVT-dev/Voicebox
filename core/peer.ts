@@ -12,10 +12,9 @@
 // invisible letters after it. Whatever arrives is checked letter by letter before anything is read from it.
 
 import { effectiveRestraints } from "./events";
-import { timeUntold } from "./lock";
 import {
-    ACCESSORIES, Accessory, COLLAR_LEVELS, COLLAR_STYLES, CollarLevel, CollarStyle, emptyState, GagState, GEAR_PIECES, GearPiece, HOUR, MINUTE,
-    noRestraints, Restraint
+    ACCESSORIES, Accessory, COLLAR_LEVELS, COLLAR_STYLES, CollarLevel, CollarStyle, emptyState, Fit, GagState, GEAR_PIECES, GearPiece, HOUR, MATERIALS, MINUTE,
+    noRestraints, Restraint, TAG_FONTS
 } from "./types";
 import { cleanVersion, versionNote } from "./update";
 
@@ -33,7 +32,8 @@ const FRAMES = ["chains", "ribbons", "sparkles"];
  * What a keyholder's screen needs to draw a wearer. Every key is short, because it has to fit in one message.
  * c: level, style, colour, tight, name, end of the collar in seconds, the holder's ID
  * g: gag layers, w: gear worn, k: colours of gear, a: accessories, o: their colour, p/f: pattern and frame
- * s: strikes, x: minutes left on a lock (-1: until a keyholder opens it), h: 1 for a lock whose time isn't told
+ * m: what gear is made of, e: the tag's lettering, t: where the gag sits (x, y, size, turn)
+ * s: strikes, x: minutes left on a lock (-1: until a keyholder opens it)
  */
 export interface Look {
     c?: [level: CollarLevel, style: CollarStyle | "", colour: string, tight: number, name: string, until: number, holder: string];
@@ -44,9 +44,11 @@ export interface Look {
     o?: string;
     p?: string;
     f?: string;
+    m?: string;
+    e?: string;
+    t?: [x: number, y: number, size: number, turn: number];
     s?: number;
     x?: number;
-    h?: 1;
 }
 
 export type PeerMessage =
@@ -65,7 +67,7 @@ const tidy = (text: unknown, length = 24): string =>
 const whole = (value: unknown, min: number, max: number): number | undefined =>
     typeof value === "number" && Number.isFinite(value) ? Math.min(max, Math.max(min, Math.round(value))) : undefined;
 
-export interface LookOwn { pattern?: string; frame?: string; }
+export interface LookOwn { pattern?: string; frame?: string; material?: string; font?: string; fit?: Fit; }
 
 /** What of your state a keyholder sees. "collar" shares the collar and nothing else. */
 export function lookOf(state: GagState, now: number, level: ShareLevel, own: LookOwn = {}): Look | null {
@@ -94,12 +96,12 @@ export function lookOf(state: GagState, now: number, level: ShareLevel, own: Loo
         if (real(state.ownColour)) look.o = state.ownColour;
         if (own.pattern && PATTERNS.includes(own.pattern)) look.p = own.pattern;
         if (own.frame && FRAMES.includes(own.frame)) look.f = own.frame;
+        if (own.material && own.material !== "plain" && (MATERIALS as readonly string[]).includes(own.material)) look.m = own.material;
+        if (own.font && own.font !== "plain" && Object.hasOwn(TAG_FONTS, own.font)) look.e = own.font;
+        if (own.fit && look.g) look.t = [own.fit.x, own.fit.y, own.fit.size, own.fit.turn];
         if (state.lock) {
             look.s = state.lock.strikes ?? 0;
-            // a time the wearer isn't told is no more told here
-            if (state.lock.remainingMs === null) look.x = -1;
-            else if (timeUntold(state.lock)) look.h = 1;
-            else look.x = Math.ceil(state.lock.remainingMs / MINUTE);
+            look.x = state.lock.remainingMs === null ? -1 : Math.ceil(state.lock.remainingMs / MINUTE);
         }
     }
     return Object.keys(look).length ? look : null;
@@ -145,10 +147,12 @@ export function cleanLook(raw: unknown): Look | null {
     if (real(source.o)) look.o = source.o as string;
     if (typeof source.p === "string" && PATTERNS.includes(source.p)) look.p = source.p;
     if (typeof source.f === "string" && FRAMES.includes(source.f)) look.f = source.f;
+    if (typeof source.m === "string" && (MATERIALS as readonly string[]).includes(source.m)) look.m = source.m;
+    if (typeof source.e === "string" && Object.hasOwn(TAG_FONTS, source.e)) look.e = source.e;
+    if (Array.isArray(source.t) && source.t.length === 4 && source.t.every(n => typeof n === "number" && Number.isFinite(n) && Math.abs(n) <= 200)) look.t = source.t.map(Math.round) as Look["t"];
     if (typeof source.s === "number" && source.s >= 0 && source.s <= 99) look.s = Math.round(source.s);
     const minutes = whole(source.x, -1, 1e7);
     if (minutes !== undefined) look.x = minutes;
-    if (source.h === 1) look.h = 1;
     return Object.keys(look).length ? look : null;
 }
 
@@ -171,11 +175,8 @@ export function lookState(look: Look, holder?: string): GagState {
 
 const list = (items: readonly string[]) => items.join(", ");
 
-/**
- * The look in words, for a card: what is worn, nothing that anybody typed except the collar's name. at: when it was
- * said, since a lock has counted down from there.
- */
-export function lookSummary(look: Look | null, now: number, at = now): string {
+/** The look in words, for a card: what is worn, nothing that anybody typed except the collar's name. */
+export function lookSummary(look: Look | null, now: number): string {
     if (!look) return "Nothing worn";
     const parts: string[] = [];
     if (look.c) {
@@ -185,8 +186,7 @@ export function lookSummary(look: Look | null, now: number, at = now): string {
     if (look.g) parts.push(`${list(look.g)} gag`);
     if (look.w) parts.push(list(look.w));
     if (look.a) parts.push(list(look.a));
-    if (look.x !== undefined) parts.push(look.x < 0 ? "locked until a keyholder opens it" : `locked, ${Math.max(0, look.x - Math.floor(Math.max(0, now - at) / MINUTE))} min left`);
-    if (look.h) parts.push("locked, time hidden");
+    if (look.x !== undefined) parts.push(look.x < 0 ? "locked until a keyholder opens it" : `locked, ${look.x} min left`);
     return parts.join(" · ") || "Nothing worn";
 }
 
@@ -262,7 +262,7 @@ export function fitFrame(message: PeerMessage, max: number): string | null {
     if (frame.length <= max || message.t !== "look" || !message.look) return frame.length <= max ? frame : null;
     const look: Look = { ...message.look };
     // what matters least first
-    for (const key of ["a", "k", "f", "p", "o", "s", "h", "x", "w", "g"] as const) {
+    for (const key of ["t", "e", "m", "a", "k", "f", "p", "o", "s", "x", "w", "g"] as const) {
         delete look[key];
         frame = encodeFrame({ ...message, look });
         if (frame.length <= max) return frame;
@@ -290,7 +290,7 @@ export function wearerRows(
         const known = held[id];
         return {
             id,
-            summary: known?.look ? lookSummary(known.look, now, known.at) : known ? "A collar only (their plugin hasn't sent more)" : "Not synced yet",
+            summary: known?.look ? lookSummary(known.look, now) : known ? "A collar only (their plugin hasn't sent more)" : "Not synced yet",
             at: known?.at,
             stale: needsAsk(known, now),
             mutual: keyholders.includes(id),
@@ -379,24 +379,5 @@ export function pushTargets(book: PeerBook, keyholders: readonly string[], now: 
 export function notePush(book: PeerBook, id: string, now: number) {
     book.pushed[id] = [...within(book.pushed[id], now, HOUR), now];
 }
-
-/** a lock's clock may drift this far from what was last said before it is said again */
-export const DRIFT_MS = 5 * MINUTE;
-
-/** What somebody was last sent: the look without its clock, and when that clock would run out. */
-export interface SentLook { key: string; endsAt?: number; }
-
-export function sentLookOf(look: Look | null, now: number): SentLook {
-    const { x, ...rest } = look ?? {};
-    const counting = x !== undefined && x >= 0;
-    return { key: JSON.stringify(look && { ...rest, x: counting ? 0 : x }), ...counting ? { endsAt: now + x * MINUTE } : {} };
-}
-
-/** Whether a look is news to somebody: a lock only counting down is not, or it would be sent again every minute. */
-export const isNews = (last: SentLook | undefined, next: SentLook): boolean =>
-    !last || last.key !== next.key || Math.abs((last.endsAt ?? 0) - (next.endsAt ?? 0)) > DRIFT_MS;
-
-/** automatic questions in a row that may go unanswered before somebody is only asked by the button */
-export const SILENT_LIMIT = 2;
 
 export const needsAsk = (held: { at?: number; } | undefined, now: number): boolean => !held?.at || now - held.at > STALE_MS;

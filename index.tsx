@@ -19,17 +19,19 @@ import { onChannelOpen, startPeer, stopPeer } from "./peer";
 import { onMessageCreate, onMessageUpdate, onReactionAdd, startRemote } from "./remote";
 import { syncRestraints } from "./restraints";
 import { onVoiceStates, soundGate } from "./ringing";
+import { stopSends } from "./send";
 import { settings, settingsHooks } from "./settings";
 import { gagCommands } from "./slash";
 import style from "./style.css?managed";
 import { onSpeaking } from "./toys";
 import { EarmuffAccessory, GagChatButton, GagDecoration } from "./ui/chat";
-import { collarDecorationUrl, useCollarDecoration, useCollarSrc } from "./ui/collar";
+import { collarDecorationUrl, redrawCollars, useCollarDecoration, useCollarSrc } from "./ui/collar";
 import { contextMenus } from "./ui/contextMenus";
 import { VoiceboxIcon } from "./ui/icons";
 import { openCornerConfirm, openLockConfirm, openPanel } from "./ui/Panel";
 import { openRemote } from "./ui/Remote";
 import { startUpdates, stopUpdates } from "./update";
+import { measure } from "./usage";
 
 // carries everything over from the plugin's old name
 migratePluginSettings("GagSpeakMeV3", "GagSpeakMeV2");
@@ -40,7 +42,18 @@ migratePluginSettings("Voicebox", "GagSpeakMeV3");
 settingsHooks.safeword = safeword;
 
 /** Restraints depend on where you are and on Discord not undoing them. */
-const resync = () => void setTimeout(syncRestraints, 300);
+// many of these come at once (a busy server, a call): one look afterwards does for all of them
+let resyncing: ReturnType<typeof setTimeout> | undefined;
+const resync = () => void (resyncing ??= setTimeout(() => {
+    resyncing = undefined;
+    syncRestraints();
+}, 300));
+
+/** nothing of the plugin's moves while the window is hidden */
+const onVisibility = () => {
+    document.body.classList.toggle("vc-voicebox-asleep", !!document.hidden);
+    redrawCollars();
+};
 
 const plugin = definePlugin({
     name: "Voicebox",
@@ -144,7 +157,7 @@ const plugin = definePlugin({
     renderMessageAccessory: props => <EarmuffAccessory message={props.message} />,
 
     flux: {
-        MESSAGE_CREATE: onMessageCreate,
+        MESSAGE_CREATE: event => measure("messages", () => onMessageCreate(event)),
         MESSAGE_REACTION_ADD: onReactionAdd,
         MESSAGE_UPDATE: onMessageUpdate,
         // a status changed by hand while it is being kept is put back
@@ -178,12 +191,16 @@ const plugin = definePlugin({
         startRemote();
         startPeer();
         startUpdates();
+        document.addEventListener("visibilitychange", onVisibility);
         await startEngine();
     },
 
     stop() {
         stopPeer();
         stopUpdates();
+        stopSends();
+        document.removeEventListener("visibilitychange", onVisibility);
+        document.body.classList.toggle("vc-voicebox-asleep", false);
         stopEngine();
     }
 });

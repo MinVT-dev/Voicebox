@@ -12,10 +12,9 @@ import { OptionType } from "@utils/types";
 import { ApiNote, Tally } from "./core/addons";
 import { GAGS, MYSTERY } from "./core/gags";
 import { PUNISHMENT_LABELS } from "./core/penalties";
-import { StylePack } from "./core/packs";
 import { TestResult } from "./core/profile";
 import { LockTemplate } from "./core/templates";
-import { Blocker, GagState, HeldCollar, NOISES, Outfit, Permissions, Protocol, PUNISHMENTS, ScopeKind, SurpriseKind, THEMES } from "./core/types";
+import { Blocker, Fit, GagState, HeldCollar, NOISES, Outfit, Permissions, Protocol, PUNISHMENTS, ScopeKind, SurpriseKind, THEMES } from "./core/types";
 
 export type Preset = Outfit;
 
@@ -272,6 +271,10 @@ export const settings = definePluginSettings({
     },
     gagOfDayPool: text("Gag of the day: which gags to choose from, by name (empty = any)"),
     gagOfDayMin: num("Gag of the day: the weakest it may be (1 to 10)", 1, 1),
+    gagPunctuation: { type: OptionType.BOOLEAN, description: "Punctuation follows the gag: tape trails off, an open mouth shouts, a pet purrs (below strength 7)", default: true },
+    gagNumbers: bool("Numbers are garbled as well: 12 is said as twelve first", true),
+    tiredMouth: bool("Tired mouth: several messages within two minutes come out worse, and a rest helps", false),
+    gagReach: text("Gags that also reach code blocks and links, by name (empty = they stay readable)"),
     gagOfDayMax: num("Gag of the day: the strongest it may be (1 to 10)", 4, 1),
     tunnelVision: bool("Tunnel vision: dim other channels and servers while confined", false),
     blindfoldStrength: {
@@ -286,10 +289,19 @@ export const settings = definePluginSettings({
     blindfoldHideAvatars: bool("Blindfold also hides avatars", false),
     blindfoldShowKeyholders: bool("Blindfold leaves my keyholders visible", false),
     lateSeconds: num("Late hearing: seconds before others' new messages appear", 30, 5),
+    ownerSafeword: bool("Whoever owns my collar may also switch my safeword off at any time, not only while I'm free (they can always switch it on)", false),
+    timeStyle: {
+        type: OptionType.SELECT,
+        description: "How long times read on my screen: what is left, the date it ends, or both",
+        options: [{ label: "What is left", value: "countdown", default: true }, { label: "The date", value: "date" }, { label: "Both", value: "both" }]
+    },
+    chipFade: { type: OptionType.BOOLEAN, description: "Status chip: fade while I type, or point at something under it", default: true },
+    chipFullscreen: { type: OptionType.BOOLEAN, description: "Status chip: hide while something fills the whole screen", default: true },
+    /** where you dragged the chip to; empty: it rests on the message box */
+    chipPlace: { type: OptionType.CUSTOM, default: {} as { x?: number; y?: number; } },
     statusBadge: { type: OptionType.BOOLEAN, description: "Floating badge with the time, what I wear and my strikes", default: true },
     strikeHeat: { type: OptionType.BOOLEAN, description: "Darken the edges of the screen as strikes climb", default: true },
     soundEffects: { type: OptionType.BOOLEAN, description: "Sound effects (only you hear them)", default: false },
-    calmMode: yours("Calm mode: no flashing, shaking, moving pictures or sounds from this plugin", false),
     soundVolume: { type: OptionType.NUMBER, description: "Sound volume, 0-100", default: 50, min: 0, max: 100 },
     tellOnSafeword: bool("Tell my keyholders when I use my safeword", false),
     reactionControls: bool("Keyholders can control me by reacting to my messages", false),
@@ -320,25 +332,18 @@ export const settings = definePluginSettings({
     peerHelloAt: { type: OptionType.CUSTOM, default: {} as Record<string, number> },
     /** the version of the plugin each person last said they run */
     peerVersions: { type: OptionType.CUSTOM, default: {} as Record<string, string> },
-    /** how many automatic questions in a row each person's plugin has left unanswered */
-    peerSilent: { type: OptionType.CUSTOM, default: {} as Record<string, number> },
     circleChannel: { type: OptionType.STRING, description: "Keyholder circle: the ID of a group chat or channel with all my keyholders. What would go to one keyholder goes there instead, pinging each of them (empty = off)", default: "" },
     updateCheck: bool("Updates: look once a day on GitHub whether a newer Voicebox is out, and tell me once", true),
     updateInfo: { type: OptionType.CUSTOM, default: {} as { latest?: string; at?: number; told?: string; } },
     /** the settings you starred in the panel */
     starredSettings: { type: OptionType.CUSTOM, default: [] as string[] },
-    peerAsk: bool("Link: ask the plugins of people I hold keys for what they wear, when I open their chat or see them write", true),
+    peerAsk: bool("Link: ask the plugins of people I hold keys for what they wear, when I open their chat", true),
 
     showDecoration: { type: OptionType.BOOLEAN, description: "Mark my gagged messages (only I see it)", default: true },
     showActivity: bool("Show \"Gagged\" and the time left as my activity, visible to others", false),
 
     keyholders: { type: OptionType.CUSTOM, default: {} as Record<string, Permissions> },
     presets: { type: OptionType.CUSTOM, default: {} as Record<string, Preset> },
-    /** your commands on key combinations, like "ctrl+alt+g": "!gag" */
-    hotkeys: { type: OptionType.CUSTOM, default: {} as Record<string, string> },
-    /** gags and themes added from files, and which of those themes is on */
-    stylePacks: { type: OptionType.CUSTOM, default: [] as StylePack[] },
-    packTheme: { type: OptionType.CUSTOM, default: "" },
     // the names gags leave readable, as first seen
     keyholderNames: { type: OptionType.CUSTOM, default: {} as Record<string, string[]> },
     holderChime: bool("Chime when your collar's holder joins your call", true),
@@ -375,6 +380,16 @@ export const settings = definePluginSettings({
     toyDeviceStrength: { type: OptionType.NUMBER, description: "The strongest the device ever runs, in percent (5-100)", default: 30, min: 5, max: 100, hidden: true },
     toyDeviceMinutes: { type: OptionType.NUMBER, description: "The longest the device runs without a rest, in minutes (at least 1)", default: 10, min: 1, hidden: true },
     // addons: what each one does. How to reach each service is kept apart, below, and never typed into a chat
+    addonTelegram: yours("Addons: send my alerts to my Telegram bot", false),
+    addonTelegramToken: { type: OptionType.STRING, description: "Telegram bot token", default: "", hidden: true },
+    addonTelegramChat: { type: OptionType.STRING, description: "Telegram chat id", default: "", hidden: true },
+    addonWebhook: yours("Addons: send my alerts to an address of my own", false),
+    addonWebhookUrl: { type: OptionType.STRING, description: "Webhook address", default: "", hidden: true },
+    addonMqtt: yours("Addons: publish my status and alerts to an MQTT broker", false),
+    addonMqttUrl: { type: OptionType.STRING, description: "MQTT broker", default: "", hidden: true },
+    addonMqttUser: { type: OptionType.STRING, description: "MQTT name", default: "", hidden: true },
+    addonMqttPassword: { type: OptionType.STRING, description: "MQTT password", default: "", hidden: true },
+    addonMqttTopic: { type: OptionType.STRING, description: "MQTT topic", default: "voicebox", hidden: true },
     addonNtfy: yours("Addons: push my alerts to my phone through ntfy", false),
     addonOpenShock: yours("Addons: let my keyholders vibrate or sound my OpenShock device (when I allow it)", false),
     addonOpenShockShock: yours("Addons: also allow the shock action on my OpenShock device (off unless I switch it on)", false),
@@ -423,6 +438,18 @@ export const settings = definePluginSettings({
     },
     careDrainHours: num("How many hours a full food bar lasts, when care meters are on (water lasts half as long, play half again as long)", 8, 1),
     petTreat: text("My favourite treat, shown on my pet passport", "", "strawberries"),
+    gearMaterial: {
+        type: OptionType.SELECT,
+        description: "What the gear drawn on my avatar is made of",
+        options: [{ label: "Plain", value: "plain", default: true }, { label: "Leather", value: "leather" }, { label: "Rubber", value: "rubber" }, { label: "Rope", value: "rope" }, { label: "Velvet", value: "velvet" }, { label: "Lace", value: "lace" }]
+    },
+    tagFont: {
+        type: OptionType.SELECT,
+        description: "The lettering on my collar's tag",
+        options: [{ label: "Plain", value: "plain", default: true }, { label: "Serif", value: "serif" }, { label: "Script", value: "script" }, { label: "Typewriter", value: "typewriter" }, { label: "Stencil", value: "stencil" }, { label: "Storybook", value: "storybook" }]
+    },
+    /** how the drawn gag was moved to fit, for each picture of yours */
+    gagFits: { type: OptionType.CUSTOM, default: {} as Record<string, Fit> },
     avatarFrame: {
         type: OptionType.SELECT,
         description: "A moving frame round my own avatar (only I see it)",
@@ -517,12 +544,12 @@ export function savePeerHello(sent: Record<string, number>) {
     settings.store.peerHelloAt = plain(sent);
 }
 
-export function savePeerSilent(silent: Record<string, number>) {
-    settings.store.peerSilent = plain(silent);
-}
-
 export function savePeerVersions(versions: Record<string, string>) {
     settings.store.peerVersions = plain(versions);
+}
+
+export function saveGagFits(fits: Record<string, Fit>) {
+    settings.store.gagFits = plain(fits);
 }
 
 export function saveHeldCollars(held: Record<string, HeldCollar>) {
@@ -531,17 +558,6 @@ export function saveHeldCollars(held: Record<string, HeldCollar>) {
 
 export function saveWearers(wearers: Record<string, number>) {
     settings.store.wearers = plain(wearers);
-}
-
-/** calm mode: nothing of ours flashes, shakes, moves or makes a sound */
-export const calm = (): boolean => !!settings.store.calmMode;
-
-export function saveHotkeys(hotkeys: Record<string, string>) {
-    settings.store.hotkeys = plain(hotkeys);
-}
-
-export function saveStylePacks(packs: StylePack[]) {
-    settings.store.stylePacks = plain(packs);
 }
 
 export function saveModes(modes: Record<string, Record<string, boolean | number | string>>) {

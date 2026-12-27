@@ -20,26 +20,24 @@ import { tryOn } from "./core/binding";
 import { BUNDLE_LIMIT, BUNDLE_NAME, bundleForDay, bundleNamed, decodeSetup, encodeSetup, fits, PRESETS, snapshot } from "./core/bundles";
 import { Command, Parsed } from "./core/commands";
 import { bullets, ICON, plural, small } from "./core/format";
+import { introCard } from "./core/intro";
 import { healthCard,startCard } from "./core/live";
 import { addEvent, describeEnd, isWearing, safewordWorks } from "./core/lock";
 import { petAccessoriesFor } from "./core/looks";
-import { COLLAR_LOCK, LIVE_SETTINGS, OWN_SETTINGS,PROOF_STEEL, readValue, SAFEWORD, searchSettings, SETTING_GROUPS, SettingValue, showValue, specOf } from "./core/ownSettings";
+import { COLLAR_LOCK, holderMaySet, LIVE_SETTINGS, OWN_SETTINGS,PROOF_STEEL, readValue, SAFEWORD, searchSettings, SETTING_GROUPS, SettingValue, showValue, specOf } from "./core/ownSettings";
 import { pastYourGag, settingReaches } from "./core/pastGag";
 import { keysWouldOpen, permissionCard, PERMIT_USAGE, releaseWarning, setPermissions } from "./core/permits";
 import { changeAllowed } from "./core/sealed";
 import { addExclude, addMood, moodAverage } from "./core/stats";
-import { rolePermissions, RoleName, ROLES } from "./core/roles";
 import { splitList } from "./core/text";
 import { DEFAULT_PERMISSIONS, RESTRAINT_NAMES, TRY_MS, VERSION } from "./core/types";
-import { welcomeCard } from "./core/welcome";
-import { alertUser, countUse, dropOrphanCollar, engineHooks,lockKeys, nameOf, notify, reply, sealedNow, safewordAvailable, session, setCollarLock, setProofSteel, setSafeword, whyCard } from "./engine";
+import { alertUser, countUse, dropOrphanCollar, engineHooks,lockKeys, nameOf, notify, reply, sealedNow, session, setCollarLock, setProofSteel, setSafeword } from "./engine";
 import { guardRequestCount } from "./guard";
 import { runSelfCheck, watchdogLine } from "./health";
-import { postOwn } from "./send";
 import { notAServer, syncIdentity } from "./identity";
-import { loadPacks } from "./packs";
 import { syncRestraints } from "./restraints";
-import { saveHotkeys, saveKeyholders, saveModes, saveNicknames, savePresets, saveStylePacks, saveTemplates, saveWearers, settings } from "./settings";
+import { postOwn } from "./send";
+import { saveKeyholders, saveModes, saveNicknames, savePresets, saveTemplates, saveWearers, settings } from "./settings";
 import { getState, setState } from "./state";
 
 const logger = new Logger("Voicebox");
@@ -71,11 +69,6 @@ function permit({ command, holder, answer, mutter }: Context) {
     const { keyholders } = settings.store;
     if (!holder) return mutter(PERMIT_USAGE);
     if (!keyholders[holder]) return mutter("That isn't one of your keyholders. Add them with `!keyholder add`.");
-    if (command.role) {
-        giveRole(holder, command.role);
-        notify(`${nameOf(holder)} is now your ${ROLES[command.role].label}.`);
-        return answer([permissionCard(holder, settings.store.keyholders[holder]), releaseWarning(getState(), settings.store.keyholders)].filter(Boolean).join("\n"));
-    }
     if (!permissions.length) return mutter(permissionCard(holder, keyholders[holder]));
 
     saveKeyholders(setPermissions(keyholders, holder, permissions, name === "permit"));
@@ -86,38 +79,21 @@ function permit({ command, holder, answer, mutter }: Context) {
     answer([permissionCard(holder, saved[holder]), warning].filter(Boolean).join("\n"));
 }
 
-/** Gives a keyholder exactly what a role may do. */
-export function giveRole(id: string, role: RoleName) {
-    saveKeyholders({ ...settings.store.keyholders, [id]: rolePermissions(role) });
-    log(`Role given to <@${id}>: ${ROLES[role].label}.`);
-}
-
-/** Sends a keyholder the card that says what they may do and how to start. Says what happened. */
-export function sendWelcome(id: string): { ok: boolean; text: string; } {
-    const perms = settings.store.keyholders[id];
-    if (!perms) return { ok: false, text: "That isn't one of your keyholders." };
-    const dm = ChannelStore.getDMFromUserId(id);
-    if (!dm) return { ok: false, text: `Open a direct chat with ${nameOf(id)} once, then try again.` };
-    postOwn(dm, welcomeCard(perms, { safeword: safewordAvailable(), hardReleaseHours: settings.store.hardReleaseHours }));
-    return { ok: true, text: `Welcome card sent to ${nameOf(id)}.` };
-}
-
 function keyholder({ command, holder, answer, mutter }: Context) {
     const { keyholders } = settings.store;
-    const usage = "`!keyholder add @name`, `!keyholder welcome @name` or `!keyholder remove @name`, or send it in their DM.";
+    const usage = "`!keyholder add @name` or `!keyholder remove @name`, or send it in their DM.";
     if (!command.action) {
         const list = Object.keys(keyholders).map(id => `<@${id}>`).join(", ");
         return mutter(`Keyholders: ${list || "none"}\n${usage}`);
     }
     if (!holder || holder === UserStore.getCurrentUser().id) return mutter(usage);
 
-    if (command.action === "welcome") return mutter(sendWelcome(holder).text);
     if (command.action === "add") {
         if (keyholders[holder]) return mutter(permissionCard(holder, keyholders[holder]));
         saveKeyholders({ ...keyholders, [holder]: { ...DEFAULT_PERMISSIONS } });
         log(`Keyholder added: <@${holder}>.`);
         notify(`${nameOf(holder)} is now your keyholder.`);
-        return answer(`Keyholder added.\n${permissionCard(holder, DEFAULT_PERMISSIONS)}\n\`!keyholder welcome\` sends them a card to start with.`);
+        return answer(`Keyholder added.\n${permissionCard(holder, DEFAULT_PERMISSIONS)}`);
     }
 
     if (!keyholders[holder]) return mutter("That isn't one of your keyholders.");
@@ -266,6 +242,25 @@ function refusal(key: string, value: SettingValue): { deny: string; } | { value:
     return { value };
 }
 
+/** Whether one value could be chosen now: what greys a button out. */
+export const mayChange = (key: string, value: SettingValue): boolean =>
+    !("deny" in refusal(key, value)) && !(OWN_SETTINGS[key]?.kind === "words" && settingReaches(getState(), key, value, Date.now()));
+
+/** Why a setting can't be changed freely just now and who still can, or nothing when it can. */
+export function whyHeld(key: string): string {
+    const spec = OWN_SETTINGS[key];
+    if (!spec) return "";
+    const current = (settings.store as any)[key];
+    const others: SettingValue[] = spec.kind === "switch" ? [!current] : spec.kind === "choice" ? spec.options.filter(option => option !== current)
+        : spec.kind === "number" ? [current + 1, current - 1].filter(n => n >= spec.min && (spec.max === undefined || n <= spec.max)) : [`${current} x`, ""].filter(text => text !== current);
+    const denied = others.map(value => refusal(key, value)).filter((verdict): verdict is { deny: string; } => "deny" in verdict);
+    if (!denied.length) return "";
+    const { collar, collarCo, collarCo2, lock } = getState();
+    const names = [collar, collarCo, collarCo2, lock?.startedBy].filter((id, i, all): id is string => !!id && id in settings.store.keyholders && all.indexOf(id) === i).map(nameOf);
+    const who = holderMaySet(key) && names.length ? ` ${names.join(" or ")} can change it with !config ${key}.` : " It opens again when you're free.";
+    return `${denied.length < others.length ? "Only partly open. " : ""}${denied[0].deny}${who}`;
+}
+
 /** A setting changed from the panel: the words typed or chosen are read and checked exactly as a command's would be. */
 export function changeSetting(key: string, raw: string): { ok: boolean; text: string; } {
     if (key === SAFEWORD || key === PROOF_STEEL || key === COLLAR_LOCK) return { ok: false, text: "That one has its own switch in the Safety tab." };
@@ -295,7 +290,7 @@ function applySetting(key: string, value: SettingValue) {
 // ---- backups ----
 
 const currentSetup = () => JSON.parse(JSON.stringify(
-    Object.fromEntries([...Object.keys(OWN_SETTINGS), "keyholders", "presets", "lockTemplates", "wearers", "modes", "nicknames", "hotkeys", "stylePacks"]
+    Object.fromEntries([...Object.keys(OWN_SETTINGS), "keyholders", "presets", "lockTemplates", "wearers", "modes", "nicknames"]
         .map(key => [key, (settings.store as any)[key]]))));
 
 export const takeBackup = (): Backup => makeBackup(currentSetup(), Date.now());
@@ -304,7 +299,7 @@ export const takeBackup = (): Backup => makeBackup(currentSetup(), Date.now());
 export function applyBackup(backup: unknown): boolean {
     const restored = readBackup(backup);
     if (!restored) return false;
-    const { keyholders, presets, lockTemplates, wearers, modes, nicknames, hotkeys, stylePacks: packs, ...plain } = restored as any;
+    const { keyholders, presets, lockTemplates, wearers, modes, nicknames, ...plain } = restored as any;
     // nor a way past your gag: a word setting that would reach it stays as it is
     Object.entries(plain)
         .filter(([key, value]) => !settingReaches(getState(), key, value, Date.now()))
@@ -318,12 +313,6 @@ export function applyBackup(backup: unknown): boolean {
     if (wearers) saveWearers(wearers);
     if (modes) saveModes(modes);
     if (nicknames) saveNicknames(nicknames);
-    if (hotkeys) saveHotkeys(hotkeys);
-    // never in place of a gag that is on: a pack is only swapped while nothing is worn
-    if (packs && !isWearing(getState(), Date.now())) {
-        saveStylePacks(packs);
-        loadPacks();
-    }
     log("A backup was restored.");
     syncRestraints();
     syncIdentity();
@@ -348,7 +337,7 @@ async function backup({ command, answer, mutter }: Context) {
 /** one line for each addon that is switched on: what it says about itself, never a key or an address */
 function addonStatus(): string[] {
     const s = settings.store;
-    const on: [string, ConnectorId, boolean][] = [["ntfy", "ntfy", s.addonNtfy], ["EmlaLock", "emlalock", s.addonEmla], ["Chaster", "chaster", s.addonChaster], ["Home Assistant", "homeassistant", s.addonHa]];
+    const on: [string, ConnectorId, boolean][] = [["ntfy", "ntfy", s.addonNtfy], ["Telegram", "telegram", s.addonTelegram], ["Webhook", "webhook", s.addonWebhook], ["MQTT", "mqtt", s.addonMqtt], ["EmlaLock", "emlalock", s.addonEmla], ["Chaster", "chaster", s.addonChaster], ["Home Assistant", "homeassistant", s.addonHa]];
     return on.filter(([, , enabled]) => enabled).map(([name, id]) => `**${name}** ${addonLine(id)}`);
 }
 
@@ -468,6 +457,16 @@ export function importSetup(text: string): { ok: boolean; text: string; name?: s
     return { ok: true, name, text: `Kept as \`${name}\`: ${Object.keys(found.bundle).length} settings${found.dropped ? `, ${found.dropped} left out because they don't fit or are private` : ""}. It isn't on yet.` };
 }
 
+/** Sends a new keyholder a short card about what they can do, in your chat with them. Only ever at a press of the button. */
+export function sendIntro(id: string) {
+    const channelId = ChannelStore.getDMFromUserId(id);
+    const perms = settings.store.keyholders[id];
+    if (!perms) return;
+    if (!channelId) return notify("Open a direct chat with them first.", "critical");
+    postOwn(channelId, introCard(perms));
+    notify(`Introduction sent to ${nameOf(id)}.`, "success");
+}
+
 export function deleteBundleNamed(name: string): string {
     const bundles = settings.store.modes ?? {};
     if (!(name in bundles)) return `No bundle is called \`${name}\`.`;
@@ -518,7 +517,7 @@ function usage({ mutter }: Context) {
 }
 
 const HANDLERS: Record<string, (context: Context) => unknown> = {
-    permit, revoke: permit, keyholder, petserver: petServer, set, health, backup, try: trial, mood, exclude, bundle, usage, why: ({ mutter }) => mutter(whyCard())
+    permit, revoke: permit, keyholder, petserver: petServer, set, health, backup, try: trial, mood, exclude, bundle, usage
 };
 
 /** away: typed on another device, so the answer has to be sent where it can be read. */

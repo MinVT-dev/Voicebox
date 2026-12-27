@@ -78,9 +78,9 @@ function Device() {
             <FormSwitch title="Let toys move my device" hideBorder value={toyDevice} onChange={v => { settings.store.toyDevice = v; }} />
             <TextInput value={toyDeviceUrl} onChange={v => { settings.store.toyDeviceUrl = v; }} placeholder="ws://127.0.0.1:12345" />
             <Paragraph>The strongest it ever runs:</Paragraph>
-            <Pick label="The strongest my device ever runs" value={String(toyDeviceStrength)} options={steps(5, 100, 5, "%")} onChange={v => { settings.store.toyDeviceStrength = Number(v); }} />
+            <Pick value={String(toyDeviceStrength)} options={steps(5, 100, 5, "%")} onChange={v => { settings.store.toyDeviceStrength = Number(v); }} />
             <Paragraph>The longest it runs without a rest, in minutes:</Paragraph>
-            <NumberBox label="The longest my device runs without a rest, in minutes" value={toyDeviceMinutes} min={1} onChange={v => { settings.store.toyDeviceMinutes = v; }} />
+            <NumberBox value={toyDeviceMinutes} min={1} onChange={v => { settings.store.toyDeviceMinutes = v; }} />
             <Paragraph>{said || deviceStatus()}</Paragraph>
             <Button size="small" variant="secondary" disabled={!toyDevice} onClick={() => { const result = testDevice(); setSaid(result); notify(result); setTimeout(() => setSaid(""), 2500); }}>
                 Connect and try gently

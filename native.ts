@@ -8,11 +8,12 @@
 // and nothing further away, and keeps Windows pop-ups from showing messages while you're blindfolded.
 
 import { ConnectSrc, CspPolicies } from "@main/csp";
-import { BrowserWindow, IpcMainInvokeEvent, Notification } from "electron";
+import { app, BrowserWindow, IpcMainInvokeEvent, Notification } from "electron";
 
 import { allowedUrl, CONNECTOR_IDS, ConnectorId } from "./core/addons";
 import { DARK_TOAST } from "./core/dark";
-import { readVersion, UPDATE_URL } from "./core/update";
+import { connectPacket, GOODBYE, mqttAddress, MqttMessage, mqttTopicOk, publishPacket, readWelcome } from "./core/mqtt";
+import { cleanVersion, NOTES_URL, notesFor, readVersion, REPO, UPDATE_URL } from "./core/update";
 
 CspPolicies["ws://127.0.0.1:*"] = ConnectSrc;
 CspPolicies["ws://localhost:*"] = ConnectSrc;
@@ -114,6 +115,108 @@ export async function updateCheck(_: IpcMainInvokeEvent): Promise<{ version?: st
     } finally {
         clearTimeout(timer);
     }
+}
+
+/** One small text file from the repository, or nothing. */
+async function repoFile(address: string, limit: number): Promise<string> {
+    const response = await globalThis.fetch(address, { headers: { accept: "text/plain" }, signal: AbortSignal.timeout(ADDON_TIMEOUT_MS), redirect: "manual" });
+    if (response.status !== 200) return "";
+    return (await response.text()).slice(0, limit);
+}
+
+/** What a version's part of the changelog says. The address is fixed; the version only picks the part. */
+export async function updateNotes(_: IpcMainInvokeEvent, version: string): Promise<string[]> {
+    if (!cleanVersion(version)) return [];
+    try {
+        return notesFor(await repoFile(NOTES_URL, 200_000), version);
+    } catch {
+        return [];
+    }
+}
+
+let updating = false;
+
+/**
+ * Updates a git install: finds this plugin's own folder, checks that it came from its own repository and that nothing in
+ * it was changed by hand, takes the new files (forward only) and builds Vencord. Nothing it runs comes from the caller.
+ */
+export async function updateInstall(_: IpcMainInvokeEvent): Promise<string> {
+    if (updating) return "An update is already running.";
+    updating = true;
+    try {
+        const { execFile } = await import("child_process");
+        const { readdir, readFile, stat } = await import("fs/promises");
+        const { join } = await import("path");
+        const run = (file: string, args: string[], cwd: string, timeout = 60_000) => new Promise<string>((resolve, reject) =>
+            execFile(file, args, { cwd, timeout, windowsHide: true, maxBuffer: 4 << 20 }, (error, stdout) => error ? reject(error) : resolve(stdout.trim())));
+
+        const root = join(__dirname, "..");
+        const plugins = join(root, "src", "userplugins");
+        let folder: string | undefined;
+        for (const name of await readdir(plugins).catch(() => [] as string[])) {
+            const source = await readFile(join(plugins, name, "index.tsx"), "utf8").catch(() => "");
+            if (/name: "Voicebox"/.test(source)) folder = join(plugins, name);
+        }
+        if (!folder) return "Vencord's source isn't on this computer beside its build, so it can't be updated from here.";
+        if (!await stat(join(folder, ".git")).then(() => true, () => false)) return "This isn't a git install: download the new version and replace the folder, as UPDATING.md shows.";
+        const origin = await run("git", ["remote", "get-url", "origin"], folder).catch(() => "");
+        if (!REPO.test(origin)) return "This copy doesn't come from the Voicebox repository, so it is left alone.";
+        if (await run("git", ["status", "--porcelain"], folder)) return "Files in this copy were changed by hand, so it is left alone. UPDATING.md shows how to keep or drop them.";
+        const before = await run("git", ["rev-parse", "HEAD"], folder);
+        await run("git", ["pull", "--ff-only"], folder, 120_000);
+        if (await run("git", ["rev-parse", "HEAD"], folder) === before) return "Already the newest version.";
+        try {
+            await run("node", ["scripts/build/build.mjs"], root, 180_000);
+        } catch {
+            return "The new files are here, but building didn't work. Run \"pnpm build\" in the Vencord folder, then restart Discord.";
+        }
+        return "Updated. Restart Discord to use it.";
+    } catch {
+        return "The update didn't work. UPDATING.md shows how to do it by hand.";
+    } finally {
+        updating = false;
+    }
+}
+
+// ---- what Discord's own processes use ----
+
+export function processUsage(_: IpcMainInvokeEvent): { pid: number; kind: string; cpuSeconds?: number; memoryKb: number; }[] {
+    return app.getAppMetrics().map(({ pid, type, cpu, memory }) => ({
+        pid, kind: type, cpuSeconds: (cpu as { cumulativeCPUUsage?: number; }).cumulativeCPUUsage, memoryKb: memory.workingSetSize
+    }));
+}
+
+// ---- MQTT: publish and leave ----
+
+/** Publishes a few small messages to your own broker. It never subscribes, and what a broker says is only read as yes or no. */
+export async function mqttPublish(_: IpcMainInvokeEvent, broker: string, login: { user?: string; password?: string; } | undefined, messages: MqttMessage[]): Promise<{ ok: boolean; error?: string; }> {
+    const to = typeof broker === "string" ? mqttAddress(broker) : null;
+    if (!to) return { ok: false, error: "that address isn't allowed" };
+    const fine = Array.isArray(messages) && messages.length <= 5 && messages.every(m => typeof m?.topic === "string" && mqttTopicOk(m.topic) && typeof m.payload === "string" && m.payload.length <= 4000);
+    if (!fine) return { ok: false, error: "that can't be published" };
+    const connect = (to.tls ? (await import("tls")).connect : (await import("net")).connect) as (options: object) => import("net").Socket;
+    return new Promise(resolve => {
+        const socket = connect({ host: to.host, port: to.port, ...to.tls ? { servername: to.host } : {} });
+        let done = false;
+        const end = (result: { ok: boolean; error?: string; }) => {
+            if (done) return;
+            done = true;
+            clearTimeout(timer);
+            if (!result.ok) socket.destroy();
+            resolve(result);
+        };
+        const timer = setTimeout(() => end({ ok: false, error: "no answer in time" }), ADDON_TIMEOUT_MS);
+        const text = (value: unknown) => typeof value === "string" && value.length <= 200 ? value : undefined;
+        socket.once(to.tls ? "secureConnect" : "connect", () => socket.write(connectPacket(`voicebox-${process.pid}`, text(login?.user), text(login?.password))));
+        socket.once("data", (bytes: Buffer) => {
+            const refused = readWelcome(bytes);
+            if (refused) return end({ ok: false, error: refused });
+            messages.forEach(message => socket.write(publishPacket(message)));
+            socket.end(GOODBYE, () => end({ ok: true }));
+        });
+        socket.on("error", (error: { code?: string; }) => end({ ok: false, error: `couldn't be reached${/^[A-Z_]{3,40}$/.test(error?.code ?? "") ? ` (${error.code})` : ""}` }));
+        socket.once("close", () => end({ ok: false, error: "the broker closed the connection" }));
+    });
 }
 
 // ---- addons: the one place a call to an outside service is made ----
