@@ -7,8 +7,8 @@
 // The put-on animations: which piece has just gone on, how it moves, and the drawing of it. A drawing
 // is only ever made of fixed shapes and a real colour, so nothing a person wrote reaches it.
 
-import { Restraint, Restraints } from "./types";
 import { buckleAt, line, lit, MATERIALS, metalRing, STITCH, stitches, strap, stud, tint, wire } from "./materials";
+import { Restraint, Restraints } from "./types";
 
 /** heaviest first: when several go on at once, the first of them is the one shown */
 export const PIECES = ["sack", "jacket", "binder", "bandage", "hood", "blindfold", "shackles", "cuffs", "mitts", "lock", "choker", "gag"] as const;
@@ -114,7 +114,7 @@ const DRAWINGS: Record<Piece, (colour: string | undefined) => string> = {
         + lit('path d="M -30 62 V 22 Q -56 24 -52 0 Q -46 -16 -28 -6 C -30 -72 32 -72 31 -8 V 62 Z"', c) + stitches("M -23 58 V -8 C -24 -58 25 -58 24 -8 V 58")
         + line("M -12 -36 Q 0 -46 12 -38", "#fff", 5, ' opacity="0.28"') + strap("M -32 58 H 33", 17, BLACK) + brassBuckle(0, 58, 0, 0.78) + metalRing(0, 84, 9, 4.5) + "</g>").join(""),
     cuffs: c => cuff(58, 104, 38, 16, c) + cuff(182, 104, 38, 16, c)
-        + `<path d="M 34 86 A 30 30 0 0 1 50 76 M 158 86 A 30 30 0 0 1 174 76" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" opacity="0.6"/>` + chain([[101, 124, 32], [111, 129, 18], [122, 131, 0], [133, 128, -18], [142, 123, -32]]),
+        + "<path d=\"M 34 86 A 30 30 0 0 1 50 76 M 158 86 A 30 30 0 0 1 174 76\" fill=\"none\" stroke=\"#fff\" stroke-width=\"2.5\" stroke-linecap=\"round\" opacity=\"0.6\"/>" + chain([[101, 124, 32], [111, 129, 18], [122, 131, 0], [133, 128, -18], [142, 123, -32]]),
     shackles: c => chain([[80, 98, 60], [87, 112, 60], [95, 125, 52], [104, 137, 60], [113, 148, 70]]) + chain([[160, 98, -60], [153, 112, -60], [145, 125, -52], [136, 137, -60], [127, 148, -70]])
         + cuff(54, 68, 29, 14, c) + cuff(186, 68, 29, 14, c) + metalRing(120, 160, 9, 5) + lit('circle cx="120" cy="196" r="31"', "#4a4f57", "round"),
     lock: (c = BRASS) => wire("M 80 112 V 74 C 80 22 160 22 160 74 V 112", 17)

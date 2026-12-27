@@ -14,6 +14,7 @@ import { addEvent, reconcileLock, sanitizeLock } from "./core/lock";
 import { repairState, works } from "./core/repair";
 import { emptyState, GagState, SoftGag, unbound } from "./core/types";
 import { defaultGag, settings } from "./settings";
+import { measure } from "./usage";
 
 const logger = new Logger("Voicebox");
 /** The second copy of the lock, in IndexedDB, so editing the settings file does not remove it. */
@@ -62,7 +63,7 @@ export function setState(next: GagState) {
     if (next === current) return;
     const previous = current;
     current = next;
-    persist();
+    measure("saving", persist);
     // whoever listens is on their own: one that fails keeps neither the others nor the change itself back
     listeners.forEach(listener => {
         try {

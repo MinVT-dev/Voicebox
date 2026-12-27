@@ -3,6 +3,7 @@
  * Copyright (c) 2026 Vendicated and contributors
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
+
 // "Hotkeys" in the panel: press a combination, give it a command of your own, and take one away again.
 
 import { Button } from "@components/Button";

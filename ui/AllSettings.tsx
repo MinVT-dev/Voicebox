@@ -13,10 +13,12 @@ import { copyToClipboard } from "@utils/clipboard";
 import { showToast, TextInput, useState } from "@webpack/common";
 
 import { PRESETS } from "../core/bundles";
+import { exampleOf } from "../core/intro";
 import { OWN_SETTINGS, SettingGroup, settingsView, SettingValue, toggleStar } from "../core/ownSettings";
-import { applyBundle, changeSetting, deleteBundleNamed, importSetup, saveBundleAs, shareSetup } from "../owner";
+import { qrImage } from "../core/qr";
+import { applyBundle, changeSetting, deleteBundleNamed, importSetup, mayChange, saveBundleAs, shareSetup, whyHeld } from "../owner";
 import { settings } from "../settings";
-import { Section } from "./controls";
+import { Info, Section } from "./controls";
 
 const describe = (key: string): string => (settings.def as Record<string, { description?: string; }>)[key]?.description ?? "";
 
@@ -26,12 +28,13 @@ const GROUP_TITLES: Record<SettingGroup, string> = {
 };
 
 /** how a value reads on a button or in a box */
-const shown = (value: unknown): string => typeof value === "boolean" ? (value ? "on" : "off") : String(value ?? "");
+const written = (value: unknown): string => typeof value === "boolean" ? (value ? "on" : "off") : String(value ?? "");
 
 function Row({ name, starred, onChange }: { name: string; starred: boolean; onChange(): void; }) {
     const spec = OWN_SETTINGS[name];
     const current = (settings.store as unknown as Record<string, SettingValue>)[name];
-    const [draft, setDraft] = useState(shown(current));
+    const [draft, setDraft] = useState(written(current));
+    const held = whyHeld(name);
     const apply = (raw: string) => {
         const result = changeSetting(name, raw);
         showToast({ text: `Voicebox: ${result.text}`, variant: result.ok ? "success" : "critical" });
@@ -39,17 +42,18 @@ function Row({ name, starred, onChange }: { name: string; starred: boolean; onCh
     };
     return (
         <div>
-            <Paragraph><b>{name}</b>: {describe(name)}</Paragraph>
+            <Paragraph><b>{name}</b> <Info text={exampleOf(name)} />: {describe(name)}</Paragraph>
+            {held && <Paragraph className="vc-voicebox-held-why">🔒 {held}</Paragraph>}
             <div className="vc-voicebox-row">
                 <Button size="xs" aria-label={`Star ${name}`} aria-pressed={starred} variant={starred ? "positive" : "secondary"} onClick={() => {
                     settings.store.starredSettings = toggleStar(settings.store.starredSettings ?? [], name);
                     onChange();
                 }}>{starred ? "★" : "☆"}</Button>
                 {spec.kind === "switch" && (
-                    <Button size="xs" aria-label={`${name}: ${current ? "on" : "off"}`} aria-pressed={!!current} variant={current ? "positive" : "secondary"} onClick={() => apply(current ? "off" : "on")}>{current ? "On" : "Off"}</Button>
+                    <Button size="xs" aria-label={`${name}: ${current ? "on" : "off"}`} aria-pressed={!!current} variant={current ? "positive" : "secondary"} disabled={!mayChange(name, !current)} onClick={() => apply(current ? "off" : "on")}>{current ? "On" : "Off"}</Button>
                 )}
                 {spec.kind === "choice" && spec.options.map(option => (
-                    <Button key={option} size="xs" aria-pressed={current === option} variant={current === option ? "positive" : "secondary"} onClick={() => apply(option)}>{option}</Button>
+                    <Button key={option} size="xs" aria-pressed={current === option} variant={current === option ? "positive" : "secondary"} disabled={current !== option && !mayChange(name, option)} onClick={() => apply(option)}>{option}</Button>
                 ))}
                 {(spec.kind === "number" || spec.kind === "words") && <>
                     <TextInput aria-label={name} value={draft} onChange={setDraft} />
@@ -60,9 +64,17 @@ function Row({ name, starred, onChange }: { name: string; starred: boolean; onCh
     );
 }
 
-export function AllSettingsTab() {
+/** A code as a picture, for a friend with a phone, or why there is none. */
+function CodePicture({ code }: { code: string; }) {
+    const picture = qrImage(code);
+    return picture ? <img className="vc-voicebox-qr" src={picture} alt="The setup code as a QR picture" />
+        : <Paragraph>That setup is too long for a picture that can be scanned. The copied code still works.</Paragraph>;
+}
+
+export function AllSettingsTab({ find = "" }: { find?: string; }) {
     const { starredSettings, modes } = settings.use(["starredSettings", "modes"]);
-    const [search, setSearch] = useState("");
+    const [search, setSearch] = useState(find);
+    const [shown, setShown] = useState("");
     const [name, setName] = useState("");
     const [code, setCode] = useState("");
     const [, redraw] = useState(0);
@@ -88,7 +100,9 @@ export function AllSettingsTab() {
                         const shared = shareSetup(saved);
                         if (shared) void copyToClipboard(shared).then(() => say(`Code for ${saved} copied. Chats, servers and addresses are left out.`));
                     }}>Copy code</Button>
+                    <Button size="small" variant="secondary" onClick={() => setShown(shown === saved ? "" : saved)}>{shown === saved ? "Hide picture" : "QR picture"}</Button>
                     <Button size="small" variant="dangerSecondary" onClick={() => say(deleteBundleNamed(saved))}>Delete</Button>
+                    {shown === saved && <CodePicture code={shareSetup(saved) ?? ""} />}
                 </div>
             ))}
             {Object.entries(PRESETS).map(([key, preset]) => (

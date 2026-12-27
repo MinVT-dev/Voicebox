@@ -10,11 +10,14 @@
 import { dayKey } from "./alerts";
 import { isPattern, PATTERN_NAMES } from "./patterns";
 
-export const CONNECTOR_IDS = ["ntfy", "emlalock", "chaster", "homeassistant", "openshock"] as const;
+export const CONNECTOR_IDS = ["ntfy", "telegram", "webhook", "mqtt", "emlalock", "chaster", "homeassistant", "openshock"] as const;
 export type ConnectorId = typeof CONNECTOR_IDS[number];
 
 export const CONNECTORS: Record<ConnectorId, { label: string; perMinute: number; }> = {
     ntfy: { label: "ntfy push", perMinute: 6 },
+    telegram: { label: "Telegram", perMinute: 10 },
+    webhook: { label: "Webhook", perMinute: 20 },
+    mqtt: { label: "MQTT", perMinute: 30 },
     emlalock: { label: "EmlaLock", perMinute: 4 },
     chaster: { label: "Chaster", perMinute: 20 },
     homeassistant: { label: "Home Assistant", perMinute: 30 },
@@ -63,6 +66,12 @@ export function allowedUrl(id: ConnectorId, raw: string): URL | null {
     switch (id) {
         case "chaster": return secure && url.hostname === "api.chaster.app" && !url.port ? url : null;
         case "emlalock": return secure && url.hostname === "api.emlalock.com" && !url.port && url.pathname === "/info" ? url : null;
+        // your own bot, and only its check of itself and its messages
+        case "telegram": return secure && url.hostname === "api.telegram.org" && !url.port && /^\/bot\d{5,15}:[\w-]{30,60}\/(?:getMe|sendMessage)$/.test(url.pathname) ? url : null;
+        // whatever address you typed yourself
+        case "webhook": return secure || isPrivateHost(url.hostname) ? url : null;
+        // spoken to over its own kind of connection, never by a web request
+        case "mqtt": return null;
         // your own servers: the address is the one you typed (nothing in a chat can change it), but only the few endpoints used are reachable
         case "ntfy": return (secure || isPrivateHost(url.hostname)) && url.pathname === "/" ? url : null;
         case "homeassistant": return (secure || isPrivateHost(url.hostname)) && HA_PATH.test(url.pathname) ? url : null;
@@ -116,6 +125,8 @@ export const CALL_LOG_LIMIT = 40;
 export function whereOf(raw: string): { host: string; what: string; } {
     try {
         const url = new URL(raw);
+        // a bot's key is part of its address
+        if (url.hostname === "api.telegram.org") return { host: url.hostname, what: `/…${url.pathname.slice(url.pathname.lastIndexOf("/"))}` };
         return { host: url.hostname, what: url.pathname.length > 40 ? `${url.pathname.slice(0, 39)}…` : url.pathname };
     } catch {
         return { host: "?", what: "?" };
@@ -157,13 +168,13 @@ export const INTENT_LABELS: Record<typeof INTENT_KEYS[number], string> = {
 /** your own dry run of one addon: "!addon test chaster" */
 export interface AddonTest { test: ConnectorId; }
 
-const TEST_NAMES: Record<string, ConnectorId> = { ntfy: "ntfy", emla: "emlalock", emlalock: "emlalock", chaster: "chaster", ha: "homeassistant", homeassistant: "homeassistant", openshock: "openshock" };
+const TEST_NAMES: Record<string, ConnectorId> = { ntfy: "ntfy", telegram: "telegram", webhook: "webhook", mqtt: "mqtt", emla: "emlalock", emlalock: "emlalock", chaster: "chaster", ha: "homeassistant", homeassistant: "homeassistant", openshock: "openshock" };
 
 /** "ntfy ping", "ha flash", "chaster addtime 10m", "toy pulse", and your own "test chaster" */
 export function parseIntent(words: string[], parseDuration: (word: string) => number | null): Intent | AddonTest | string {
     const [connector, what, extra, ...more] = words.map(word => word.toLowerCase());
     if (more.length) return "That has too many parts.";
-    if (connector === "test") return what && !extra && TEST_NAMES[what] ? { test: TEST_NAMES[what] } : "!addon test needs ntfy, emlalock, chaster, homeassistant or openshock.";
+    if (connector === "test") return what && !extra && TEST_NAMES[what] ? { test: TEST_NAMES[what] } : "!addon test needs ntfy, telegram, webhook, mqtt, emlalock, chaster, homeassistant or openshock.";
     if (connector === "ntfy" && what === "ping" && !extra) return { connector, what };
     if (connector === "ha" && (what === "flash" || what === "on" || what === "off") && !extra) return { connector, what };
     if (connector === "chaster" && what === "addtime") {

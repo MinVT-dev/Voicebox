@@ -3,6 +3,7 @@
  * Copyright (c) 2026 Vendicated and contributors
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
+
 // The emergency code: a way out you set up beforehand, for when the safeword is switched off. It works once, ends
 // everything, a steel collar included, and never costs a penalty. Pure.
 

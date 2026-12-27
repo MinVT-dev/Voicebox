@@ -43,7 +43,7 @@ export interface GagSetup {
     daily?: boolean;
 }
 
-export const VERSION = "10.4";
+export const VERSION = "10.5";
 
 /** a timer is a countdown to somewhere: this long from now is as far as one reaches, which is no limit at all */
 export const LONGEST_MS = 100 * 365 * DAY;
@@ -266,8 +266,18 @@ export const MUZZLE_LEVEL = 10;
 /** how long covered pictures can be shown at a time */
 export const SHOW_MS = 5 * 60_000;
 export const SHOW_MAX_MS = 60 * 60_000;
-export const COLLAR_STYLES = ["velvet", "ribbon", "spiked", "chain", "gold", "crystal", "heart"] as const;
+export const COLLAR_STYLES = ["velvet", "ribbon", "spiked", "chain", "gold", "crystal", "heart", "rope", "lace", "pearl", "padded", "studded", "vine", "neon"] as const;
 export type CollarStyle = typeof COLLAR_STYLES[number];
+/** what your drawn gear is made of */
+export const MATERIALS = ["plain", "leather", "rubber", "rope", "velvet", "lace"] as const;
+export type Material = typeof MATERIALS[number];
+/** the lettering on a collar's tag */
+export const TAG_FONTS: Record<string, string> = {
+    plain: "sans-serif", serif: "Georgia, serif", script: "'Segoe Script', 'Brush Script MT', cursive", typewriter: "Consolas, monospace",
+    stencil: "Impact, sans-serif", storybook: "'Palatino Linotype', Palatino, serif"
+};
+/** where the drawn gag sits on one picture of yours: moved, sized in percent, turned in degrees */
+export interface Fit { x: number; y: number; size: number; turn: number; }
 /** the full obedience rings it takes before a holder can give these */
 export const EARNED_STYLES: Partial<Record<CollarStyle, number>> = { gold: 1, crystal: 3, heart: 5 };
 /** days in one holder's collar that add a mark to it */

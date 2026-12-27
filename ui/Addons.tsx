@@ -13,8 +13,8 @@ import { FormSwitch } from "@components/FormSwitch";
 import { Paragraph } from "@components/Paragraph";
 import { TextInput, useEffect, useState } from "@webpack/common";
 
-import { addonChanged, addonLine, forgetAddon, guardLine, haAccessNow, haIsAdmin, recentCalls, tailscaleLine, testAddon } from "../addons";
-import { API_NOTE_LIMIT, ConnectorId, dropApiNote, enabledIntents, INTENT_KEYS, INTENT_LABELS, maskSecret, putApiNote, readApiNotes } from "../core/addons";
+import { addonChanged, addonHealth, addonLine, diagnoseAddon, forgetAddon, guardLine, haAccessNow, haIsAdmin, recentCalls, tailscaleLine } from "../addons";
+import { API_NOTE_LIMIT, CONNECTOR_IDS, ConnectorId, dropApiNote, enabledIntents, INTENT_KEYS, INTENT_LABELS, maskSecret, putApiNote, readApiNotes } from "../core/addons";
 import { NTFY_SERVER, ntfyTopicOk } from "../core/connectors";
 import { PATTERN_NAMES } from "../core/patterns";
 import { BDSMTEST_HOME, BDSMTEST_NAME, bdsmtestLink, dropTest, makeTest, profileCard, putTest, readTests, TestResult } from "../core/profile";
@@ -25,7 +25,7 @@ import { playPattern } from "../toyDevice";
 import { NumberBox, Section, useClock } from "./controls";
 import { PicturePicker, useTestPictures } from "./Pictures";
 
-type Vault = "addonNtfyServer" | "addonNtfyTopic" | "addonNtfyStatusTopic" | "addonEmlaUser" | "addonEmlaKey" | "addonChasterToken" | "addonHaUrl" | "addonHaToken" | "addonHaEntities" | "addonHaScenes" | "addonHaNotify" | "addonOpenShockToken" | "addonOpenShockShocker";
+type Vault = "addonTelegramToken" | "addonTelegramChat" | "addonWebhookUrl" | "addonMqttUrl" | "addonMqttUser" | "addonMqttPassword" | "addonMqttTopic" | "addonNtfyServer" | "addonNtfyTopic" | "addonNtfyStatusTopic" | "addonEmlaUser" | "addonEmlaKey" | "addonChasterToken" | "addonHaUrl" | "addonHaToken" | "addonHaEntities" | "addonHaScenes" | "addonHaNotify" | "addonOpenShockToken" | "addonOpenShockShocker";
 
 /** A key, an address or a topic: typed here, saved with its button, and shown back only by its last four characters. */
 function VaultField({ label, name, id, secret = true, placeholder }: { label: string; name: Vault; id: ConnectorId; secret?: boolean; placeholder?: string; }) {
@@ -57,20 +57,19 @@ function TailscaleStatus() {
 function Controls({ id, title, enabled, set, children }: { id: ConnectorId; title: string; enabled: boolean; set(on: boolean): void; children?: any; }) {
     useClock(true, 2000);
     const [said, setSaid] = useState("");
+    const [steps, setSteps] = useState<string[]>([]);
     return (
         <Section title={title}>
             <FormSwitch title={`Use ${title}`} hideBorder value={enabled} onChange={set} />
             {children}
             <Paragraph>{said || addonLine(id)}</Paragraph>
             <Paragraph>{guardLine(id)}</Paragraph>
+            {steps.map(step => <Paragraph key={step}>{step}</Paragraph>)}
             {id === "homeassistant" && <TailscaleStatus />}
             <div className="vc-voicebox-row">
                 <Button size="small" variant="secondary" onClick={async () => {
-                    setSaid("Checking…");
-                    const line = await testAddon(id);
-                    setSaid(line);
-                    notify(line);
-                    setTimeout(() => setSaid(""), 8000);
+                    setSteps(["Checking…"]);
+                    setSteps(await diagnoseAddon(id));
                 }}>Test it now</Button>
                 <Button size="small" variant="dangerSecondary" onClick={() => { forgetAddon(id); setSaid("Forgotten: its keys and addresses are gone."); }}>Forget its keys</Button>
             </div>
@@ -99,6 +98,67 @@ function Ntfy() {
             </>}
         </Controls>
     );
+}
+
+function Telegram() {
+    const { addonTelegram } = settings.use(["addonTelegram"]);
+    return (
+        <Controls id="telegram" title="Telegram" enabled={addonTelegram} set={on => { settings.store.addonTelegram = on; }}>
+            <Paragraph>
+                Your alerts, from a bot of your own. In Telegram, ask @BotFather for a new bot and copy its token here; then write anything to your bot once,
+                or it can't write to you. Your chat id is a number: @userinfobot tells you yours. Messages pass through Telegram's servers.
+            </Paragraph>
+            <VaultField label="Bot token" name="addonTelegramToken" id="telegram" />
+            <VaultField label="Chat id" name="addonTelegramChat" id="telegram" />
+        </Controls>
+    );
+}
+
+function Webhook() {
+    const { addonWebhook } = settings.use(["addonWebhook"]);
+    return (
+        <Controls id="webhook" title="Webhook" enabled={addonWebhook} set={on => { settings.store.addonWebhook = on; }}>
+            <Paragraph>
+                Your alerts as a small JSON message (from, kind, title, text, at) to an address of your own. It has to be https, or on your own network.
+                Whoever runs that address can read them.
+            </Paragraph>
+            <VaultField label="Address" name="addonWebhookUrl" id="webhook" placeholder="https://my.server/voicebox" />
+        </Controls>
+    );
+}
+
+function Mqtt() {
+    const { addonMqtt } = settings.use(["addonMqtt"]);
+    return (
+        <Controls id="mqtt" title="MQTT" enabled={addonMqtt} set={on => { settings.store.addonMqtt = on; }}>
+            <Paragraph>
+                For a smart home. Your status (gagged, locked, collared, how much gear, strikes, minutes left) is published when it changes, and the kind of each alert:
+                never a word anybody wrote, nor who. It only publishes; nothing a broker sends does anything here.
+            </Paragraph>
+            <VaultField label="Broker" name="addonMqttUrl" id="mqtt" secret={false} placeholder="mqtt://homeassistant.local:1883 or mqtts://my.broker" />
+            <VaultField label="Name (if it needs one)" name="addonMqttUser" id="mqtt" secret={false} />
+            <VaultField label="Password (if it needs one)" name="addonMqttPassword" id="mqtt" />
+            <VaultField label="Topic everything goes under" name="addonMqttTopic" id="mqtt" secret={false} placeholder="voicebox" />
+        </Controls>
+    );
+}
+
+/** Tests every add-on that is on, one after the other, and says where each stops. */
+function TestAll() {
+    const [lines, setLines] = useState<string[]>([]);
+    return (<>
+        <Button size="small" variant="secondary" onClick={async () => {
+            const said: string[] = [];
+            const on = addonHealth().map((row, i) => [row, CONNECTOR_IDS[i]] as const).filter(([row]) => row.on);
+            if (!on.length) return setLines(["No add-on is switched on."]);
+            for (const [row, id] of on) {
+                setLines([...said, `${row.name}: checking…`]);
+                said.push(`${row.name}: ${(await diagnoseAddon(id)).at(-1)}`);
+            }
+            setLines(said);
+        }}>Test all that are on</Button>
+        {lines.map(line => <Paragraph key={line}>{line}</Paragraph>)}
+    </>);
 }
 
 function Emla() {
@@ -354,8 +414,12 @@ export function AddonsTab() {
                     Addons reach outside services you choose. All are off until you switch them on, each has its own switch and keys, nothing is sent anywhere else,
                     and if one fails the rest of the plugin carries on. Keys stay on this computer and are never shown whole.
                 </Paragraph>
+                <TestAll />
             </Section>
             <Ntfy />
+            <Telegram />
+            <Webhook />
+            <Mqtt />
             <Chaster />
             <Emla />
             <HomeAssistant />

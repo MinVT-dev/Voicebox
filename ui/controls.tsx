@@ -5,7 +5,7 @@
  */
 
 import { Heading } from "@components/Heading";
-import { Select, useEffect, useState } from "@webpack/common";
+import { Select, Tooltip, useEffect, useState } from "@webpack/common";
 
 /** label: what is being chosen, for a screen reader. Discord's own select passes it on, though its type says otherwise. */
 export function Pick({ label, value, options, onChange, disabled }: { label: string; value: string; options: [string, string][]; onChange(value: string): void; disabled?: boolean; }) {
@@ -37,6 +37,13 @@ export const Section = ({ title, children }: { title: string; children: any; }) 
         <Heading tag="h5">{title}</Heading>
         {children}
     </section>
+);
+
+/** A small ⓘ that says more when it is pointed at. */
+export const Info = ({ text }: { text: string; }) => (
+    <Tooltip text={<span className="vc-voicebox-info-text">{text}</span>}>
+        {props => <span {...props} className="vc-voicebox-info" aria-label={text}>ⓘ</span>}
+    </Tooltip>
 );
 
 /** Keeps countdowns moving. Pass false to stop ticking when nothing is counting down. */

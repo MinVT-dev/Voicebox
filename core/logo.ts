@@ -3,6 +3,7 @@
  * Copyright (c) 2026 Vendicated and contributors
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
+
 // The logo: a padlock whose body is a speech bubble, with a voice wave where the keyhole would be. Pure.
 
 /** on a 24 grid, the size Discord draws its own icons for */

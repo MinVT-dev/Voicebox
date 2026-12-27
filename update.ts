@@ -40,13 +40,33 @@ export async function checkUpdate(button: boolean): Promise<string> {
     }
     if (!answer?.version) return `Updates: couldn't check (${answer?.error ?? "not available here"}). ${updateLine(VERSION, info.latest, info.at, now)}`;
 
+    if (isNewer(answer.version, VERSION) && notes?.version !== answer.version) {
+        const lines = await native?.updateNotes?.(answer.version).catch(() => []) ?? [];
+        notes = { version: answer.version, lines };
+    }
     let { told } = info;
     if (isNewer(answer.version, VERSION) && told !== answer.version) {
         told = answer.version;
-        alertUser("Update", `Voicebox V${answer.version} is out, and you have V${VERSION}. UPDATING.md in the repository shows how.`);
+        alertUser("Update", `Voicebox V${answer.version} is out, and you have V${VERSION}.${notes?.lines.length ? ` New: ${notes.lines.slice(0, 3).map(line => line.split(":")[0]).join(", ")}.` : ""} The Health tab shows what changed and can update a git install.`);
     }
     settings.store.updateInfo = { latest: answer.version, at: now, ...told ? { told } : {} };
     return updateLine(VERSION, answer.version, now, now);
+}
+
+let notes: { version: string; lines: string[]; } | undefined;
+/** what is new in the version that is out, when there is a newer one */
+export const updateNews = (): { version: string; lines: string[]; } | undefined => notes && isNewer(notes.version, VERSION) ? notes : undefined;
+export const updateWaiting = (): boolean => isNewer(settings.store.updateInfo?.latest ?? "", VERSION);
+
+/** Updates a git install, after you pressed the button twice: gets the new files and builds. Says how it went. */
+export async function installUpdate(): Promise<string> {
+    const native = (globalThis as any).VencordNative?.pluginHelpers?.Voicebox as PluginNative<typeof import("./native")> | undefined;
+    try {
+        return await native?.updateInstall?.() ?? "Updating from here isn't available. UPDATING.md in the repository shows how.";
+    } catch (error) {
+        logger.warn("Could not update", error);
+        return "The update didn't work. Nothing was changed that UPDATING.md can't put right.";
+    }
 }
 
 export function startUpdates() {

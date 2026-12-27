@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+import { punctuate, QUIET_GAGS, spellNumbers } from "./mouth";
 import { antiCheat, isVowel, matchCase, seededRandom, splitProtected, withoutEmoji } from "./text";
 import { CORSET_WORDS, CustomGag, FULL_INTENSITY, MAX_INTENSITY, MAX_LAYERS, MAX_STACK, Restraints } from "./types";
 
@@ -410,6 +411,13 @@ export interface GarbleOptions {
     letterRules?: [from: string, to: string][];
     /** words left readable */
     keep?: string[];
+    /** numbers are said as words first, and sentence marks sound like the gag */
+    numbers?: boolean;
+    punctuation?: boolean;
+    /** levels added by a tired mouth */
+    tired?: number;
+    /** gags under which code blocks and links are garbled as well */
+    reach?: string[];
     /** how many words marked "~like" this may come out clearly */
     clear?: number;
 }
@@ -445,7 +453,7 @@ export function garble(input: string, options: GarbleOptions): string {
     if (cut) text = kept;
 
     const layers = options.layers.slice(0, MAX_STACK).map(id => getGag(id) ?? getGag("muffled")!);
-    const intensity = Math.min(MAX_INTENSITY, Math.max(1, options.intensity));
+    const intensity = Math.min(MAX_INTENSITY, Math.max(1, options.intensity + (options.tired ?? 0)));
     const level = Math.min(FULL_INTENSITY, intensity) / FULL_INTENSITY;
     const rng = seededRandom(text);
     const ctx: GagContext = {
@@ -479,6 +487,12 @@ export function garble(input: string, options: GarbleOptions): string {
         });
     }
 
+    // some gags reach further, when their wearer said so: into code and links, never into pings and emoji
+    if (options.reach?.some(id => layers.some(gag => gag.id === id)))
+        segments = segments.map(s => s.protected && /^(?:`|<?https?:)/.test(s.text) ? { ...s, protected: false } : s);
+    if (options.numbers && layers.some(gag => !QUIET_GAGS.has(gag.id)))
+        segments = segments.map(s => s.protected ? s : { ...s, text: spellNumbers(s.text) });
+
     // kept words are set aside like links, so no layer reaches them
     const keep = (options.keep ?? []).filter(Boolean).map(word => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
     if (keep.length) {
@@ -497,6 +511,8 @@ export function garble(input: string, options: GarbleOptions): string {
         segments = segments.map(s => s.protected ? s : { ...s, text: gag.apply(s.text, ctx) });
         if (gag.reverses) segments.reverse();
     }
+    const loudest = layers.at(-1)?.id;
+    if (options.punctuation && loudest) segments = segments.map(s => s.protected ? s : { ...s, text: punctuate(s.text, loudest) });
     for (const [at, , apply] of SEVERITY) {
         if (intensity >= at) segments = segments.map(s => s.protected ? s : { ...s, text: apply(s.text, ctx, intensity) });
     }

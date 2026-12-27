@@ -3,6 +3,7 @@
  * Copyright (c) 2026 Vendicated and contributors
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
+
 // Style packs: gags and colour themes in a file people can pass on. A pack is data and never code: letters that become
 // other letters, words that become noises, two colours. Everything in it is checked when it is added and again each time
 // it is read. The format is in PACKS.md. Pure.

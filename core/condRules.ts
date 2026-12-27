@@ -3,6 +3,7 @@
  * Copyright (c) 2026 Vendicated and contributors
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
+
 // Rules that only apply sometimes: in one server or chat, at some hours, or in one keyholder's own chat. This is how
 // they are made and told; whether one applies here and now is asked in core/events.ts. Pure.
 

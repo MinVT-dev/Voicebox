@@ -11,6 +11,7 @@ import { ChannelType } from "@vencord/discord-types/enums";
 import { findByPropsLazy } from "@webpack";
 import { ApplicationStreamingStore, ChannelStore, FluxDispatcher, MediaEngineStore, NavigationRouter, SelectedChannelStore, UserStore } from "@webpack/common";
 
+import { placeChip, stopChip } from "./chip";
 import { borderCss, typingSound } from "./core/companion";
 import { darkTimerText, HEAVY_PERCENT, liveTorch, pruneDark, settleDark, strengthOf } from "./core/dark";
 import { effectiveRestraints, holdOn, micHeld, pinnedTo } from "./core/events";
@@ -21,7 +22,7 @@ import { casualGags, cornered, isWearing, listsPlace, timeUntold } from "./core/
 import { Point, trail, wheelFace } from "./core/looks";
 import { hushOf } from "./core/pets";
 import { Move } from "./core/pieces";
-import { formatDuration, splitList } from "./core/text";
+import { endText, formatDuration, splitList, TimeStyle } from "./core/text";
 import { GagState, HOBBLE_MS, HOUR, MUFFLE_DEFAULT, MUZZLE_LEVEL, Noise, noRestraints, Restraints, SHACKLE_HOPS, TORCH_RADIUS, ZAP_GAP_MS } from "./core/types";
 import { part } from "./heal";
 import { packTheme } from "./packs";
@@ -31,6 +32,7 @@ import { calm, settings } from "./settings";
 import { playSound, rattle, setDarkSound, setHush } from "./sound";
 import { getState } from "./state";
 import { screenShared } from "./toys";
+import { measure } from "./usage";
 
 const logger = new Logger("Voicebox");
 const VoiceActions = findByPropsLazy("toggleSelfMute");
@@ -621,7 +623,7 @@ function setExtraCss(css: string) {
 }
 
 /** A small note on top of Discord. Plain text only, and clicks pass through it. Empty removes it. */
-function setBanner(name: "corner" | "orders" | "collar" | "praise" | "badge" | "call" | "preview" | "hints" | "padlock", text: string) {
+function setBanner(name: "corner" | "orders" | "praise" | "badge" | "call" | "preview" | "hints" | "padlock", text: string) {
     let banner = banners.get(name);
     if (!text) {
         banner?.remove();
@@ -780,11 +782,13 @@ function watchExpiry(now: number) {
     if (cornered(getState(), now)) countdownTimer = setInterval(showCorner, 1000);
 }
 
+export const syncRestraints = () => measure("screen", syncNow);
+
 /**
  * Brings the screen and the call in line with what is worn. If that fails while nothing is worn, whatever was drawn
  * comes off all the same.
  */
-export function syncRestraints() {
+function syncNow() {
     if (!running) return;
     const done = part("Restraints on your screen", () => {
         applyRestraints();
@@ -884,12 +888,16 @@ function applyRestraints() {
     showCorner();
     setBanner("padlock", settings.store.screenPadlock && !spared && timeLeftShare(state.lock, now) >= 0 ? " " : "");
     part("The bar on the taskbar", () => showTaskbar(settings.store.taskbarTime ? timeLeftShare(state.lock, now) : -1));
-    setBanner("badge", settings.store.statusBadge ? badgeText(state, now) : "");
     toggle("collared", !!state.collar);
     const holder = state.collar && ([state.collar, state.collarCo, state.collarCo2].filter(Boolean) as string[])
         .map(id => UserStore.getUser(id)?.username ?? "your keyholder").join(" and ");
-    const left = state.collarUntil ? `\nFalls off in ${formatDuration(state.collarUntil - now)}` : "";
-    setBanner("collar", holder && !spared ? `⛓ Collared by ${holder}${left}` : "");
+    const collarLines = (style: TimeStyle) => holder && !spared
+        ? `⛓ Collared by ${holder}${state.collarUntil ? `\nFalls off ${endText(state.collarUntil, now, style)}` : ""}` : "";
+    // one chip says it all: what you wear, then whose collar
+    const status = settings.store.statusBadge ? badgeText(state, now, false) : "";
+    const chipText = (style: TimeStyle) => [status, collarLines(style)].filter(Boolean).join("\n");
+    setBanner("badge", chipText(settings.store.timeStyle as TimeStyle));
+    placeChip(banners.get("badge"), chipText("both"));
     const orders = (state.orders ?? []).map(order => `• ${order.text}`);
     setBanner("orders", orders.length && !spared ? ["Standing orders", ...orders].join("\n") : "");
     watchExpiry(now);
@@ -922,7 +930,8 @@ export function clearRestraints() {
         () => document.body.classList.remove(...BODY_CLASSES.map(name => `vc-voicebox-${name}`)),
         () => showDark(getState(), 0),
         () => setExtraCss(""),
-        ...(["preview", "hints", "praise", "corner", "orders", "collar", "badge", "call", "padlock"] as const).map(name => () => setBanner(name, "")),
+        ...(["preview", "hints", "praise", "corner", "orders", "badge", "call", "padlock"] as const).map(name => () => setBanner(name, "")),
+        stopChip,
         endCeremony, endPiece, endWheel, endTrail,
         () => setHush("off"),
         () => setDarkSound("off"),

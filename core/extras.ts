@@ -122,13 +122,16 @@ export function padlockCss(lock: Lock | null | undefined, now: number): string {
         + "<rect x='4' y='28' width='48' height='44' rx='8' fill='#2b2d31' stroke='#cfd3dc' stroke-width='3'/>"
         + `<rect x='8' y='${70 - filled}' width='40' height='${filled}' rx='3' fill='#f2c14e'/></svg>`;
     // its own element: every pseudo-element on the page is already taken by something worn
-    return ".vc-voicebox-banner.vc-voicebox-banner-padlock { position: fixed; inset: 56px 18px auto auto; width: 56px; height: 76px; z-index: 996; "
+    return ".vc-voicebox-banner.vc-voicebox-banner-padlock { position: fixed; inset: 104px 18px auto auto; width: 56px; height: 76px; z-index: 996; "
         + "margin: 0; padding: 0; border: 0; box-shadow: none; transform: none; pointer-events: none; "
         + `background: url("data:image/svg+xml,${encodeURIComponent(svg)}") no-repeat; }`;
 }
 
 /** your own messages in gag-pink bubbles, on your screen only (data-is-self comes from ThemeAttributes) */
 export const bubbleCss = (on: boolean): string => on
-    ? '[data-is-self="true"] [id^="message-content-"]:not([class*="repliedTextContent"]) { display: inline-block; '
-    + "background: rgb(214 51 108 / 0.14); border: 2px solid rgb(214 51 108 / 0.6); border-radius: 18px; padding: 2px 14px; }"
+    // Discord keeps the text clear of the avatar with a wide padding pulled back by a margin: with the one replaced, the
+    // other has to go too, or the text slides under the picture. A message of only a picture has nothing to go round.
+    ? '[data-is-self="true"] [id^="message-content-"]:not([class*="repliedTextContent"]):not(:empty) { display: inline-block; '
+    + "box-sizing: border-box; max-width: 100%; margin-left: 0 !important; margin-inline-start: 0 !important; text-indent: 0 !important; "
+    + "background: rgb(214 51 108 / 0.12); border: 1px solid rgb(214 51 108 / 0.55); border-radius: 14px; padding: 3px 12px !important; }"
     : "";

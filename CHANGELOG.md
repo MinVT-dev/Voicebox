@@ -2,6 +2,35 @@
 
 Newest first. What the plugin does today is in the [README](README.md).
 
+## V10.5
+
+- **Safeword and collar owners:** an owner of your collar can now switch your safeword on at any time with
+  `!config safeword on`. Before, nobody could while you were collared, so a safeword switched off beforehand stayed off
+  for the whole collar. With `ownerSafeword` (off by default, chosen while you're free, taken back whenever you like) they
+  can switch it off at any time as well. A lock that is running is told too, and you get an alert that names who did it. Refusals now speak to whoever typed the command, and `!config` says what is possible.
+- **One status chip:** the badge and the collar line are one chip that rests on the message box, clear of Discord's
+  buttons. Drag it by its handle, double-click the handle to put it back. It fades while you type or point under it
+  (`chipFade`) and hides in full screen (`chipFullscreen`). Long times read as "2y 11mo"; `timeStyle` picks what is left,
+  the date, or both.
+- **Bubbles:** your avatar no longer covers the start of your own messages.
+- **Panel:** a search box for tabs, settings, commands and your log; a mark on tabs that need you; ⓘ with an example at
+  each setting, and why a setting is held and who can change it; setup codes as a QR picture.
+- **Usage tab:** the processor share of the plugin's own code, by part, and of each of Discord's processes. The plugin
+  does less when many events arrive at once, and nothing of it moves while Discord is hidden.
+- **Sending:** a message of the plugin's own that doesn't get through is tried five more times within two minutes, with
+  Discord's own check against doubles. The Health tab lists what is waiting or failed, and can check the connection.
+- **Speech:** numbers are said as words first so they garble (`gagNumbers`), punctuation follows the gag
+  (`gagPunctuation`), a tired mouth (`tiredMouth`), links and code garbled under gags you name (`gagReach`), and your own
+  gag as a code.
+- **Looks:** collar styles rope, lace, pearl, padded, studded, vine and neon; gear materials (`gearMaterial`); lettering on
+  the tag (`tagFont`); buckles that show how tight; and the drawn gag moved to fit, kept for each picture of yours.
+  Keyholders who run V10.4 see them too.
+- **Add-ons:** Telegram, a webhook and MQTT; **Test it now** says which piece is missing or what was refused, and one
+  button tests all that are on.
+- **Also:** a notice when the computer's clock jumps, a list of other plugins that touch the same things, a coloured dot
+  for how fresh each wearer's look is, and what is new in an update with a
+  button that installs it for git installs.
+
 ## V10.4
 
 - **Emergency code:** for when the safeword is switched off. Set one beforehand in the panel, under Safety. Then

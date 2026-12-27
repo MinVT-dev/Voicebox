@@ -3,6 +3,7 @@
  * Copyright (c) 2026 Vendicated and contributors
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
+
 // Your own commands on key combinations, set in the panel. A press runs the command as if you had typed it, with the
 // same checks, and nothing is sent.
 

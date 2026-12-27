@@ -3,6 +3,7 @@
  * Copyright (c) 2026 Vendicated and contributors
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
+
 // What the drawings are made of: leather, cloth, steel and brass, all under one light from the top left. Pure.
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -83,6 +84,6 @@ export const buckleAt = (x: number, y: number, turn: number, size = 1, colour = 
 export const padlockShape = (colour: string) => [
     wire("M -9 1 V -7 A 9 9 0 0 1 9 -7 V 1", 5),
     lit('rect x="-17" y="-2" width="34" height="26" rx="5.5"', colour, "barrel"),
-    `<path d="M -12.5 2.5 H 12.5" stroke="#fff" stroke-width="1.4" stroke-linecap="round" opacity="0.45"/>`,
+    "<path d=\"M -12.5 2.5 H 12.5\" stroke=\"#fff\" stroke-width=\"1.4\" stroke-linecap=\"round\" opacity=\"0.45\"/>",
     `<circle cx="0" cy="9" r="5.2" fill="${tint(colour, -0.35)}"/><circle cx="0" cy="8.2" r="2.8" fill="#15171a"/><path d="M -1.4 9 H 1.4 L 2.2 16 H -2.2 Z" fill="#15171a"/>`
 ].join("");

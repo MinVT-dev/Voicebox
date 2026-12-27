@@ -23,7 +23,7 @@ import { describeQueued } from "./queue";
 import { ROLE_NAMES } from "./roles";
 import { clearLeft, kneeling } from "./speech";
 import { badgesOf, cleanNickname, statusExtras, streakDays } from "./stats";
-import { formatDuration } from "./text";
+import { formatDuration, formatLong } from "./text";
 import { describeToys, liveToys } from "./toys";
 import {
     CLICK_LINE, COLLAR_STYLES, DAY, GagState, HeldCollar, HELP_TOPICS, HelpTopic, MAX_LAYERS, METER_FULL, MINUTE, PERMISSION_NAMES,
@@ -474,7 +474,7 @@ export function oneLine(state: GagState, place: Place, now: number): string {
         until ? `corner ${formatDuration(until - now)}` : "",
         lock?.strikes ? `strikes ${lock.strikes}` : "",
         liveToys(state, now).length ? `toys ${liveToys(state, now).length}` : "",
-        state.collar && state.collarUntil ? `⛓ ${formatDuration(state.collarUntil - now)}` : "",
+        state.collar && state.collarUntil ? `⛓ ${formatLong(state.collarUntil - now)}` : "",
         safewordWorks(state) ? "" : "safeword off"
     ].filter(Boolean).join(" · ");
 }
@@ -833,7 +833,7 @@ export function readCollar(content: string, me: string): HeldCollar | "off" | nu
 const BADGE_ITEMS = 5;
 
 /** The floating badge on your own screen: the time, what is worn and the strikes. Empty when nothing is. */
-export function badgeText(state: GagState, now: number): string {
+export function badgeText(state: GagState, now: number, collar = true): string {
     const { lock } = state;
     const on = effectiveRestraints(state, now);
     const gear = (Object.keys(RESTRAINT_NAMES) as Restraint[]).filter(k => on[k]).map(k => RESTRAINT_NAMES[k]);
@@ -842,7 +842,7 @@ export function badgeText(state: GagState, now: number): string {
     return [
         lock ? `🔒 ${lock.level === "helpless" ? "Helpless" : "Strict"} lock ${describeEnd(lock, now, false)}` : gagged ? "Gagged" : "",
         gear.length ? `${gear.slice(0, BADGE_ITEMS).join(", ")}${more}` : "",
-        state.collar ? `⛓ Collared${state.collarUntil ? `, off in ${formatDuration(state.collarUntil - now)}` : ""}` : "",
+        collar && state.collar ? `⛓ Collared${state.collarUntil ? `, off in ${formatLong(state.collarUntil - now)}` : ""}` : "",
         lock?.strikes ? `Strikes ${lock.strikes}` : "",
         attention(state, now),
         budgetMeter(state, now),

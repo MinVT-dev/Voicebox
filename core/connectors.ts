@@ -62,6 +62,29 @@ export function ntfyRequest(server: string | undefined, topic: string, title: st
     };
 }
 
+// ---- Telegram: your own bot writes to you ----
+
+const BOT = /^\d{5,15}:[\w-]{30,60}$/;
+export const telegramTokenOk = (token: string): boolean => BOT.test(token);
+export const telegramChatOk = (chat: string): boolean => /^-?\d{3,20}$/.test(chat);
+
+export const telegramSelfRequest = (token: string): Req | null =>
+    telegramTokenOk(token) ? { method: "GET", url: `https://api.telegram.org/bot${token}/getMe`, headers: { Accept: "application/json" } } : null;
+/** plain text, so nothing in it is read as markup */
+export const telegramRequest = (token: string, chat: string, text: string): Req | null =>
+    telegramTokenOk(token) && telegramChatOk(chat) ? {
+        method: "POST", url: `https://api.telegram.org/bot${token}/sendMessage`, headers: JSON_HEADERS,
+        body: JSON.stringify({ chat_id: chat, text: cut(ntfyText(text) || "…", 3500), disable_web_page_preview: true })
+    } : null;
+
+// ---- a webhook: the same alert, to an address of your own ----
+
+export const webhookRequest = (url: string, kind: string, title: string, text: string, now: number): Req | null =>
+    /^https?:\/\//i.test(url.trim()) ? {
+        method: "POST", url: url.trim(), headers: JSON_HEADERS,
+        body: JSON.stringify({ from: "voicebox", kind, title: cut(title, 80), text: cut(ntfyText(text), 3500), at: new Date(now).toISOString() })
+    } : null;
+
 // ---- EmlaLock: your session, read only ----
 
 const EMLA_ID = /^[A-Za-z0-9]{1,64}$/;

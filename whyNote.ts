@@ -3,6 +3,7 @@
  * Copyright (c) 2026 Vendicated and contributors
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
+
 // The small note beside something that was blocked: press it, and it says which rule it was, who set it and when it ends.
 
 /** how long it waits to be pressed, and how long what it says stays */

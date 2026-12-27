@@ -14,6 +14,7 @@ import { lookState } from "../core/peer";
 import { emptyState, GagState } from "../core/types";
 import { calm, settings } from "../settings";
 import { getState, subscribe } from "../state";
+import { measure } from "../usage";
 
 /** marks a decoration as ours; Discord's own are numbers */
 const SKU = "voicebox-collar";
@@ -57,13 +58,19 @@ function faceOf(userId: string): string | undefined {
     return undefined;
 }
 
+/** a moving picture costs drawing on every frame, so nothing moves while the window is hidden */
+const moving = () => settings.store.collarMotion && !document.hidden;
+
 function viewOf(holder: string): View {
     return {
         initial: UserStore.getUser(holder)?.username.charAt(0).toUpperCase(),
         charm: faceOf(holder),
-        motion: settings.store.collarMotion && !calm()
+        motion: moving()
     };
 }
+
+/** which picture of yours is on, so each one keeps its own fit */
+export const pictureKey = (): string => UserStore.getCurrentUser()?.avatar ?? "none";
 
 /** your own picture, remembered until something changes: every avatar on screen asks for it */
 let own: { state: GagState; key: string; image: string | null; } | undefined;
@@ -89,21 +96,24 @@ function watchBuckles(state: GagState) {
     }, BUCKLE_MS);
 }
 
-function imageFor(userId: string | undefined): string | null {
+const imageFor = (userId: string | undefined) => measure("drawing", () => drawFor(userId));
+
+function drawFor(userId: string | undefined): string | null {
     if (!userId) return null;
     const me = UserStore.getCurrentUser()?.id;
     if (userId === me) {
         const state = getState();
         // a leash or a timed blindfold runs out with the clock, so the minute is part of it
-        const { gagPattern } = settings.store;
+        const { gagPattern, gearMaterial, tagFont } = settings.store;
         // a frame moves, so calm mode takes it off
-        const collarMotion = settings.store.collarMotion && !calm();
         const avatarFrame = calm() ? "none" : settings.store.avatarFrame;
-        const key = `${version} ${collarMotion} ${gagPattern} ${avatarFrame} ${Math.floor(Date.now() / 60_000)}`;
+        const collarMotion = moving();
+        const fit = settings.store.gagFits?.[pictureKey()];
+        const key = `${version} ${collarMotion} ${gagPattern} ${avatarFrame} ${gearMaterial} ${tagFont} ${fit ? [fit.x, fit.y, fit.size, fit.turn] : ""} ${Math.floor(Date.now() / 60_000)}`;
         if (own?.state !== state || own.key !== key) {
             watchBuckles(state);
             const view = state.collar ? viewOf(state.collar) : { motion: collarMotion };
-            own = { state, key, image: collarImage(state, { ...view, pattern: gagPattern, frame: avatarFrame, fresh: buckling?.parts, stamp: buckling?.stamp }) };
+            own = { state, key, image: collarImage(state, { ...view, pattern: gagPattern, frame: avatarFrame, material: gearMaterial, font: tagFont, fit, fresh: buckling?.parts, stamp: buckling?.stamp }) };
         }
         return own.image;
     }
@@ -112,7 +122,7 @@ function imageFor(userId: string | undefined): string | null {
     // their own plugin sent all of it: the collar and whatever else they wear
     if (held.look) {
         const holder = held.look.c?.[6] || me;
-        return collarImage(lookState(held.look, me), { ...viewOf(holder), pattern: held.look.p, frame: held.look.f });
+        return collarImage(lookState(held.look, me), { ...viewOf(holder), pattern: held.look.p, frame: held.look.f, material: held.look.m, font: held.look.e, fit: held.look.t && { x: held.look.t[0], y: held.look.t[1], size: held.look.t[2], turn: held.look.t[3] } });
     }
     return collarImage(
         { ...emptyState(), collar: me, collarLevel: held.level, collarStyle: held.style, collarColour: held.colour, collarTight: held.tight },

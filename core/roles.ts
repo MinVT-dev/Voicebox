@@ -3,6 +3,7 @@
  * Copyright (c) 2026 Vendicated and contributors
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
+
 // Ready-made sets of permissions, for giving a keyholder a part to play in one press. A role is only a starting point:
 // what a keyholder may do is still their permissions, and each can be changed afterwards. Pure.
 

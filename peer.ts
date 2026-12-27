@@ -160,7 +160,10 @@ function take(channelId: string, id: string, tries: number) {
 const nameOf = (id: string) => settings.store.nicknames?.[id] || UserStore.getUser(id)?.username || id;
 
 function currentLook(now: number): Look | null {
-    return lookOf(getState(), now, level(), { pattern: settings.store.gagPattern, frame: settings.store.avatarFrame });
+    return lookOf(getState(), now, level(), {
+        pattern: settings.store.gagPattern, frame: settings.store.avatarFrame, material: settings.store.gearMaterial, font: settings.store.tagFont,
+        fit: settings.store.gagFits?.[UserStore.getCurrentUser()?.avatar ?? "none"]
+    });
 }
 
 /** keeps what somebody's plugin said they wear, or forgets it when nothing is */

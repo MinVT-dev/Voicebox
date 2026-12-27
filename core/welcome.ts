@@ -3,6 +3,7 @@
  * Copyright (c) 2026 Vendicated and contributors
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
+
 // The welcome card: one message for a new keyholder, with what they may do and how to start. Sent only when the wearer
 // asks for it. Fixed words, so it can't be a way past a gag. Pure.
 

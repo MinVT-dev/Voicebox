@@ -9,8 +9,8 @@
 
 import { HEAVY_PERCENT } from "./dark";
 import { GAGS, MYSTERY } from "./gags";
-import { editDistance } from "./text";
-import { MAX_INTENSITY, NOISES, PUNISHMENTS, THEMES } from "./types";
+import { editDistance, TIME_STYLES } from "./text";
+import { MATERIALS, MAX_INTENSITY, NOISES, PUNISHMENTS, TAG_FONTS, THEMES } from "./types";
 
 export const SETTING_GROUPS = ["gags", "lock", "rules", "penalties", "surprises", "phone", "looks", "toys"] as const;
 export type SettingGroup = typeof SETTING_GROUPS[number];
@@ -170,6 +170,16 @@ export const OWN_SETTINGS: Record<string, SettingSpec> = {
     blindfoldShowKeyholders: on("looks"),
     lateSeconds: num("looks", 5),
     statusBadge: on("looks"),
+    ownerSafeword: on("phone"),
+    timeStyle: pick("looks", TIME_STYLES),
+    chipFade: on("looks"),
+    chipFullscreen: on("looks"),
+    gagPunctuation: on("gags"),
+    gagNumbers: on("gags"),
+    tiredMouth: on("gags"),
+    gagReach: words("gags"),
+    gearMaterial: pick("looks", MATERIALS),
+    tagFont: pick("looks", Object.keys(TAG_FONTS)),
     peerShare: pick("looks", ["off", "collar", "everything"]),
     peerAsk: on("looks"),
     peerHello: on("looks"),
@@ -197,6 +207,9 @@ export const OWN_SETTINGS: Record<string, SettingSpec> = {
 
     // addons: what each one does. How to reach a service (addresses, keys, tokens) can't be set or read from a chat
     addonNtfy: on("phone"),
+    addonTelegram: on("phone"),
+    addonWebhook: on("phone"),
+    addonMqtt: on("phone"),
     addonOpenShock: on("toys"),
     addonOpenShockShock: on("toys"),
     addonOpenShockIntensity: num("toys", 1, 100),

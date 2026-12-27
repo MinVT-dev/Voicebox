@@ -3,6 +3,7 @@
  * Copyright (c) 2026 Vendicated and contributors
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
+
 // Why something was blocked: which rule it was, who set it, when it ends and what helps. Worked out from the state at
 // that moment, for the wearer's own screen. A test holds the list below against every reason the plugin gives. Pure.
 

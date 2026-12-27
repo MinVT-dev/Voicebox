@@ -3,6 +3,7 @@
  * Copyright (c) 2026 Vendicated and contributors
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
+
 // Your style packs as the running plugin has them: added from a file, taken away again, and the theme that is on.
 
 import { setPackGags } from "./core/gags";

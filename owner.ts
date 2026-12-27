@@ -23,22 +23,22 @@ import { bullets, ICON, plural, small } from "./core/format";
 import { healthCard,startCard } from "./core/live";
 import { addEvent, describeEnd, isWearing, safewordWorks } from "./core/lock";
 import { petAccessoriesFor } from "./core/looks";
-import { COLLAR_LOCK, LIVE_SETTINGS, OWN_SETTINGS,PROOF_STEEL, readValue, SAFEWORD, searchSettings, SETTING_GROUPS, SettingValue, showValue, specOf } from "./core/ownSettings";
+import { COLLAR_LOCK, holderMaySet, LIVE_SETTINGS, OWN_SETTINGS,PROOF_STEEL, readValue, SAFEWORD, searchSettings, SETTING_GROUPS, SettingValue, showValue, specOf } from "./core/ownSettings";
 import { pastYourGag, settingReaches } from "./core/pastGag";
 import { keysWouldOpen, permissionCard, PERMIT_USAGE, releaseWarning, setPermissions } from "./core/permits";
+import { RoleName, rolePermissions, ROLES } from "./core/roles";
 import { changeAllowed } from "./core/sealed";
 import { addExclude, addMood, moodAverage } from "./core/stats";
-import { rolePermissions, RoleName, ROLES } from "./core/roles";
 import { splitList } from "./core/text";
 import { DEFAULT_PERMISSIONS, RESTRAINT_NAMES, TRY_MS, VERSION } from "./core/types";
 import { welcomeCard } from "./core/welcome";
-import { alertUser, countUse, dropOrphanCollar, engineHooks,lockKeys, nameOf, notify, reply, sealedNow, safewordAvailable, session, setCollarLock, setProofSteel, setSafeword, whyCard } from "./engine";
+import { alertUser, countUse, dropOrphanCollar, engineHooks,lockKeys, nameOf, notify, reply, safewordAvailable, sealedNow, session, setCollarLock, setProofSteel, setSafeword, whyCard } from "./engine";
 import { guardRequestCount } from "./guard";
 import { runSelfCheck, watchdogLine } from "./health";
-import { postOwn } from "./send";
 import { notAServer, syncIdentity } from "./identity";
 import { loadPacks } from "./packs";
 import { syncRestraints } from "./restraints";
+import { postOwn } from "./send";
 import { saveHotkeys, saveKeyholders, saveModes, saveNicknames, savePresets, saveStylePacks, saveTemplates, saveWearers, settings } from "./settings";
 import { getState, setState } from "./state";
 
@@ -249,6 +249,10 @@ function refusal(key: string, value: SettingValue): { deny: string; } | { value:
     if (key === "ownCommands" && value && isWearing(getState(), Date.now()))
         return { deny: "Your own commands can only be switched on again when you aren't gagged, restrained or collared." };
 
+    // letting an owner switch your safeword off is given while free, whichever way the setting comes in
+    if (key === "ownerSafeword" && value && !settings.store.ownerSafeword && isWearing(getState(), Date.now()))
+        return { deny: "You can only allow that when you aren't gagged, restrained or collared. Taking it back is always possible." };
+
     if (key === "petNameServers" && value) {
         const have = splitList(settings.store.petNameServers);
         const wrong = splitList(String(value)).filter(id => !have.includes(id)).map(notAServer).find(Boolean);
@@ -264,6 +268,25 @@ function refusal(key: string, value: SettingValue): { deny: string; } | { value:
     if (sealedNow() && !changeAllowed(key, (settings.store as any)[key], value))
         return { deny: "Sealed switches: while you're locked or collared, your settings can only get tighter." };
     return { value };
+}
+
+/** Whether one value could be chosen now: what greys a button out. */
+export const mayChange = (key: string, value: SettingValue): boolean =>
+    !("deny" in refusal(key, value)) && !(OWN_SETTINGS[key]?.kind === "words" && settingReaches(getState(), key, value, Date.now()));
+
+/** Why a setting can't be changed freely just now and who still can, or nothing when it can. */
+export function whyHeld(key: string): string {
+    const spec = OWN_SETTINGS[key];
+    if (!spec) return "";
+    const current = (settings.store as any)[key];
+    const others: SettingValue[] = spec.kind === "switch" ? [!current] : spec.kind === "choice" ? spec.options.filter(option => option !== current)
+        : spec.kind === "number" ? [current + 1, current - 1].filter(n => n >= spec.min && (spec.max === undefined || n <= spec.max)) : [`${current} x`, ""].filter(text => text !== current);
+    const denied = others.map(value => refusal(key, value)).filter((verdict): verdict is { deny: string; } => "deny" in verdict);
+    if (!denied.length) return "";
+    const { collar, collarCo, collarCo2, lock } = getState();
+    const names = [collar, collarCo, collarCo2, lock?.startedBy].filter((id, i, all): id is string => !!id && id in settings.store.keyholders && all.indexOf(id) === i).map(nameOf);
+    const who = holderMaySet(key) && names.length ? ` ${names.join(" or ")} can change it with !config ${key}.` : " It opens again when you're free.";
+    return `${denied.length < others.length ? "Only partly open. " : ""}${denied[0].deny}${who}`;
 }
 
 /** A setting changed from the panel: the words typed or chosen are read and checked exactly as a command's would be. */
@@ -307,7 +330,7 @@ export function applyBackup(backup: unknown): boolean {
     const { keyholders, presets, lockTemplates, wearers, modes, nicknames, hotkeys, stylePacks: packs, ...plain } = restored as any;
     // nor a way past your gag: a word setting that would reach it stays as it is
     Object.entries(plain)
-        .filter(([key, value]) => !settingReaches(getState(), key, value, Date.now()))
+        .filter(([key, value]) => !settingReaches(getState(), key, value, Date.now()) && !(key === "ownerSafeword" && value && isWearing(getState(), Date.now())))
         .forEach(([key, value]) => (settings.store as any)[key] = value);
     // a restore is no way out of a collar: whoever holds yours stays a keyholder
     const holder = getState().collar;
@@ -348,7 +371,7 @@ async function backup({ command, answer, mutter }: Context) {
 /** one line for each addon that is switched on: what it says about itself, never a key or an address */
 function addonStatus(): string[] {
     const s = settings.store;
-    const on: [string, ConnectorId, boolean][] = [["ntfy", "ntfy", s.addonNtfy], ["EmlaLock", "emlalock", s.addonEmla], ["Chaster", "chaster", s.addonChaster], ["Home Assistant", "homeassistant", s.addonHa]];
+    const on: [string, ConnectorId, boolean][] = [["ntfy", "ntfy", s.addonNtfy], ["Telegram", "telegram", s.addonTelegram], ["Webhook", "webhook", s.addonWebhook], ["MQTT", "mqtt", s.addonMqtt], ["EmlaLock", "emlalock", s.addonEmla], ["Chaster", "chaster", s.addonChaster], ["Home Assistant", "homeassistant", s.addonHa]];
     return on.filter(([, , enabled]) => enabled).map(([name, id]) => `**${name}** ${addonLine(id)}`);
 }
 
@@ -419,7 +442,7 @@ export function applyBundle(name: string): { changed: number; held: number; } | 
         const spec = OWN_SETTINGS[key];
         const current = (settings.store as any)[key];
         if (!spec || !fits(spec, value) || current === value) continue;
-        const blocked = (key === "ownCommands" && value && isWearing(getState(), now))
+        const blocked = ((key === "ownCommands" || key === "ownerSafeword") && value && isWearing(getState(), now))
             || ((key === "twoKeys" || key === "threeKeys") && value && !!getState().lock)
             || (sealedNow() && !changeAllowed(key, current, value as SettingValue))
             || (spec.kind === "words" && settingReaches(getState(), key, value, now));

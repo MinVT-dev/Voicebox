@@ -14,8 +14,8 @@
 import { effectiveRestraints } from "./events";
 import { timeUntold } from "./lock";
 import {
-    ACCESSORIES, Accessory, COLLAR_LEVELS, COLLAR_STYLES, CollarLevel, CollarStyle, emptyState, GagState, GEAR_PIECES, GearPiece, HOUR, MINUTE,
-    noRestraints, Restraint
+    ACCESSORIES, Accessory, COLLAR_LEVELS, COLLAR_STYLES, CollarLevel, CollarStyle, emptyState, Fit, GagState, GEAR_PIECES, GearPiece, HOUR, MATERIALS, MINUTE,
+    noRestraints, Restraint, TAG_FONTS
 } from "./types";
 import { cleanVersion, versionNote } from "./update";
 
@@ -33,6 +33,7 @@ const FRAMES = ["chains", "ribbons", "sparkles"];
  * What a keyholder's screen needs to draw a wearer. Every key is short, because it has to fit in one message.
  * c: level, style, colour, tight, name, end of the collar in seconds, the holder's ID
  * g: gag layers, w: gear worn, k: colours of gear, a: accessories, o: their colour, p/f: pattern and frame
+ * m: what gear is made of, e: the tag's lettering, t: where the gag sits (x, y, size, turn)
  * s: strikes, x: minutes left on a lock (-1: until a keyholder opens it), h: 1 for a lock whose time isn't told
  */
 export interface Look {
@@ -44,6 +45,9 @@ export interface Look {
     o?: string;
     p?: string;
     f?: string;
+    m?: string;
+    e?: string;
+    t?: [x: number, y: number, size: number, turn: number];
     s?: number;
     x?: number;
     h?: 1;
@@ -65,7 +69,7 @@ const tidy = (text: unknown, length = 24): string =>
 const whole = (value: unknown, min: number, max: number): number | undefined =>
     typeof value === "number" && Number.isFinite(value) ? Math.min(max, Math.max(min, Math.round(value))) : undefined;
 
-export interface LookOwn { pattern?: string; frame?: string; }
+export interface LookOwn { pattern?: string; frame?: string; material?: string; font?: string; fit?: Fit; }
 
 /** What of your state a keyholder sees. "collar" shares the collar and nothing else. */
 export function lookOf(state: GagState, now: number, level: ShareLevel, own: LookOwn = {}): Look | null {
@@ -94,6 +98,9 @@ export function lookOf(state: GagState, now: number, level: ShareLevel, own: Loo
         if (real(state.ownColour)) look.o = state.ownColour;
         if (own.pattern && PATTERNS.includes(own.pattern)) look.p = own.pattern;
         if (own.frame && FRAMES.includes(own.frame)) look.f = own.frame;
+        if (own.material && own.material !== "plain" && (MATERIALS as readonly string[]).includes(own.material)) look.m = own.material;
+        if (own.font && own.font !== "plain" && Object.hasOwn(TAG_FONTS, own.font)) look.e = own.font;
+        if (own.fit && look.g) look.t = [own.fit.x, own.fit.y, own.fit.size, own.fit.turn];
         if (state.lock) {
             look.s = state.lock.strikes ?? 0;
             // a time the wearer isn't told is no more told here
@@ -145,6 +152,9 @@ export function cleanLook(raw: unknown): Look | null {
     if (real(source.o)) look.o = source.o as string;
     if (typeof source.p === "string" && PATTERNS.includes(source.p)) look.p = source.p;
     if (typeof source.f === "string" && FRAMES.includes(source.f)) look.f = source.f;
+    if (typeof source.m === "string" && (MATERIALS as readonly string[]).includes(source.m)) look.m = source.m;
+    if (typeof source.e === "string" && Object.hasOwn(TAG_FONTS, source.e)) look.e = source.e;
+    if (Array.isArray(source.t) && source.t.length === 4 && source.t.every(n => typeof n === "number" && Number.isFinite(n) && Math.abs(n) <= 200)) look.t = source.t.map(Math.round) as Look["t"];
     if (typeof source.s === "number" && source.s >= 0 && source.s <= 99) look.s = Math.round(source.s);
     const minutes = whole(source.x, -1, 1e7);
     if (minutes !== undefined) look.x = minutes;
@@ -262,7 +272,7 @@ export function fitFrame(message: PeerMessage, max: number): string | null {
     if (frame.length <= max || message.t !== "look" || !message.look) return frame.length <= max ? frame : null;
     const look: Look = { ...message.look };
     // what matters least first
-    for (const key of ["a", "k", "f", "p", "o", "s", "h", "x", "w", "g"] as const) {
+    for (const key of ["t", "e", "m", "a", "k", "f", "p", "o", "s", "h", "x", "w", "g"] as const) {
         delete look[key];
         frame = encodeFrame({ ...message, look });
         if (frame.length <= max) return frame;

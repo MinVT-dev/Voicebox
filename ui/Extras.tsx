@@ -12,8 +12,8 @@ import { Paragraph } from "@components/Paragraph";
 import { ChannelStore, IconUtils, showToast, TextInput, useEffect, UserStore, useState } from "@webpack/common";
 
 import { Outcome } from "../core/actions";
-import { randomGags } from "../core/events";
 import { CODE_HINT } from "../core/emergency";
+import { randomGags } from "../core/events";
 import { isWearing } from "../core/lock";
 import { wheelFace } from "../core/looks";
 import { lookOf, lookSummary, WearerRow, wearerRows } from "../core/peer";
@@ -22,6 +22,7 @@ import { BUILT_IN_TEMPLATES, LockTemplate, PENALTY_PROFILES } from "../core/temp
 import { formatDuration } from "../core/text";
 import { GagState, MINUTE, PUNISHMENTS, RESTRAINTS, VERSION, WHEEL_MINUTES } from "../core/types";
 import { notify, safewordAvailable, setEmergencyCode, setSafeword, tryEmergency } from "../engine";
+import { changeSetting } from "../owner";
 import { syncAll, syncButton } from "../peer";
 import { subscribeReplies, wearerReplies } from "../remote";
 import { saveTemplates, saveWearers, settings } from "../settings";
@@ -139,7 +140,7 @@ export function ProfileSection({ locked }: { locked: boolean; }) {
 
 export function SafetySection({ state }: { state: GagState; }) {
     const [asking, setAsking] = useState(false);
-    const { tellOnSafeword, reactionControls, soundEffects } = settings.use(["tellOnSafeword", "reactionControls", "soundEffects"]);
+    const { tellOnSafeword, reactionControls, soundEffects, ownerSafeword } = settings.use(["tellOnSafeword", "reactionControls", "soundEffects", "ownerSafeword"]);
     const wearing = isWearing(state, Date.now());
     const change = (on: boolean) => {
         const problem = setSafeword(on);
@@ -151,7 +152,7 @@ export function SafetySection({ state }: { state: GagState; }) {
         <Section title="Safeword and controls">
             <Paragraph>
                 Safeword: {state.safewordOff ? "switched off" : "on"}{state.safewordOff && safewordAvailable() ? " (working again because something broke)" : ""}.
-                {wearing ? " It can only be switched when you aren't gagged, restrained or collared." : ""}
+                {wearing ? ` You can only switch it when you aren't gagged, restrained or collared.${state.collar ? ` An owner of your collar can switch it ${ownerSafeword ? "at any time" : "on at any time"}, with !config safeword on.` : ""}` : ""}
             </Paragraph>
             {state.safewordOff
                 ? <Button variant="positive" disabled={wearing} onClick={() => change(true)}>Switch the safeword on</Button>
@@ -172,6 +173,11 @@ export function SafetySection({ state }: { state: GagState; }) {
                 </>
             )}
             <EmergencyCode state={state} wearing={wearing} />
+            <FormSwitch title="An owner of my collar may also switch my safeword off at any time (they can always switch it on). I can take this back whenever I like" value={ownerSafeword} hideBorder
+                disabled={wearing && !ownerSafeword} onChange={v => {
+                    const result = changeSetting("ownerSafeword", v ? "on" : "off");
+                    if (!result.ok) notify(result.text, "critical");
+                }} />
             <FormSwitch title="Tell my keyholders when I use my safeword" value={tellOnSafeword} hideBorder
                 onChange={v => { settings.store.tellOnSafeword = v; }} />
             <FormSwitch title="Keyholders can control me by reacting: 🤐 🔓 🔒 ⏱️ 🙈 🔇 ⬆️ ⬇️ ⚡ ❓ ⛓️ 👂 🧤 👁️ 🎭 🧥 💪 📵 🌑 🐕 🙋 📖 🤫, toys (🪄 🪶 🏓 🧊 🕯️ 🛑, with the Toys permission), and the board" value={reactionControls} hideBorder
@@ -241,7 +247,7 @@ function WearerCard({ id, row }: { id: string; row: WearerRow; }) {
                 {collar && <img className="vc-voicebox-worn" src={collar.asset} alt="Your collar" />}
             </div>
             <div>
-                <Paragraph><b>{user?.username ?? id}</b>{row.mutual ? " · paired: you hold each other's keys" : ""}</Paragraph>
+                <Paragraph><span className={`vc-voicebox-dot vc-voicebox-dot-${row.at ? row.stale ? "old" : "fresh" : "never"}`} title={row.at ? row.stale ? "What you see is old: sync to refresh it" : "Up to date" : "Their plugin hasn't answered yet"} /> <b>{user?.username ?? id}</b>{row.mutual ? " · paired: you hold each other's keys" : ""}</Paragraph>
                 <Paragraph>{row.summary}{row.at ? ` · heard ${formatDuration(now - row.at)} ago${row.stale ? ", old" : ""}` : ""}{row.versionNote ? ` · ${row.versionNote}` : ""}</Paragraph>
                 {row.mutual && (
                     <div className="vc-voicebox-row">

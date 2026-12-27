@@ -9,19 +9,21 @@
 import { Button } from "@components/Button";
 import { FormSwitch } from "@components/FormSwitch";
 import { Paragraph } from "@components/Paragraph";
-import { TextInput, UserStore, useState } from "@webpack/common";
+import { IconUtils, TextInput, UserStore, useState } from "@webpack/common";
 
+import { collarImage, readFit } from "../core/collarArt";
 import { Command } from "../core/commands";
 import { effectiveRestraints, effectiveRules } from "../core/events";
 import { plural } from "../core/format";
 import { todayCard } from "../core/help";
 import { isWearing } from "../core/lock";
-import { formatDuration } from "../core/text";
-import { COLOURS, DAY, GagState, NOISES, PERMISSION_NAMES, Place, RESTRAINT_NAMES, RESTRAINTS, Rules, THEMES } from "../core/types";
+import { endText, formatDuration, TimeStyle } from "../core/text";
+import { COLOURS, DAY, emptyState, Fit, GagState, Material, MATERIALS, NOISES, PERMISSION_NAMES, Place, RESTRAINT_NAMES, RESTRAINTS, Rules, TAG_FONTS, THEMES } from "../core/types";
 import { notify, runCommand, setCollarLock, setProofSteel } from "../engine";
 import { stylePacks } from "../packs";
 import { syncRestraints } from "../restraints";
-import { saveKeyholderColours, settings } from "../settings";
+import { saveGagFits, saveKeyholderColours, settings } from "../settings";
+import { pictureKey, redrawCollars } from "./collar";
 import { NumberBox, Pick, Section } from "./controls";
 
 const NO_RULES: Rules = { forbidden: [], forbiddenAction: "block", ending: "", slowSeconds: 0, wordLimit: 0 };
@@ -66,7 +68,7 @@ function Collar({ state, now, place }: { state: GagState; now: number; place: Pl
         <Section title="My collar">
             <Paragraph>
                 Held by {named(state.collar)}{state.collarCo && <> and {named(state.collarCo)}</>}{state.collarCo2 && <> and {named(state.collarCo2)}</>}:{state.collarLevel ?? "leather"}{state.collarProof ? ", stays through your safeword" : ""}.
-                {state.collarUntil ? ` Comes off in ${formatDuration(state.collarUntil - now)}.` : ""} It may last {plural(settings.store.collarMaxDays, "day")} at most.
+                {state.collarUntil ? ` Comes off ${endText(state.collarUntil, now, settings.store.timeStyle as TimeStyle)}.` : ""} It may last {plural(settings.store.collarMaxDays, "day")} at most.
             </Paragraph>
             <Paragraph>Days in this collar: {days}. Obedience rings filled: {state.ringsFilled ?? 0}.</Paragraph>
             <Paragraph>Wearing: {gear.length ? gear.join(", ") : "nothing else"}.</Paragraph>
@@ -82,9 +84,44 @@ function Collar({ state, now, place }: { state: GagState; now: number; place: Pl
     );
 }
 
+const SLIDERS: [key: keyof Fit, label: string, min: number, max: number][] =
+    [["x", "Left or right", -80, 80], ["y", "Up or down", -110, 60], ["size", "Size (%)", 40, 180], ["turn", "Turn (degrees)", -60, 60]];
+
+/** Moves the drawn gag to where the mouth is on this picture of yours. Each picture keeps its own. */
+function FitSection() {
+    const { gagFits } = settings.use(["gagFits"]);
+    const user = UserStore.getCurrentUser();
+    const key = pictureKey();
+    const fit = readFit(gagFits?.[key]) ?? { x: 0, y: 0, size: 100, turn: 0 };
+    const save = (next: Fit | undefined) => {
+        const { [key]: _, ...others } = settings.store.gagFits ?? {};
+        saveGagFits(next ? { ...others, [key]: next } : others);
+        redrawCollars();
+    };
+    const sample = collarImage({ ...emptyState(), soft: [{ scope: { kind: "everywhere" }, layers: [settings.store.defaultGagType], intensity: 5 }] }, { motion: false, fit, material: settings.store.gearMaterial });
+    return (
+        <Section title="Fit the gag to my picture">
+            <Paragraph>Move it to where the mouth is. This is kept for the picture you have now; another picture starts again.</Paragraph>
+            <div className="vc-voicebox-row">
+                <div className="vc-voicebox-face vc-voicebox-face-large">
+                    {user && <img className="vc-voicebox-avatar" src={IconUtils.getUserAvatarURL(user, false, 256)} alt="" />}
+                    {sample && <img className="vc-voicebox-worn" src={sample} alt="The gag as it is drawn" />}
+                </div>
+                <div>
+                    {SLIDERS.map(([name, label, min, max]) => <label className="vc-voicebox-slider" key={name}>
+                        <Paragraph>{label}: {fit[name]}</Paragraph>
+                        <input type="range" min={min} max={max} value={fit[name]} onChange={e => save({ ...fit, [name]: Number(e.currentTarget.value) })} />
+                    </label>)}
+                    <Button size="small" variant="secondary" onClick={() => save(undefined)}>Put it back</Button>
+                </div>
+            </div>
+        </Section>
+    );
+}
+
 export function MyCollarTab({ state, now, place }: { state: GagState; now: number; place: Place; }) {
-    const { collarMaxDays, ownCommands, threeKeys, theme, hushNoise, collarVow, keyholders, keyholderColours, packTheme } = settings.use(
-        ["collarMaxDays", "ownCommands", "threeKeys", "theme", "hushNoise", "collarVow", "keyholders", "keyholderColours", "packTheme", "stylePacks"]);
+    const { collarMaxDays, ownCommands, threeKeys, theme, hushNoise, collarVow, keyholders, keyholderColours, packTheme, tagFont, gearMaterial } = settings.use(
+        ["collarMaxDays", "ownCommands", "threeKeys", "theme", "hushNoise", "collarVow", "keyholders", "keyholderColours", "packTheme", "stylePacks", "tagFont", "gearMaterial"]);
     const free = !isWearing(state, now);
     const locked = !!state.lock;
     const own = (colour: string | undefined) =>
@@ -121,9 +158,14 @@ export function MyCollarTab({ state, now, place }: { state: GagState; now: numbe
                         if (!fromPack) settings.store.theme = v as typeof THEMES[number];
                         syncRestraints();
                     }} />
+                <Paragraph>Lettering on my tag:</Paragraph>
+                <Pick label="Lettering on my tag" value={tagFont ?? "plain"} options={choices(Object.keys(TAG_FONTS))} onChange={v => { settings.store.tagFont = v; redrawCollars(); }} />
+                <Paragraph>What my gear is made of:</Paragraph>
+                <Pick label="What my gear is made of" value={gearMaterial ?? "plain"} options={choices(MATERIALS)} onChange={v => { settings.store.gearMaterial = v as Material; redrawCollars(); }} />
                 <Paragraph>Noise under earmuffs (only you hear it):</Paragraph>
                 <Pick label="Noise under earmuffs" value={hushNoise ?? "off"} options={choices(NOISES)} onChange={v => { settings.store.hushNoise = v as typeof NOISES[number]; syncRestraints(); }} />
             </Section>
+            <FitSection />
             <Section title="Collar and command choices">
                 <Paragraph>Longest a collar may last, in days:</Paragraph>
                 <NumberBox label="Longest a collar may last, in days" value={collarMaxDays} min={1} onChange={v => { settings.store.collarMaxDays = v; }} />

@@ -15,6 +15,8 @@ edits add to the risk: use it at your own risk.
 
 **Gags**
 - About 40 styles, from ball, bit and cleave to pet speech, drone, mime, robot and sing-song. Layer up to three.
+- Speech with character: numbers garble too, punctuation follows the gag, a mouth can tire, and you choose which gags
+  reach links and code. Your own gag can be shared as a code.
 - Strength 1 to 10: more letters garbled, then noises, swallowed words, and at 10 only "mmm".
 - Casual gags for one chat, a server or everywhere; or build your own with letter rules.
 - **Style packs**: gags and colour themes from a file somebody made, checked before they are added. [PACKS.md](PACKS.md) has the format.
@@ -25,6 +27,10 @@ edits add to the risk: use it at your own risk.
 - Timed locks, code, ice, dice, roulette, quota and mystery padlocks, with a hard release that always ends them.
 - Keyholders get only the permissions you give: gag, adjust, release, lock, punish, rules, restraints, rename, toys
   and settings. Three roles (Caretaker, Trainer, Owner) set them in one go, and a welcome card tells them how to start.
+- An owner of your collar can switch your safeword on with `!config safeword on`, and off too if you allowed that
+  (needs the Settings and Lock permissions). You are told each time: see [Getting out](#getting-out).
+- Fourteen collar styles, gear in leather, rubber, rope, velvet or lace, lettering for the tag, and the gag moved to fit
+  each picture of yours.
 - Collars drawn on your avatar, more than one owner if you want, contracts and an ownership card.
 
 **Restraints and rules**
@@ -52,7 +58,11 @@ edits add to the risk: use it at your own risk.
   once a day (`!set updateCheck off` stops it).
 - **Setup codes**: copy one of your named setups as a short code for a friend to paste in, and three built-in starting points (new wearer, keyholder, quiet). Chats, servers and addresses never go in a code.
 - The Health tab shows what the plugin holds and how long its beat takes, and copies a **problem report** for an issue with every account, chat and server number replaced.
-- Optional add-ons, all off until you switch them on: ntfy push, Chaster, EmlaLock, Home Assistant, OpenShock and
+- One status chip on your screen: drag it anywhere. It fades while you type and hides in full screen.
+- The panel has one search box for everything, marks on tabs that need you, and a **Usage** tab: how much of the processor
+  the plugin itself and each part of Discord use.
+- A message that doesn't get through is tried again, without doubles; the Health tab shows what is waiting or failed.
+- Optional add-ons, all off until you switch them on: ntfy push, Telegram, a webhook of your own, MQTT, Chaster, EmlaLock, Home Assistant, OpenShock and
   real toys through Intiface Central. Home Assistant can switch scenes to follow how you are held.
 
 ## Install
@@ -205,8 +215,11 @@ While the safeword is on (the default), `/safeword`, `!safeword`, or the safewor
 settings releases every gag, lock and restraint at once, with no penalty. The one thing it can leave on is a steel
 collar you chose beforehand to keep; removing its holder as keyholder takes that off at once.
 
-The safeword can be switched on or off only while nothing is on you. While it's off, a lock ends only by its timer, a
-keyholder, the hard release or your **emergency code**. That is a code you set beforehand, in the panel under Safety:
+You can switch the safeword on or off only while nothing is on you. An owner of your collar can switch it **on** at any
+time, and whoever locked you can too. An owner may also switch it **off** at any time if you chose that beforehand
+(`ownerSafeword` in the Safety tab, off by default). You can take that back whenever you like.
+
+While it's off, a lock ends only by its timer, a keyholder, the hard release or your **emergency code**. That is a code you set beforehand, in the panel under Safety:
 `!safeword your-code` ends everything at once, a steel collar too. It works once, and typed on your PC it is never
 sent. From your phone it works too; that message can be read by whoever is in the chat, but by then the code is used up. It works again by itself if a message can't be gagged or your state can't be saved.
 Whether it's on or off, every lock ends at its hard release (24 hours by default, as long as you set it).

@@ -430,12 +430,37 @@
     display: none !important;
 }
 
-.vc-voicebox-banner-collar {
-    left: 80px;
-    bottom: 72px;
-    border: 2px solid #c2185b;
-    font-size: 14px;
-    font-variant-numeric: tabular-nums;
+/* the handle of the status chip: the only part of it that takes the mouse */
+.vc-voicebox-grip {
+    position: fixed;
+    z-index: 1001;
+    width: 18px;
+    height: 18px;
+    color: #f5c2d6;
+    font-size: 13px;
+    line-height: 18px;
+    text-align: center;
+    cursor: grab;
+    opacity: 0.55;
+    transition: opacity 0.2s ease;
+}
+
+.vc-voicebox-grip:hover { opacity: 1; }
+.vc-voicebox-grip:active { cursor: grabbing; }
+.vc-voicebox-banner-badge.vc-voicebox-faded { opacity: 0.12; }
+.vc-voicebox-grip.vc-voicebox-faded { opacity: 0.25; }
+.vc-voicebox-gone { display: none; }
+
+/* nothing of the plugin's moves while nobody can see it, or when Windows is set to less motion */
+.vc-voicebox-asleep [class*="vc-voicebox"],
+.vc-voicebox-asleep [class*="vc-voicebox"]::before,
+.vc-voicebox-asleep [class*="vc-voicebox"]::after,
+.vc-voicebox-asleep #app-mount { animation-play-state: paused !important; }
+
+@media (prefers-reduced-motion: reduce) {
+    .vc-voicebox-toy,
+    .vc-voicebox-toy-jitter #app-mount,
+    .vc-voicebox-jolt #app-mount { animation: none !important; }
 }
 
 /* the gag wheel: a disc that spins under a pointer, with where it stopped beneath */
@@ -833,12 +858,14 @@
 }
 
 .vc-voicebox-banner-badge {
-    top: 56px;
-    right: 16px;
-    max-width: 260px;
+    max-width: 280px;
+    padding: 6px 12px 6px 20px;
+    border-radius: 10px;
     font-size: 12px;
+    line-height: 1.35;
     font-variant-numeric: tabular-nums;
-    opacity: 0.9;
+    opacity: 0.92;
+    transition: opacity 0.2s ease;
 }
 
 .vc-voicebox-banner-call {
@@ -933,3 +960,43 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
 }
+
+.vc-voicebox-info { color: var(--text-muted, #949ba4); cursor: help; }
+.vc-voicebox-info-text { white-space: pre-line; }
+.vc-voicebox-held-why { opacity: 0.85; font-size: 13px; }
+
+.vc-voicebox-needs {
+    display: inline-block;
+    min-width: 14px;
+    margin-left: 6px;
+    border-radius: 7px;
+    background: #c2185b;
+    color: #fff;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 14px;
+    text-align: center;
+}
+
+.vc-voicebox-qr {
+    width: 260px;
+    height: 260px;
+    border-radius: 8px;
+    image-rendering: pixelated;
+}
+
+.vc-voicebox-table { width: 100%; border-collapse: collapse; color: var(--text-default, #dbdee1); font-size: 13px; }
+.vc-voicebox-table th { padding: 4px 8px 4px 0; font-weight: 600; text-align: left; }
+.vc-voicebox-table td { padding: 4px 8px 4px 0; border-top: 1px solid var(--border-subtle, #3f4147); font-variant-numeric: tabular-nums; vertical-align: top; }
+.vc-voicebox-bar { height: 3px; margin-top: 3px; border-radius: 2px; background: rgb(255 255 255 / 8%); }
+.vc-voicebox-bar > div { height: 100%; border-radius: 2px; background: #c2185b; }
+.vc-voicebox-graph { display: flex; gap: 2px; align-items: flex-end; height: 48px; margin: 8px 0; }
+.vc-voicebox-graph > div { flex: 1; min-height: 1px; border-radius: 2px 2px 0 0; background: #c2185b; }
+
+.vc-voicebox-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #80848e; }
+.vc-voicebox-dot-fresh { background: #23a55a; }
+.vc-voicebox-dot-old { background: #f0b232; }
+.vc-voicebox-card-plain { padding: 8px 12px; border: 1px solid var(--border-subtle, #3f4147); border-radius: 8px; }
+.vc-voicebox-face-large { zoom: 2; }
+.vc-voicebox-slider { display: block; min-width: 220px; }
+.vc-voicebox-slider input { width: 100%; }

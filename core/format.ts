@@ -25,6 +25,10 @@ export function bar(value: number, of: number): string {
     return `${"▰".repeat(filled)}${"▱".repeat(size - filled)} ${value}/${of}`;
 }
 
+/** a card as one plain line, for a pop-up that shows chat formatting as it is typed */
+export const plainText = (text: string): string =>
+    text.split("\n").map(line => line.replace(/^(?:#{1,3} |-# |[-•] |> )/, "").replace(/\*\*|`/g, "").trim()).filter(Boolean).join(" · ");
+
 export const small = (text: string): string => `-# ${text}`;
 export const bullets = (lines: (string | false | undefined | null)[]): string[] => lines.filter((l): l is string => !!l).map(l => `- ${l}`);
 export const quote = (lines: string[]): string[] => lines.map(l => `> ${l}`);

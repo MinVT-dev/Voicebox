@@ -14,13 +14,14 @@ import { Logger } from "@utils/Logger";
 import { findStoreLazy } from "@webpack";
 import { ChannelStore, MediaEngineStore, MessageStore, NavigationRouter, RestAPI, SelectedChannelStore, showToast, UserStore } from "@webpack/common";
 
-import { addonHooks, chasterStatus, noteHolder, onAlert, pushNtfy, runIntent, startAddons, stopAddons, testAddon, tickAddons } from "./addons";
+import { addonHooks, chasterStatus, noteHolder, onAlert, pushesOn, pushEverywhere, runIntent, startAddons, stopAddons, testAddon, tickAddons } from "./addons";
 import { Actor, CommandConfig, executeCommand, Outcome } from "./core/actions";
 import { AdaptWay, dayGagDue, dayKey as gagDayKey, DayMode, pickDayGag, putDayGag, trackWear } from "./core/adapt";
 import { alertKind, alertText, dayKey, drain, emptyOutbox, enqueue, inQuiet, isMuted, Outbox, pushLog, summaryDue, validAccount } from "./core/alerts";
 import { changeRestraints, isWrapping, loosens, recordSend, shackleHop, startCorner } from "./core/binding";
 import { allowanceNow, spend } from "./core/budget";
 import { missed, pulled, report } from "./core/calls";
+import { clockJump, jumpLine } from "./core/clock";
 import { collarImage } from "./core/collarArt";
 import { Command, parseCommand } from "./core/commands";
 import { tickStickers, tidyCompanions } from "./core/companion";
@@ -30,7 +31,7 @@ import { tickDare, tickDrills, tickObedience, wrapUp } from "./core/drills";
 import { codeIn, setEmergency, useEmergency } from "./core/emergency";
 import { effectiveRestraints, effectiveRules, holdsCollar, tickEvents, tickSchedule } from "./core/events";
 import { tickAnniversary } from "./core/extras";
-import { dress, setIconTheme, splitCard } from "./core/format";
+import { dress, plainText, setIconTheme, splitCard } from "./core/format";
 import { allGags, getGag, resolveLayers } from "./core/gags";
 import { BOARD, statusCard, todayCard } from "./core/help";
 import { dueReminders, jointAnniversary } from "./core/life";
@@ -71,6 +72,7 @@ import { droppedAtLoad, getState, loadState, setState, stateHooks, subscribe } f
 import { dropHeld, holdBack } from "./thinkFirst";
 import { deviceStatus, stopPattern } from "./toyDevice";
 import { advanceToys, screenShared, startToyRunner, stopToyRunner, toyHooks } from "./toys";
+import { measure } from "./usage";
 import { hangWallpaper, loadWallpaper } from "./wallpaper";
 import { hideWhy, offerWhy } from "./whyNote";
 
@@ -125,7 +127,7 @@ export function notify(text: string, variant: "default" | "success" | "critical"
 }
 
 export function alertUser(title: string, body: string) {
-    showNotification({ title: `Voicebox: ${title}`, body });
+    showNotification({ title: `Voicebox: ${title}`, body: title === "What's new" ? `V${VERSION} is on. Type !whatsnew in a chat to read what changed.` : plainText(body) });
     sendAlert(title, body, "important");
     // what an addon says about itself is not an event for the addons
     if (title !== "Addons") onAlert(title, body);
@@ -139,9 +141,9 @@ let toldUnreachable = false;
 
 /** Queues an alert for your second account as a message, when you set one up and it asked for this much. */
 function sendAlert(title: string, body: string, level: "important" | "all", forced = false) {
-    const { alertAccount, alertLevel, addonNtfy } = settings.store;
+    const { alertAccount, alertLevel } = settings.store;
     // alerts go to a second account, to a phone through ntfy, or both
-    if (!validAccount(alertAccount) && !addonNtfy) return;
+    if (!validAccount(alertAccount) && !pushesOn()) return;
     if (!forced && (alertLevel === "off" || (alertLevel !== "all" && level === "all"))) return;
     if (!forced && isMuted(settings.store.alertMuted, alertKind(title, body))) return;
     outbox = enqueue(outbox, alertText(title, body));
@@ -213,7 +215,7 @@ export async function refreshLiveCard(now = Date.now()) {
 
 async function deliverAlert(text: string) {
     // the phone push never waits for the second account's chat, and neither one can stop the other
-    if (settings.store.addonNtfy) void pushNtfy(text);
+    pushEverywhere(text);
     if (!validAccount(settings.store.alertAccount)) return;
     try {
         const id = await alertChat();
@@ -229,7 +231,7 @@ async function deliverAlert(text: string) {
 
 /** One test alert, so you can see it arrives. */
 export function testAlert(): string {
-    if (!validAccount(settings.store.alertAccount) && !settings.store.addonNtfy) return "Put your second account's id in the plugin settings first (Alerts), or switch on the ntfy addon.";
+    if (!validAccount(settings.store.alertAccount) && !pushesOn()) return "Put your second account's id in the plugin settings first (Alerts), or switch on the ntfy addon.";
     sendAlert("Test", "If you can read this, alerts reach this account.", "important", true);
     return settings.store.alertLevel === "off" ? "Test alert sent. Alerts are switched off, so only this one goes." : "Test alert sent.";
 }
@@ -300,6 +302,8 @@ export function outgoingConfig(): OutgoingConfig {
     return {
         rules: rules(),
         custom: customGag(),
+        speech: { numbers: settings.store.gagNumbers, punctuation: settings.store.gagPunctuation, reach: splitList(settings.store.gagReach).map(name => name.toLowerCase()) },
+        tires: settings.store.tiredMouth,
         vocabulary: splitList(settings.store.vocabulary),
         limit: UserStore.getCurrentUser()?.premiumType === 2 ? 4000 : 2000,
         excluded: splitList(settings.store.excludedPlaces),
@@ -525,7 +529,7 @@ const aboutSetting = (key: string): string => asTheirs((settings as any).def?.[k
 const settingRow = (key: string) => `- \`${key}\` **${showValue(key, (settings.store as any)[key], false)}** · ${aboutSetting(key)}`;
 
 /** "!config", "!config rules" and "!config find x": what there is to change, in words. */
-function configList(command: Command, state: GagState): string | null {
+function configList(command: Command, state: GagState, by: string): string | null {
     if (command.find) {
         const found = searchSettings(command.find).filter(holderMaySet).slice(0, 20);
         return found.length ? [`**Settings with "${command.find}"**`, ...found.map(settingRow)].join("\n") : `Nothing you can change has "${command.find}" in its name.`;
@@ -538,10 +542,17 @@ function configList(command: Command, state: GagState): string | null {
     return [
         "**What you can change**",
         ...Object.keys(THEIR_PERMISSION).map(g => `- \`!config ${g}\`: ${GROUP_ABOUT[g]} (${theirKeys(g).length} settings, needs ${PERMISSION_LABEL[THEIR_PERMISSION[g]!]})`),
-        `- \`!config safeword on|off\`: their safeword, now ${safewordWorks(state) ? "on" : "off"}; only while they are free (needs Lock)`,
+        `- \`!config safeword on|off\`: their safeword, now ${safewordWorks(state) ? "on" : "off"}; ${safewordRule(state, by)} (needs Lock)`,
         "- `!config find penalty` searches the names",
         "-# While they are locked or collared, only whoever holds it can make things easier"
     ].join("\n");
+}
+
+/** when this keyholder may switch the safeword, as things are now */
+function safewordRule(state: GagState, id: string): string {
+    if (state.collar) return !holdsCollar(state, id) ? "only an owner of their collar can now" : settings.store.ownerSafeword ? "at any time, as an owner of their collar" : "on at any time, off only while they are free";
+    if (state.lock) return state.lock.startedBy === id ? "on now, off only while they are free" : "only whoever locked them can now";
+    return "while they are free";
 }
 
 function configByHolder(command: Command, actor: Extract<Actor, { kind: "keyholder"; }>): Outcome {
@@ -550,7 +561,7 @@ function configByHolder(command: Command, actor: Extract<Actor, { kind: "keyhold
     if (!actor.perms.settings) return refuse("You don't have the \"settings\" permission.");
     const key = command.setting;
     if (!key) {
-        const card = configList(command, state);
+        const card = configList(command, state, actor.id);
         return card ? { state, reply: card } : refuse("!config takes gags, lock, rules or penalties.");
     }
     if (!holderMaySet(key)) return refuse(`\`${key}\` is theirs alone to change.`);
@@ -558,7 +569,7 @@ function configByHolder(command: Command, actor: Extract<Actor, { kind: "keyhold
     const now = (key === SAFEWORD ? safewordWorks(state) : (settings.store as any)[key]);
     const show = (v: any) => key === SAFEWORD ? (v ? "on" : "off") : showValue(key, v, false);
     if (value === undefined) {
-        if (key === SAFEWORD) return { state, reply: `\`safeword\` is ${show(now)}: on lets them release everything with !safeword. Only changed while they are free.` };
+        if (key === SAFEWORD) return { state, reply: `\`safeword\` is ${show(now)}: on lets them release everything with !safeword. You can switch it: ${safewordRule(state, actor.id)}.` };
         const spec = OWN_SETTINGS[key];
         const takes = spec.kind === "switch" ? "on or off" : spec.kind === "choice" ? spec.options.join(", ")
             : spec.kind === "number" ? spec.max === undefined ? `a whole number of at least ${spec.min}` : `${spec.min} to ${spec.max}` : "text";
@@ -570,17 +581,23 @@ function configByHolder(command: Command, actor: Extract<Actor, { kind: "keyhold
     // while a lock or collar is on, only whoever holds it makes things easier
     const held = !!state.lock || !!state.collar;
     const theirs = state.collar ? holdsCollar(state, actor.id) : state.lock?.startedBy === actor.id;
-    if (held && !theirs && !changeAllowed(key, now, value)) return refuse("Only whoever holds their lock or collar may ease that.");
+    if (held && !theirs && !changeAllowed(key, now, value)) {
+        if (key === SAFEWORD) return refuse(`While they are ${state.collar ? "collared, only an owner of their collar" : "locked, only whoever locked them"} can switch their safeword.`);
+        return refuse("Only whoever holds their lock or collar may ease that.");
+    }
     if (key === SAFEWORD) {
-        // the same rule as yours: only while completely free
-        const problem = setSafeword(value as boolean);
-        if (problem) return refuse(problem);
+        // an owner of the collar switches it whenever they like; whoever locked them can always give it back
+        const anyTime = theirs && (value === true || (!!state.collar && settings.store.ownerSafeword));
+        const problem = setSafeword(value as boolean, anyTime);
+        if (problem) return refuse(state.collar && theirs
+            ? "They chose that their safeword is only switched off while they are free. You can switch it on at any time."
+            : "Their safeword can only be switched off while they aren't gagged, restrained or collared.");
     } else {
         (settings.store as any)[key] = value;
         syncRestraints();
         syncIdentity();
     }
-    alertUser("Settings", key === SAFEWORD ? `A keyholder switched your safeword ${show(value)}.` : `A keyholder changed \`${key}\`.`);
+    alertUser(key === SAFEWORD ? "Safeword" : "Settings", key === SAFEWORD ? `${nameOf(actor.id)} switched your safeword ${show(value)}. ${value ? "/safeword releases everything." : "Your keyholders, timers and the hard release still end things."}` : `A keyholder changed \`${key}\`.`);
     const done = key === SAFEWORD ? `Safeword ${show(value)}.` : `\`${key}\` is now ${show(value)}.`;
     return { state: getState(), reply: done };
 }
@@ -791,7 +808,7 @@ export function decideReview(n: number, ok: boolean): string {
 
     const now = Date.now();
     const place = placeOf(waiting.channelId);
-    const decision = processOutgoing(getState(), { place, content: waiting.content, now, reviewed: true }, outgoingConfig());
+    const decision = measure("sending", () => processOutgoing(getState(), { place, content: waiting.content, now, reviewed: true }, outgoingConfig()));
     if (decision.action === "block" || decision.action === "hold") {
         alertUser("Approved, but not sent", decision.action === "block" ? decision.reason : "It needs approval again.");
         return `Message ${n} was approved, but another restriction stopped it.`;
@@ -875,11 +892,12 @@ export const safewordAvailable = () => broken || safewordWorks(getState());
 
 export const SAFEWORD_HELD = "The safeword can only be switched when you aren't gagged, restrained or collared.";
 
-/** The toggle only moves while nothing at all is on you, in either direction. */
-export function setSafeword(on: boolean): string | null {
+/** The toggle only moves while nothing at all is on you, unless an owner of your collar moves it (anyTime). */
+export function setSafeword(on: boolean, anyTime = false): string | null {
     const state = getState();
-    if (isWearing(state, Date.now())) return SAFEWORD_HELD;
-    setState({ ...state, safewordOff: !on });
+    if (!anyTime && isWearing(state, Date.now())) return SAFEWORD_HELD;
+    // a lock remembers how it began, so one that is running has to be told as well
+    setState({ ...state, safewordOff: !on, lock: state.lock && { ...state.lock, noSafeword: on ? undefined : true } });
     return null;
 }
 
@@ -1099,7 +1117,7 @@ export function recordTamper(text: string, penalty?: PenaltyKind, quiet = false)
 }
 
 export function processMessage(message: OutgoingMessage): Decision {
-    const decision = processOutgoing(getState(), { ...message, lastSentAt }, outgoingConfig());
+    const decision = measure("sending", () => processOutgoing(getState(), { ...message, lastSentAt }, outgoingConfig()));
     if (decision.action === "block" && decision.penalty) penalize(decision.penalty);
     if (decision.action === "hold") {
         const problem = holdForReview(message.place.channelId, message.content, message.now);
@@ -1380,11 +1398,13 @@ function tickGagChange(now: number) {
 function tick() {
     const started = performance.now();
     try {
-        tickBeat();
+        measure("beat", tickBeat);
     } finally {
         beat = noteBeat(beat, performance.now() - started);
     }
 }
+
+let lastClock: { wall: number; steady: number; } | undefined;
 
 /** the lock's own clock: the one part that is tried every time, and has a plain one to fall back on */
 const CLOCK = "Your lock's timer";
@@ -1395,6 +1415,10 @@ const CLOCK = "Your lock's timer";
  */
 function tickBeat() {
     const now = Date.now();
+    const pace = { wall: now, steady: performance.now() };
+    const jump = clockJump(lastClock, pace);
+    lastClock = pace;
+    if (jump) part("The notice about your clock", () => alertUser("Clock", jumpLine(jump)));
     const active = Math.min(now - lastTick, MAX_ACTIVE_MS);
     lastTick = now;
     part("Gagging what you type", listenLast, true);
@@ -1597,7 +1621,7 @@ export async function startEngine() {
     restraintHooks.onBlocked = text => blocked(text);
     restraintHooks.preview = (channelId, content) => {
         const now = Date.now();
-        const decision = processOutgoing(getState(), { place: placeOf(channelId), content, now, lastSentAt }, outgoingConfig());
+        const decision = measure("sending", () => processOutgoing(getState(), { place: placeOf(channelId), content, now, lastSentAt }, outgoingConfig()));
         if (decision.action === "gag") return `Will say: ${decision.content}`;
         return decision.action === "block" ? `Won't send: ${decision.reason}` : "";
     };

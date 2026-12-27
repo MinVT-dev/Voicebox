@@ -9,9 +9,9 @@
 // in the middle. Every part carries a data-part name.
 
 import { effectiveRestraints, isSteel, pinnedTo } from "./events";
-import { buckleAt, DARK, line, lit, MATERIALS, metalRing, padlockShape, STITCH, stitches, strap, stud, tint, wire } from "./materials";
 import { petStage, STAGE_COLOURS } from "./extras";
-import { DAY, GagState, GearPiece, MARK_EVERY_MS, MARK_MS, MILESTONE_DAYS, Restraints } from "./types";
+import { buckleAt, DARK, line, lit, MATERIALS, metalRing, padlockShape, STITCH, stitches, strap, stud, tint, wire } from "./materials";
+import { DAY, Fit, GagState, GearPiece, MARK_EVERY_MS, MARK_MS, MILESTONE_DAYS, Restraints, TAG_FONTS } from "./types";
 
 const LEATHER = "#7a2238";
 const BRASS = "#d4a017";
@@ -29,6 +29,30 @@ export interface View {
     /** a pattern on the gag, and a moving frame round the avatar: your own choices */
     pattern?: string;
     frame?: string;
+    /** what the gear is made of, the tag's lettering, and where the gag sits on this picture */
+    material?: string;
+    font?: string;
+    fit?: Fit;
+}
+
+/** what lies over a piece's own colour, by what it is made of */
+const WEAVES: Record<string, string> = {
+    leather: '<pattern id="weave" patternUnits="userSpaceOnUse" width="9" height="8"><path d="M 1 2 q 2 -2 4 0 M 5 6 q 2 -2 4 0" fill="none" stroke="#000" stroke-width="1" opacity="0.4"/><circle cx="7" cy="2" r="0.8" fill="#fff" opacity="0.35"/></pattern>',
+    rubber: '<linearGradient id="weave" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="26" y2="34" spreadMethod="reflect"><stop offset="0" stop-color="#fff" stop-opacity="0.55"/><stop offset="0.35" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.3"/></linearGradient>',
+    rope: '<pattern id="weave" patternUnits="userSpaceOnUse" width="10" height="10" patternTransform="rotate(28)"><rect width="5" height="10" fill="#000" opacity="0.28"/><rect x="5" width="2" height="10" fill="#fff" opacity="0.3"/></pattern>',
+    velvet: '<radialGradient id="weave" gradientUnits="userSpaceOnUse" cx="120" cy="80" r="46" spreadMethod="reflect"><stop offset="0" stop-color="#fff" stop-opacity="0.26"/><stop offset="1" stop-color="#000" stop-opacity="0.26"/></radialGradient>',
+    lace: '<pattern id="weave" patternUnits="userSpaceOnUse" width="12" height="12"><circle cx="6" cy="6" r="4.4" fill="none" stroke="#fff" stroke-width="1.6" opacity="0.75"/><circle cx="6" cy="6" r="1.4" fill="#fff" opacity="0.75"/><circle cx="0" cy="0" r="1.6" fill="#fff" opacity="0.6"/></pattern>'
+};
+
+/** a piece with its material laid over exactly its own shape */
+const woven = (name: string, shape: string) =>
+    `<mask id="cut-${name}" style="mask-type:alpha">${shape}</mask>${shape}<rect width="240" height="240" fill="url(#weave)" mask="url(#cut-${name})"/>`;
+
+/** only sensible numbers move the gag */
+export function readFit(raw: unknown): Fit | undefined {
+    const { x, y, size, turn } = (raw ?? {}) as Partial<Fit>;
+    const within = (value: unknown, low: number, high: number) => typeof value === "number" && value >= low && value <= high;
+    return within(x, -80, 80) && within(y, -110, 60) && within(size, 40, 180) && within(turn, -60, 60) ? { x: x!, y: y!, size: size!, turn: turn! } : undefined;
 }
 
 /** what is printed on a gag's colour */
@@ -208,13 +232,22 @@ const band = (r: number, colour: string, width: number) => [
     stroke(r - width * 0.2, tint(colour, 0.45), width * 0.22, ' opacity="0.42"'), stroke(r, "url(#across)", width)
 ].join("");
 
+/** short marks across the band, with flat ends so they stay apart */
+const marks = (radius: number, colour: string, width: number, dash: string, opacity: number) =>
+    `<path d="${arc(radius)}" fill="none" stroke="${colour}" stroke-width="${width}" stroke-dasharray="${dash}" opacity="${opacity}"/>`;
+
 /** a point on the band, by angle from the right, going clockwise */
 const on = (radius: number, degrees: number): [number, number] =>
     [Math.round(120 + radius * Math.cos(degrees * Math.PI / 180)), Math.round(120 + radius * Math.sin(degrees * Math.PI / 180))];
 
-const buckle = (radius: number) => {
+/** The buckle, with four holes in the strap beside it: the filled one is how tight it sits. */
+const buckle = (radius: number, tight = 0) => {
     const [x, y] = on(radius, 140);
-    return buckleAt(x, y, 50);
+    const holes = [0, 1, 2, 3].map(i => {
+        const [hx, hy] = on(radius, 124 - i * 6.5);
+        return `<circle cx="${hx}" cy="${hy}" r="${i === tight ? 3.4 : 2.2}" fill="${i === tight ? BRASS : "#14080b"}" stroke="#14080b" stroke-width="1"/>`;
+    }).join("");
+    return holes + buckleAt(x, y, 50);
 };
 
 /** a chain along a line: open links lying flat, and between them one seen from the side */
@@ -225,11 +258,11 @@ const links = (points: [number, number, number][]) => points.map(([x, y, turn], 
 }).join("");
 
 /** the band itself, by style. Radius shrinks as the collar tightens. */
-const BANDS: Record<string, (radius: number, colour: string) => string> = {
+const BANDS: Record<string, (radius: number, colour: string, tight?: number) => string> = {
     /** a strap with stitching, studs and a buckle */
-    leather: (r, colour) => [
+    leather: (r, colour, tight) => [
         band(r, colour, 27), stitches(arc(r + 9)), stitches(arc(r - 9)),
-        ...[45, 65, 115].map(angle => stud(on(r, angle))), buckle(r)
+        ...[45, 65].map(angle => stud(on(r, angle))), buckle(r, tight)
     ].join(""),
     /** a solid band with rivets, and an inlay in its colour */
     steel: (r, colour) => [
@@ -282,6 +315,45 @@ const BANDS: Record<string, (radius: number, colour: string) => string> = {
             return `<g transform="translate(${x} ${y}) rotate(${angle - 90}) scale(1.15)">${lit('path d="M 0 9 C -16 -3 -8 -14 0 -5 C 8 -14 16 -3 0 9 Z"', "#ff4f86", "round", 1.8)}<path d="M -6 -5 Q -4 -8 -1.5 -6.5" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" opacity="0.85"/></g>`;
         })
     ].join(""),
+    /** two strands of rope, twisted, with a knot */
+    rope: (r, colour) => {
+        const [x, y] = on(r, 128);
+        return [
+            stroke(r, "#3a2a14", 20), stroke(r, colour === LEATHER ? "#c9a36a" : colour, 15), marks(r + 3, "#3a2a14", 9, "2.5 7", 0.6), marks(r - 4, "#3a2a14", 7, "2.5 6.5", 0.45),
+            `<g transform="translate(${x} ${y}) rotate(35)"><ellipse rx="13" ry="10" fill="${colour === LEATHER ? "#c9a36a" : colour}" stroke="#3a2a14" stroke-width="3"/><path d="M -4 9 L -10 30 M 5 9 L 8 32" stroke="#3a2a14" stroke-width="9" stroke-linecap="round"/><path d="M -4 9 L -10 30 M 5 9 L 8 32" stroke="${colour === LEATHER ? "#c9a36a" : colour}" stroke-width="5" stroke-linecap="round"/></g>`
+        ].join("");
+    },
+    /** a band of lace with a scalloped edge */
+    lace: (r, colour) => [
+        ...Array.from({ length: 17 }, (_, i) => { const [x, y] = on(r + 9, 26 + i * 8); return `<circle cx="${x}" cy="${y}" r="7" fill="#fff" stroke="${colour}" stroke-width="1.5"/>`; }),
+        stroke(r, "#fff", 18), stroke(r, colour, 5, ' stroke-dasharray="1 9"'), stroke(r - 7, colour, 1.6)
+    ].join(""),
+    /** a string of pearls */
+    pearl: (r, colour) => [
+        stroke(r, colour, 2),
+        ...Array.from({ length: 15 }, (_, i) => { const [x, y] = on(r, 27 + i * 9); return `<circle cx="${x}" cy="${y}" r="8" fill="#f6f1ea" stroke="#a89a88" stroke-width="1.5"/><circle cx="${x - 2.5}" cy="${y - 2.5}" r="2.4" fill="#fff"/>`; })
+    ].join(""),
+    /** thick and soft, with a rolled edge */
+    padded: (r, colour) => [
+        stroke(r, "#14080b", 38), stroke(r, colour, 32), stroke(r + 12, "#ffffff", 5, ' opacity="0.22"'), stroke(r - 12, "#000000", 5, ' opacity="0.25"'),
+        marks(r, "#000000", 28, "1.8 17", 0.4)
+    ].join(""),
+    /** two rows of small studs */
+    studded: (r, colour) => [
+        stroke(r, "#14080b", 30), stroke(r, colour, 25),
+        ...[r + 6, r - 6].flatMap((ring, row) => Array.from({ length: 12 }, (_, i) => { const [x, y] = on(ring, 30 + row * 5 + i * 10.5); return `<circle cx="${x}" cy="${y}" r="3.4" fill="url(#metal)" stroke="${DARK}" stroke-width="1"/>`; }))
+    ].join(""),
+    /** a stem with leaves and small flowers */
+    vine: (r, colour) => [
+        stroke(r, "#1f3d1c", 8), stroke(r, "#4f8a3c", 5),
+        ...Array.from({ length: 11 }, (_, i) => { const angle = 28 + i * 12.4; const [x, y] = on(r + (i % 2 ? 9 : -9), angle); return i % 3 === 1
+            ? `<g transform="translate(${x} ${y})" fill="${colour}" stroke="#14080b" stroke-width="1">${[0, 72, 144, 216, 288].map(turn => `<ellipse cx="0" cy="-5" rx="3.4" ry="5" transform="rotate(${turn})"/>`).join("")}<circle r="2.6" fill="#ffe066"/></g>`
+            : `<ellipse cx="${x}" cy="${y}" rx="5" ry="10" transform="rotate(${angle + (i % 2 ? 50 : -50)} ${x} ${y})" fill="#5fa348" stroke="#1f3d1c" stroke-width="1.5"/>`; })
+    ].join(""),
+    /** a glowing tube */
+    neon: (r, colour) => [
+        stroke(r, colour, 26, ' opacity="0.18"'), stroke(r, colour, 17, ' opacity="0.35"'), stroke(r, colour, 9), stroke(r, "#ffffff", 3)
+    ].join(""),
     /** heavy links all the way round, over a cord in its colour */
     chain: (r, colour) => [
         stroke(r, tint(colour, -0.5), 5), stroke(r, colour, 3),
@@ -299,12 +371,12 @@ function gem(colour: string, size = 1): string {
 const padlock = ([x, y]: [number, number], colour: string) => part("padlock", `<g transform="translate(${x} ${y})">${padlockShape(colour)}</g>`);
 
 /** the tag in front: a disc for one letter, a plate for a word, engraved */
-function tag(text: string, motion: boolean, fill = BRASS): string {
+function tag(text: string, motion: boolean, fill = BRASS, font = "plain"): string {
     const wide = [...text].length > 2;
     const shape = wide ? 'rect x="82" y="207" width="76" height="31" rx="9"' : 'rect x="101" y="202" width="38" height="38" rx="19"';
     const rim = wide ? 'x="85.5" y="210.5" width="69" height="24" rx="6.5"' : 'x="104.5" y="205.5" width="31" height="31" rx="15.5"';
     const fit = [...text].length > 4 ? ' textLength="62" lengthAdjust="spacingAndGlyphs"' : "";
-    const said = (y: number, colour: string) => `<text x="120" y="${y}" font-family="sans-serif" font-weight="bold" font-size="${wide ? 18 : 21}" text-anchor="middle" fill="${colour}"${fit}>${text}</text>`;
+    const said = (y: number, colour: string) => `<text x="120" y="${y}" font-family="${Object.hasOwn(TAG_FONTS, font) ? TAG_FONTS[font] : TAG_FONTS.plain}" font-weight="bold" font-size="${wide ? 18 : 21}" text-anchor="middle" fill="${colour}"${fit}>${text}</text>`;
     return part("tag",
         metalRing(120, 203, 4.5, 3), lit(shape, fill), `<rect ${rim} fill="none" stroke="${tint(fill, -0.45)}" stroke-width="1.2" opacity="0.7"/>`,
         motion ? `<${shape} fill="#ffffff" opacity="0"><animate attributeName="opacity" values="0;0;0.75;0;0" keyTimes="0;0.7;0.78;0.86;1" dur="4s" repeatCount="indefinite"/></rect>` : "",
@@ -329,6 +401,14 @@ function bell(motion: boolean): string {
         line("M 49 229 Q 62 234 75 229", "#7d560c", 1.6), "</g>");
 }
 
+/** three holes on a gag's strap: the further along the filled one, the stronger the gag */
+function strapHoles(state: GagState, gag: DrawnGag): string {
+    if (gag === "tape" || gag === "latex" || gag === "pacifier" || gag === "cleave") return "";
+    const strength = state.lock?.gag.intensity ?? state.soft[0]?.intensity ?? 1;
+    const at = strength >= 7 ? 2 : strength >= 4 ? 1 : 0;
+    return [[176, 148], [188, 144], [200, 140]].map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="${i === at ? 3 : 1.8}" fill="${i === at ? BRASS : "#000"}"/>`).join("");
+}
+
 /** a blindfold, earmuffs and a gag, over the picture itself */
 function gear(state: GagState, worn: Restraints, gag: DrawnGag | undefined, wrap: (name: string, shape: string) => string, pattern = ""): string {
     const colour = (piece: GearPiece) => pieceColour(state, piece);
@@ -343,7 +423,7 @@ function gear(state: GagState, worn: Restraints, gag: DrawnGag | undefined, wrap
             lit('path d="M 20 84 C 70 73 170 73 220 84 L 221 110 C 172 126 130 113 120 108 C 110 113 68 126 19 110 Z"', colour("blindfold") ?? "#24262c"),
             line("M 34 89 C 80 81 150 80 204 89", "#fff", 2.4, ' opacity="0.28"'),
             stitches("M 28 107 C 72 117 108 108 120 103 C 132 108 168 117 212 107", tint(colour("blindfold") ?? "#24262c", 0.4), 1.4))) : "",
-        gag ? wrap("gag", `<g data-part="gag" data-gag="${gag}">${print}${GAG_ART[gag](print ? "url(#gagpattern)" : colour("ball") ?? GAG_BASE[gag])}</g>`) : ""
+        gag ? wrap("gag", `<g data-part="gag" data-gag="${gag}">${print}${GAG_ART[gag](print ? "url(#gagpattern)" : colour("ball") ?? GAG_BASE[gag])}${strapHoles(state, gag)}</g>`) : ""
     ].join("");
 }
 
@@ -424,6 +504,9 @@ function toyMarks(state: GagState, now: number): string {
     }).join("");
 }
 
+/** the pieces a material is laid over */
+const GEAR_PARTS = new Set(["earmuffs", "blindfold", "gag", "hood", "jacket", "binder", "sack", "corset", "cuffs", "mitts"]);
+
 const drawn = new Map<string, string>();
 
 /** The picture to lay over your avatar, or null when there's nothing to show. */
@@ -432,16 +515,23 @@ export function collarImage(state: GagState, view: View = {}): string | null {
     const worn = effectiveRestraints(state, now);
     const gag = gagOf(state, now);
     const collared = !!state.collar;
-    const marks = toyMarks(state, now);
+    const toyed = toyMarks(state, now);
     const frame = view.frame && Object.hasOwn(FRAMES, view.frame) ? view.frame : "";
     const napping = !!state.nap && now < state.nap.until;
-    if (!collared && !gag && !marks && !frame && !napping && !state.accessories && !DRAWN_GEAR.some(key => worn[key]) && !worn.straitjacket && !worn.armbinder && !worn.sack) return null;
+    if (!collared && !gag && !toyed && !frame && !napping && !state.accessories && !DRAWN_GEAR.some(key => worn[key]) && !worn.straitjacket && !worn.armbinder && !worn.sack) return null;
 
     const motion = view.motion ?? true;
     const hard = isSteel(state);
     // the holder's colour wins over your own
     const chosen = real(state.collarColour) ?? real(state.ownColour);
-    const wrap = (name: string, shape: string) => view.fresh?.has(name) ? buckledOn(shape) : shape;
+    const weave = view.material && Object.hasOwn(WEAVES, view.material) ? WEAVES[view.material] : "";
+    const fit = readFit(view.fit);
+    const wrap = (name: string, shape: string) => {
+        // ears and tails are fur, and a collar has a style of its own
+        const made = weave && GEAR_PARTS.has(name) ? woven(name, shape) : shape;
+        const worn = view.fresh?.has(name) ? buckledOn(made) : made;
+        return name === "gag" && fit ? `<g transform="translate(${120 + fit.x} ${152 + fit.y}) rotate(${fit.turn}) scale(${fit.size / 100}) translate(-120 -152)">${worn}</g>` : worn;
+    };
     const look = state.collarStyle ?? (hard ? "steel" : "leather");
     const colour = chosen ?? (hard && !state.collarStyle ? BRASS : LEATHER);
     const radius = 98 - 5 * (state.collarTight ?? 0);
@@ -451,20 +541,21 @@ export function collarImage(state: GagState, view: View = {}): string | null {
     const { obedience } = state;
 
     const layers = [
+        weave ? `<defs>${weave}</defs>` : "",
         collared && strikes ? part("glow", `<circle cx="120" cy="120" r="104" fill="none" stroke="#ff2d2d" stroke-width="${6 + Math.min(strikes, 10)}" opacity="${(0.25 + Math.min(strikes, 10) * 0.06).toFixed(2)}"/>`) : "",
         collared && obedience ? ring(Math.round(20 * Math.min(1, obedience.doneMs / obedience.goalMs)) / 20) : "",
         accessories(state, chosen ?? LEATHER, wrap),
         outfit(state, worn, wrap),
-        marks,
+        toyed,
         gear(state, worn, gag, wrap, view.pattern),
         napping ? part("nap", NAPPING) : "",
         frame ? part(`frame-${frame}`, FRAMES[frame](motion)) : "",
         collared ? milestones(state) : "",
-        collared ? wrap("collar", part(look, BANDS[look](radius, colour))) : "",
+        collared ? wrap("collar", part(look, BANDS[look](radius, colour, Math.min(3, state.collarTight ?? 0)))) : "",
         collared && pinnedTo(state, now) ? part("leash", links([[140, 232, 0], [156, 232, -10], [171, 228, -25], [213, 190, -55], [224, 172, -70], [231, 152, -78]])) : "",
         collared && worn.bell ? bell(motion) : "",
         collared ? charm(view) : "",
-        collared && text ? tag(text, motion, STAGE_COLOURS[petStage(state) ?? ""]) : collared ? metalRing(120, radius + 126, 11, 5.5) : "",
+        collared && text ? tag(text, motion, STAGE_COLOURS[petStage(state) ?? ""], view.font) : collared ? metalRing(120, radius + 126, 11, 5.5) : "",
         collared && (state.lock || hard) ? padlock(on(radius, 143), chosen ?? BRASS) : "",
         // a new number, so a picture seen before still plays its closing
         view.fresh?.size ? `<desc>${Number(view.stamp) || 0}</desc>` : ""

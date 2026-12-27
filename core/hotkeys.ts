@@ -3,6 +3,7 @@
  * Copyright (c) 2026 Vendicated and contributors
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
+
 // Hotkeys: a command of your own on a combination of keys. What counts as a combination, and which commands may sit on
 // one. Pure.
 

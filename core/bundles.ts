@@ -64,7 +64,7 @@ export const bundleNamed = (saved: Record<string, Bundle> | undefined, name: str
 
 export const CODE_PREFIX = "VB1.";
 /** what is yours alone, so it never goes in a code: chats, servers and addresses, and the schedule that puts a bundle on by itself */
-export const PRIVATE_KEYS: readonly string[] = ["excludedPlaces", "confinementChannels", "circleChannel", "toyDeviceUrl", "petNameServers", "modeSchedule"];
+export const PRIVATE_KEYS: readonly string[] = ["excludedPlaces", "confinementChannels", "circleChannel", "toyDeviceUrl", "petNameServers", "modeSchedule", "ownerSafeword"];
 const LONG_NUMBER = /\d{16,}/;
 const CODE_LIMIT = 30_000;
 

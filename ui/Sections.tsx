@@ -10,12 +10,14 @@ import { FormSwitch } from "@components/FormSwitch";
 import { Paragraph } from "@components/Paragraph";
 import { copyToClipboard } from "@utils/clipboard";
 import { chooseFile, saveFile } from "@utils/web";
-import { TextInput, useEffect, UserStore, useState } from "@webpack/common";
+import { ChannelStore, TextInput, useEffect, UserStore, useState } from "@webpack/common";
 
 import { addonHealth } from "../addons";
+import { clashesWith } from "../core/clock";
 import { writeLine } from "../core/drills";
 import { parseSchedule } from "../core/events";
 import { logText } from "../core/help";
+import { openSends } from "../core/outbox";
 import { linkLine as entryLine } from "../core/peer";
 import { PUNISHMENT_LABELS, strikeForecast } from "../core/penalties";
 import { formatDuration } from "../core/text";
@@ -25,14 +27,15 @@ import { guardRequestCount } from "../guard";
 import { Check, runHealthChecks, runSelfCheck, watchdogForPanel } from "../health";
 import { applyBackup, BACKUP_KEY, takeBackup } from "../owner";
 import { clearLinkLog, getLinkLog, subscribeLink } from "../peer";
-import { problemReport, readout } from "../readout";
+import { problemReport } from "../readout";
 import { syncRestraints } from "../restraints";
+import { checkSending, forgetSends, retrySend, sendList, subscribeSends } from "../send";
 import { settings } from "../settings";
 import { getState, setState } from "../state";
 import { deviceStatus } from "../toyDevice";
-import { checkUpdate, updateStatus } from "../update";
+import { checkUpdate, installUpdate, updateNews, updateStatus } from "../update";
 import { redrawCollars } from "./collar";
-import { Pick, Section } from "./controls";
+import { Pick, Section, useClock } from "./controls";
 import { StylePacks } from "./Packs";
 
 type TextKey =
@@ -364,6 +367,35 @@ function ConnectionsSection() {
     );
 }
 
+const SEND_WORDS = { waiting: "⏳ trying", sent: "✔ sent", failed: "✖ not sent" };
+
+/** What became of the plugin's own messages: which are still trying, which gave up, and a check that Discord answers. */
+function SendingSection() {
+    const [, redraw] = useState(0);
+    useEffect(() => subscribeSends(() => redraw(n => n + 1)), []);
+    const now = useClock(true, 1000);
+    const [said, setSaid] = useState("");
+    const { waiting, failed } = openSends(sendList());
+    const recent = [...sendList()].reverse().filter(entry => entry.state !== "sent" || entry.tries > 1).slice(0, 10);
+    const where = (id: string) => {
+        const channel = ChannelStore.getChannel(id);
+        return channel?.name || UserStore.getUser(channel?.recipients?.[0] ?? "")?.username || "a chat";
+    };
+    return (
+        <Section title="Sending">
+            <Paragraph>{said || (waiting.length || failed.length ? `${waiting.length} still trying, ${failed.length} not sent.` : "Everything the plugin sent has arrived.")}</Paragraph>
+            {recent.map(entry => <div className="vc-voicebox-row" key={entry.id}>
+                <Paragraph>{SEND_WORDS[entry.state]} to {where(entry.channelId)}, {new Date(entry.at).toLocaleTimeString()}, {entry.tries} {entry.tries === 1 ? "try" : "tries"}{entry.why ? ` (${entry.why})` : ""}{entry.nextAt ? `, again in ${formatDuration(entry.nextAt - now)}` : ""}</Paragraph>
+                {entry.state === "failed" && <Button size="xs" variant="secondary" onClick={() => retrySend(entry.id)}>Try again</Button>}
+            </div>)}
+            <div className="vc-voicebox-row">
+                <Button size="small" variant="secondary" onClick={() => void checkSending().then(setSaid)}>Check sending (sends nothing)</Button>
+                {!!failed.length && <Button size="small" variant="secondary" onClick={forgetSends}>Forget those that failed</Button>}
+            </div>
+        </Section>
+    );
+}
+
 export function HealthSection() {
     const [full, setFull] = useState<Check[] | null>(null);
     const [watchdog, setWatchdog] = useState<{ line: string; lastRestart?: string; hint?: string; }>({ line: "Looking…" });
@@ -371,6 +403,10 @@ export function HealthSection() {
     const look = () => void watchdogForPanel().then(setWatchdog);
     useEffect(look, []);
     const [updates, setUpdates] = useState(updateStatus());
+    const [sure, setSure] = useState(false);
+    const [busy, setBusy] = useState(false);
+    const news = updateNews();
+    const clashes = clashesWith(name => !!(globalThis as any).Vencord?.Plugins?.isPluginEnabled?.(name));
     return (<>
         <Section title="Health">
             {(full ?? runHealthChecks()).map(check => (
@@ -381,8 +417,20 @@ export function HealthSection() {
             <Paragraph>Last restart by the watchdog: {watchdog.lastRestart ?? "none in its log"}</Paragraph>
             {watchdog.hint && <Paragraph>{watchdog.hint}</Paragraph>}
             <Paragraph>{updates}</Paragraph>
-            <Paragraph><b>What the plugin holds</b></Paragraph>
-            {readout().map((line, i) => <Paragraph key={i}>{line}</Paragraph>)}
+            {news && <div className="vc-voicebox-section vc-voicebox-card-plain">
+                <Paragraph><b>New in V{news.version}</b></Paragraph>
+                <ul className="vc-voicebox-list">{news.lines.map((line, i) => <li key={i}><Paragraph>{line}</Paragraph></li>)}</ul>
+                <div className="vc-voicebox-row">
+                    <Button size="small" variant={sure ? "dangerPrimary" : "secondary"} disabled={busy} onClick={async () => {
+                        if (!sure) return setSure(true);
+                        setSure(false);
+                        setBusy(true);
+                        setUpdates(await installUpdate());
+                        setBusy(false);
+                    }}>{busy ? "Updating…" : sure ? "Yes: get it and build Vencord" : "Update now (git installs)"}</Button>
+                    {sure && <Button size="small" variant="secondary" onClick={() => setSure(false)}>Not now</Button>}
+                </div>
+            </div>}
             <div className="vc-voicebox-row">
                 <Button variant="secondary" onClick={() => void copyToClipboard(problemReport()).then(() => notify("Problem report copied. Account, chat and server numbers are replaced in it: paste it into an issue.", "success"))}>
                     Copy a problem report
@@ -398,6 +446,11 @@ export function HealthSection() {
                 </Button>
             </div>
         </Section>
+        <SendingSection />
+        {!!clashes.length && <Section title="Other plugins that touch the same things">
+            <Paragraph>Nothing here has to be switched off. It is where to look first when something seems odd.</Paragraph>
+            {clashes.map(line => <Paragraph key={line}>{line}.</Paragraph>)}
+        </Section>}
         <ConnectionsSection />
         <LinkLogSection />
     </>);

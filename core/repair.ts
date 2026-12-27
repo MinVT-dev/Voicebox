@@ -7,10 +7,10 @@
 // Your saved state, made safe to run on. A write that was cut short, a hand edit or a change between versions can leave
 // a field in a shape nothing expects, and one such field used to stop everything that reads it. Pure.
 
-import { tickConduct } from "./conduct";
-import { dayKey, dayGagDue, trackWear } from "./adapt";
+import { dayGagDue, dayKey, trackWear } from "./adapt";
 import { missed, report } from "./calls";
-import { tidyCompanions, tickStickers } from "./companion";
+import { tickStickers,tidyCompanions } from "./companion";
+import { tickConduct } from "./conduct";
 import { tickDare, tickDrills, tickObedience } from "./drills";
 import { allEffects, effectiveRestraints, effectiveRules, holdOn, tickEvents } from "./events";
 import { tickAnniversary } from "./extras";

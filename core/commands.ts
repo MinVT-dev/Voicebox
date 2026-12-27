@@ -6,10 +6,10 @@
 
 import { AddonTest, Intent, parseIntent } from "./addons";
 import { JINGLES, TRICKS } from "./companion";
+import { COND_COMMANDS } from "./condRules";
 import { BED } from "./extras";
 import { GAG_IDS } from "./gags";
 import { isLife, LIFE_COUNTED, LIFE_TEXT, LIFE_TIMED, LifeName } from "./life";
-import { COND_COMMANDS } from "./condRules";
 import { closestSetting, findSetting, readValue, SETTING_GROUPS, SettingGroup, SettingValue, specOf } from "./ownSettings";
 import { ROLE_NAMES, RoleName } from "./roles";
 import { cleanNickname } from "./stats";
