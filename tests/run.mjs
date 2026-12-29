@@ -12760,6 +12760,25 @@ await test("v105: what holds you includes what is only on for a while, and rules
         const worn = did(types.emptyState(), ["!collar", "!fx react on"]);
         assert.ok(run(worn, "!fx off", other).refused);
     });
+    await test("effects: a strike of somebody without the toys permission starts no toy", () => {
+        const plain = { kind: "keyholder", id: "8", perms: { ...all, toys: false } };
+        const s = did(locked(), ["!collar", "!strikes on", "!conduct 1: whisper"]);
+        s.fx.kinds.ladder = { manners: "1: wand + hood" };
+        s.fx.card = { by: "7", size: 1, stamps: 0, back: "wand", ms: 5 * MINUTE };
+        for (const line of ["!strikes add manners", "!strike"]) {
+            const mild = did(s, [line], plain);
+            assert.ok(!mild.toys?.length, line);
+            assert.equal(mild.fx.kinds.count.manners, 1, "the strike still counts");
+            assert.equal(mild.fx.card.stamps, 1, "the full card waits");
+            assert.ok(!/wand/i.test(run(s, line, plain).reply), line);
+            assert.ok(did(s, [line], boss).toys.length, "with the permission it starts");
+            // and the next strike of somebody who may turns the waiting card in
+            const paid = did({ ...mild, fx: { ...mild.fx, kinds: undefined } }, [line], boss);
+            assert.ok(paid.toys.length && paid.fx.card.stamps === 0, line);
+        }
+        // a rule of the lock's own starts them as before
+        assert.ok(penalties.addPenalty(s, "caps", Date.now(), () => 0.5, MINUTE).state.fx.card.stamps === 0);
+    });
     await test("effects: running, a keyholder's last knot opens under a collar too", async () => {
         await unattended();
         Object.assign(globalThis.store, { keyholders: { 7: all }, ownCommands: false });

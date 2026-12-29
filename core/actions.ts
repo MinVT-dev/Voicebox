@@ -1073,7 +1073,7 @@ function act(ctx: CommandContext): Outcome {
             if (!state.sass && !state.tax && !state.conduct) return refuse("Nothing is set for rudeness yet: use !sass, !tax or !conduct.");
             const struck = rudeStrike(state, now, ctx.rng, id, (state.collarStart ?? now) + collarCap, perms.toys);
             const banned = banLast(struck.state, now);
-            const counted = countKind(banned.state, "manners", now, ctx.rng, id);
+            const counted = countKind(banned.state, "manners", now, ctx.rng, id, perms.toys);
             // which word it was stays between them and their own screen
             return done(counted.state, [struck.reply, banned.word ? "Their longest word is forbidden now." : "", ...counted.said].filter(Boolean).join(" "));
         }
@@ -1099,7 +1099,7 @@ function act(ctx: CommandContext): Outcome {
             if (denied) return denied;
             const struck = strike(state, now, ctx.rng, id, perms.toys, holdsCollar(state, id), (state.collarStart ?? now) + collarCap);
             if (struck.refused) return refuse(struck.reply);
-            const counted = countKind(struck.state, "manners", now, ctx.rng, id);
+            const counted = countKind(struck.state, "manners", now, ctx.rng, id, perms.toys);
             return done(counted.state, [struck.reply, ...counted.said].join(" "));
         }
         case "good": {
@@ -2087,7 +2087,7 @@ function act(ctx: CommandContext): Outcome {
                     `${half ? "A split verdict: half." : "Both approved."} ${formatDuration(removed)} off.`);
             }
             if (name === "reject") {
-                const counted = countKind({ ...state, lock: { ...lock, task: { ...task, done: false } } }, "tasks", now, ctx.rng, id);
+                const counted = countKind({ ...state, lock: { ...lock, task: { ...task, done: false } } }, "tasks", now, ctx.rng, id, perms.toys);
                 return done(counted.state, ["Not approved. The task is open again.", ...counted.said].join(" "));
             }
             const left = lock.remainingMs ?? 0;

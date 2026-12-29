@@ -93,21 +93,22 @@ function opened(state: GagState, piece: Restraint, now: number, by: string, held
 
 // ---- strikes of each kind ----
 
-/** A strike counted by its kind, onto that kind's ladder and the strike card. */
-export function struck(state: GagState, kind: StrikeKind, now: number, rng: () => number, by?: string): { state: GagState; said: string[]; } {
+/** A strike counted by its kind, onto that kind's ladder and the strike card. A keyholder's own starts toys only where they may. */
+export function struck(state: GagState, kind: StrikeKind, now: number, rng: () => number, by: string | undefined, mayToys: boolean): { state: GagState; said: string[]; } {
     let next = state;
     const said: string[] = [];
     const { kinds, card } = state.fx ?? {};
+    const allowed = (punishment: Punishment) => mayToys || !isRunningToy(punishment);
     if (kinds) {
         const count = (kinds.count[kind] ?? 0) + 1;
         next = withFx(next, { kinds: { ...kinds, count: { ...kinds.count, [kind]: count } } });
-        const rung = kinds.ladder[kind] ? ladderFor(kinds.ladder[kind]!, count) : [];
+        const rung = (kinds.ladder[kind] ? ladderFor(kinds.ladder[kind]!, count) : []).filter(allowed);
         for (const punishment of rung) next = land(next, punishment, now + LADDER_MS, now, rng, by);
         said.push(`${kind} strike ${count}${rung.length ? `: ${rung.map(p => PUNISHMENT_LABELS[p]).join(" and ")}` : ""}`);
     }
     if (card) {
-        const stamps = card.stamps + 1;
-        const full = stamps >= card.size;
+        const stamps = Math.min(card.size, card.stamps + 1);
+        const full = stamps >= card.size && allowed(card.back);
         next = withFx(next, { card: { ...card, stamps: full ? 0 : stamps } });
         if (full) next = land(next, card.back, now + card.ms, now, rng, card.by);
         said.push(full ? `the strike card is full: ${PUNISHMENT_LABELS[card.back]} for ${formatDuration(card.ms)}` : `strike card ${dots(stamps, card.size)}`);
@@ -637,7 +638,7 @@ export function fxAct(name: FxCommand, c: FxContext): FxResult {
             const denied = need("punish");
             if (denied) return denied;
             if (args.choice === "add") {
-                const next = struck(state, args.kind!, now, rng, id);
+                const next = struck(state, args.kind!, now, rng, id, !!c.perms?.toys);
                 return next.said.length ? done(next.state, `Strike for ${args.kind}. ${next.said.join(", ")}.`) : refuse("Strikes aren't counted by kind. `!strikes on` starts it.");
             }
             const held = locked(kinds?.by);

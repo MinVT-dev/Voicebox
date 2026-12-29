@@ -355,7 +355,7 @@ export function addPenalty(state: GagState, kind: PenaltyKind, now: number, rng:
     after = punishments.filter(isRunningToy).reduce((all, p) => penaltyToy(all, p, lengthMs, by, now), after);
     // every strike costs a shrinking vocabulary one word, the one that puts it on included
     if (effectiveRestraints(after, now).vocabulary) after = loseWord(after);
-    const counted = struck(after, strikeKindOf(kind), now, rng, by);
+    const counted = struck(after, strikeKindOf(kind), now, rng, by, true);
     after = counted.state;
     let jarred = fillJar(after, now);
     if (weight > 1) {
