@@ -70,6 +70,14 @@ const COMMANDS: [CommandName, string][] = [
     ["dares", "Dares (on, off, clear, or add words)"],
     ["strike", "Conduct strike"], ["good", "Good mark (takes a strike back)"], ["conduct", "Strike ladder (1: whisper; 3: corner), fade time, or off"],
     ["inspect", "Inspect: every piece with its time"], ["roulette", "Roulette (pieces 1-5, time)"], ["race", "Race (time between pieces, then the line; or off)"],
+    ["surprise", "Surprise them (or 1, 2, 3 from the suggestions)"], ["suggest", "Three things that suit them now"],
+    ["fx", "An effect (name, then on, off or its number and time)"], ["strength", "How strong effects are (1-10, up, down)"],
+    ["plan", "Something at random (corner 5m-40m for 2m-10m)"], ["rare", "A rare message (how rare, then the words)"],
+    ["knots", "Knots (piece, how many)"], ["buckles", "Buckles (piece, how many, time between)"], ["fitcheck", "Fit check (piece)"],
+    ["velvet", "Rope off a channel (here, then the sign)"], ["straighten", "Straighten the blindfold"], ["pump", "Pump the gag (1-10, leak time, off)"],
+    ["pushin", "Push the gag back in"],
+    ["strikes", "Kinds of strike (on, add manners, or manners 1: whisper)"], ["strikecard", "Strike card (holes, punishment, time)"],
+    ["path", "Collar path (time to steel, time to custom)"], ["notch", "Notch effect (1-3, piece)"],
     ["addon", "Their addons (ntfy ping, ha flash, chaster addtime 10m, toy pulse), if they allowed it"]
 ];
 
@@ -89,7 +97,8 @@ const TAKES_WORDS: CommandName[] = ["task", "forbid", "unforbid", "ending", "slo
     "repeat", "greeting", "program", "curfew", "letters", "count", "lines", "wheel", "letter", "words", "allowance", "deck", "talk",
     "volume", "colour", "nametag", "style", "tone", "mode", "reward", "collar", "gagrule", "keep", "emoji", "signoff", "mytitle",
     "titles", "pack", "sounds", "cursor", "outfit", "pair", "box", "weekend", "bedtime", "jar", "struggle", "macro",
-    "maketoy", "teasemeter", "clickline", "blindfold", "deprive", "sass", "tax", "chaos", "curse", "dares", "conduct", "roulette", "race", "addon"];
+    "maketoy", "teasemeter", "clickline", "blindfold", "deprive", "sass", "tax", "chaos", "curse", "dares", "conduct", "roulette", "race", "addon",
+    "surprise", "fx", "strength", "plan", "rare", "knots", "buckles", "fitcheck", "velvet", "pump", "strikes", "strikecard", "path", "notch"];
 const TAKES_TIME: CommandName[] = ["gag", "lock", "helpless", "addtime", "removetime", "punish", "forgive", "shuffle", "task", "corner", "speak",
     "kneel", "kennel", "mummify", "attention", "restrain", "heel", "extend", "collar", "show", "outfit", "box", "dare",
     "blindfold", "peek", "darktimer", "torch", "deprive"];

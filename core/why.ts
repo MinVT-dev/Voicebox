@@ -128,6 +128,10 @@ const REASONS: [pattern: RegExp, explain: (c: WhyContext, found: RegExpExecArray
         const pin = pinnedTo(c.state, c.now);
         return { rule: which, who: "a keyholder", ends: pin ? inTime(pin.until, c.now) : "when it comes off", help: "You can still talk in the chat you're tied to." };
     }],
+    [/^Velvet rope:/, () => ({ rule: "Velvet rope", who: "a keyholder", ends: "when it is taken down", help: holders })],
+    [/^Short leash:/, c => ({ rule: "Leash length", ...c.state.collar ? collarOrigin(c) : UNKNOWN, help: "The chats you already talked in are still in reach." })],
+    [/^Joined cuffs:/, () => ({ rule: "Collar and cuffs joined", who: "a keyholder", ends: "when either comes off", help: "Press send again within five seconds." })],
+    [/^Display stand:/, c => ({ rule: "Display stand", who: "a keyholder", ends: c.state.fx?.on?.display?.until ? inTime(c.state.fx.on.display.until, c.now) : "when it is switched off" })],
     [/^Shackles:/, piece("shackles", "Moves count for an hour, so one comes back as the oldest runs out.")],
     [/^Spreader bar:/, piece("spreader", "A keyholder can send !pass for one move.")],
     [/^Isolation:/, piece("isolation", holders)],

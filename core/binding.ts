@@ -8,6 +8,7 @@
 
 import { allowanceNow, spend } from "./budget";
 import { allEffects, effectiveRestraints, sentLastHour } from "./events";
+import { fxOn, heldBy, isStrong, pieceMoved, stepped } from "./fx";
 import { releaseLock, Result } from "./lock";
 import { formatDuration } from "./text";
 import {
@@ -58,7 +59,11 @@ export function setRestraint(state: GagState, key: Restraint, on: boolean, now: 
     const partner = !on && !withPartner
         ? (state.pairs ?? []).filter(pair => pair.includes(key)).flat().find(other => other !== key && state.restraints[other])
         : undefined;
-    if (partner) return { ok: false, reason: `${RESTRAINT_NAMES[key]} only comes off together with ${RESTRAINT_NAMES[partner]}.` };
+    // a pair that pulls lets one go, at the other's cost
+    const pulls = !!partner && !!fxOn(state, "pull", now);
+    if (partner && !pulls) return { ok: false, reason: `${RESTRAINT_NAMES[key]} only comes off together with ${RESTRAINT_NAMES[partner]}.` };
+    const held = on ? undefined : heldBy(state, key, now);
+    if (held) return { ok: false, reason: held };
 
     const order = wornOrder(state);
     if (!on && state.layering) {
@@ -69,12 +74,14 @@ export function setRestraint(state: GagState, key: Restraint, on: boolean, now: 
         }
     }
 
-    const next: GagState = {
+    const changed: GagState = {
         ...state,
         restraints: { ...state.restraints, [key]: on },
         worn: on ? [...order, key] : order.filter(k => k !== key),
         anchor: key === "spreader" && !on ? undefined : state.anchor
     };
+    const moved = pieceMoved(changed, key, on, now);
+    const next = !pulls ? moved : isStrong(partner!) ? stepped(moved, partner!, 1) : tighten(moved, partner!, now);
     return { ok: true, value: !on && state.predicament ? tighten(next, PARTNER[key], now) : next };
 }
 

@@ -18,6 +18,8 @@ import { blindfolded, blindfoldEnds, claimDark, DARK_KEPT, isBlindfoldEffect, ke
 import { armsBound, effectiveRestraints, holderOnlyCollar, holdsCollar, pairedOwner, parseSchedule, pinnedTo, randomGags, tightenGag, worksBound,wornGag } from "./events";
 import { BED, CAPTURE_PIECES, dashCard, ESCAPE_CHANCE, ESCAPE_TRIES, isCaptured } from "./extras";
 import { plural } from "./format";
+import { FX_COMMANDS, isFxCommand, pathLeft } from "./fx";
+import { banLast, fxAct, fxAdds, struck as countKind } from "./fxAct";
 import { GAG_IDS, getGag, resolveLayers } from "./gags";
 import { collarSummary, commandHelp, contractCard, ContractTerms, EVERY_PERMISSION, keyholderHelp, logCard, menuCard, menuFor, oneLine, ownershipCard, profileSummary, rulesCard, statusCard, todayCard } from "./help";
 import { castVote, isLife, lifeAct, logOwner, noteTally, pinLine } from "./life";
@@ -285,6 +287,7 @@ const stricter = (key: "slowSeconds" | "wordLimit" | "ration" | "letters", highe
  * the holder's alone, so a new command stays shut until it is shown to only ever add something.
  */
 const ADD_ONLY: Partial<Record<CommandName, Check>> = {
+    ...Object.fromEntries(FX_COMMANDS.map(name => [name, ((state, { fx }, now) => fxAdds(state, name, fx ?? {}, now)) as Check])),
     zap: always, status: always, rules: always, emoji: state => !state.keyRules?.emoji, signoff: state => !state.keyRules?.signoff,
     help: always, log: always, month: always, board: always, tug: always, pet: always, scold: always, today: always, menu: always,
     // these only ever hold them longer or harder
@@ -700,6 +703,15 @@ function act(ctx: CommandContext): Outcome {
         return { state: r.state, reply: r.reply, ...r.refused ? { refused: true } : {}, ...r.private ? { private: r.private } : {} };
     };
     if (isLife(name)) return lifeRun();
+    if (isFxCommand(name)) {
+        const self = actor.kind === "self";
+        const { run, ...r } = fxAct(name, {
+            state, now, self, id: actor.kind === "keyholder" && !ctx.own ? actor.id : "self", perms: actor.kind === "keyholder" ? actor.perms : undefined,
+            holds: actor.kind === "keyholder" && !ctx.own && holdsCollar(state, actor.id), free: safewordWorks(state), holderOnly: config.holderOnly, args: command.fx ?? {}, place, rng: ctx.rng
+        });
+        const picked = run ? parseCommand(run) : null;
+        return picked?.ok ? { ...r, run: [picked.command] } : r;
+    }
 
     if (actor.kind === "self") {
         // your stop for toys works whatever else holds you
@@ -1060,7 +1072,10 @@ function act(ctx: CommandContext): Outcome {
             if (denied) return denied;
             if (!state.sass && !state.tax && !state.conduct) return refuse("Nothing is set for rudeness yet: use !sass, !tax or !conduct.");
             const struck = rudeStrike(state, now, ctx.rng, id, (state.collarStart ?? now) + collarCap, perms.toys);
-            return done(struck.state, struck.reply);
+            const banned = banLast(struck.state, now);
+            const counted = countKind(banned.state, "manners", now, ctx.rng, id);
+            // which word it was stays between them and their own screen
+            return done(counted.state, [struck.reply, banned.word ? "Their longest word is forbidden now." : "", ...counted.said].filter(Boolean).join(" "));
         }
         case "roulette": {
             const denied = need("restrain");
@@ -1083,7 +1098,9 @@ function act(ctx: CommandContext): Outcome {
             const denied = need("punish");
             if (denied) return denied;
             const struck = strike(state, now, ctx.rng, id, perms.toys, holdsCollar(state, id), (state.collarStart ?? now) + collarCap);
-            return struck.refused ? refuse(struck.reply) : done(struck.state, struck.reply);
+            if (struck.refused) return refuse(struck.reply);
+            const counted = countKind(struck.state, "manners", now, ctx.rng, id);
+            return done(counted.state, [struck.reply, ...counted.said].join(" "));
         }
         case "good": {
             const denied = need("punish");
@@ -1342,6 +1359,8 @@ function act(ctx: CommandContext): Outcome {
             }
             if (wearing) {
                 if (!level || level === (state.collarLevel ?? "leather")) return refuse(`Your collar is already on, until ${chatTime(state.collarUntil!)}.`);
+                const left = pathLeft(state, level, now);
+                if (left) return refuse(`A ${level} collar isn't earned yet: another ${formatDuration(Math.max(MINUTE, left))} in this one.`);
                 const collarProof = proofFor(state, level, ctx.own && wearing === id);
                 const collarRules = level === "custom" ? state.collarRules : undefined;
                 return dressed({ ...state, collarLevel: level, collarProof, collarRules }, `Your collar is ${level} now.`);
@@ -2067,7 +2086,10 @@ function act(ctx: CommandContext): Outcome {
                 return done(rewarded({ ...verdict.state, lock: { ...lock, remainingMs: left - removed, task: undefined } }),
                     `${half ? "A split verdict: half." : "Both approved."} ${formatDuration(removed)} off.`);
             }
-            if (name === "reject") return done({ ...state, lock: { ...lock, task: { ...task, done: false } } }, "Not approved. The task is open again.");
+            if (name === "reject") {
+                const counted = countKind({ ...state, lock: { ...lock, task: { ...task, done: false } } }, "tasks", now, ctx.rng, id);
+                return done(counted.state, ["Not approved. The task is open again.", ...counted.said].join(" "));
+            }
             const left = lock.remainingMs ?? 0;
             // finishing the timer takes the release permission, like any other way of doing it
             if (task.rewardMs >= left && perms.release) return letOut("Approved. That finished your timer: unlocked.", () => releaseLock(state, "keyholder", now));

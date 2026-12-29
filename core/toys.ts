@@ -176,7 +176,13 @@ export interface ToySignals {
     speaking?: ReadonlySet<string>;
     me?: string;
     typedAt?: number;
+    /** a keyholder's last message, and how many words it had */
+    words?: { at: number; n: number; };
 }
+
+/** three clicks and the lock, a fifth of a second a step: what a closing collar sounds like, as strengths */
+const CLOSING_TUNE = [0.5, 0, 0, 0.5, 0, 0, 0.5, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0];
+const WORD_MS = 400;
 
 /** How strong a toy is at this moment, from 0 to its strength. */
 export function toyLevel(toy: RunningToy, now: number, signals: ToySignals = {}): number {
@@ -195,6 +201,11 @@ export function toyLevel(toy: RunningToy, now: number, signals: ToySignals = {})
         case "mic": return signals.me && signals.speaking?.has(signals.me) ? top : 0;
         case "typing": return quiet < 1500 ? top : 0;
         case "still": return quiet >= 3000 ? top : 0;
+        case "words": {
+            const since = now - (signals.words?.at ?? Infinity);
+            return since >= 0 && since < (signals.words?.n ?? 0) * WORD_MS && since % WORD_MS < WORD_MS * 0.6 ? top : 0;
+        }
+        case "tune": return top * CLOSING_TUNE[Math.floor(age / 200) % CLOSING_TUNE.length];
     }
 }
 

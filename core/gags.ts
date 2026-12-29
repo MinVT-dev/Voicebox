@@ -336,8 +336,9 @@ export const GAGS: Gag[] = [
                 const pattern = new RegExp(swaps.map(([from]) => from.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "gi");
                 out = out.replace(pattern, found => {
                     if (!ctx.hit()) return found;
-                    const swap = swaps.find(([from]) => from.toLowerCase() === found.toLowerCase())!;
-                    return matchCase(swap[1], found);
+                    const swap = swaps.find(([from]) => from.toLowerCase() === found.toLowerCase());
+                    // a letter whose small form is written otherwise matches the pattern and no swap
+                    return swap ? matchCase(swap[1], found) : found;
                 });
             }
             return ctx.custom.fillers.length ? interject(out, ctx, ctx.custom.fillers, 0.25) : out;
@@ -399,8 +400,11 @@ export interface GarbleOptions {
     /** anti-cheat on, code blocks no longer exempt */
     strict?: boolean;
     mitts?: boolean;
-    /** only the first CORSET_WORDS words get out */
+    /** how often mitts miss a key, out of 1 */
+    typos?: number;
+    /** only the first CORSET_WORDS words get out, or as many as corsetWords says */
     corset?: boolean;
+    corsetWords?: number;
     /** no capitals, no exclamation marks */
     meek?: boolean;
     noEmoji?: boolean;
@@ -436,8 +440,8 @@ const NEIGHBOURS: Record<string, string> = {
     z: "ax", x: "zcs", c: "xvd", v: "cbf", b: "vng", n: "bmh", m: "nj"
 };
 
-function mittTypos(text: string, rng: () => number): string {
-    return text.replace(/[a-z]/gi, ch => rng() < 0.15 ? matchCase(pick(NEIGHBOURS[ch.toLowerCase()].split(""), { rng } as GagContext), ch) : ch);
+function mittTypos(text: string, rng: () => number, chance = 0.15): string {
+    return text.replace(/[a-z]/gi, ch => rng() < chance ? matchCase(pick(NEIGHBOURS[ch.toLowerCase()].split(""), { rng } as GagContext), ch) : ch);
 }
 
 /** Custom emoji that stand for a single letter can spell a sentence straight past a gag. */
@@ -448,7 +452,7 @@ export function isLetterEmoji(name: string): boolean {
 
 export function garble(input: string, options: GarbleOptions): string {
     let text = options.noEmoji ? withoutEmoji(input) : input;
-    const kept = options.corset ? new RegExp(`^(?:\\s*\\S+){0,${CORSET_WORDS}}`).exec(text)![0] : text;
+    const kept = options.corset ? new RegExp(`^(?:\\s*\\S+){0,${options.corsetWords ?? CORSET_WORDS}}`).exec(text)![0] : text;
     const cut = kept.length < text.trimEnd().length;
     if (cut) text = kept;
 
@@ -516,7 +520,7 @@ export function garble(input: string, options: GarbleOptions): string {
     for (const [at, , apply] of SEVERITY) {
         if (intensity >= at) segments = segments.map(s => s.protected ? s : { ...s, text: apply(s.text, ctx, intensity) });
     }
-    if (options.mitts) segments = segments.map(s => s.protected ? s : { ...s, text: mittTypos(s.text, rng) });
+    if (options.mitts) segments = segments.map(s => s.protected ? s : { ...s, text: mittTypos(s.text, rng, options.typos) });
     if (options.meek) segments = segments.map(s => s.protected ? s : { ...s, text: s.text.toLowerCase().replaceAll("!", "") });
 
     // the dots go on before the finishers, so they end up inside a spoiler or small text

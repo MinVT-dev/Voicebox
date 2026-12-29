@@ -32,6 +32,8 @@ import { codeIn, setEmergency, useEmergency } from "./core/emergency";
 import { effectiveRestraints, effectiveRules, holdsCollar, tickEvents, tickSchedule } from "./core/events";
 import { tickAnniversary } from "./core/extras";
 import { dress, plainText, setIconTheme, splitCard } from "./core/format";
+import { chained, fxOn, reached, voiced } from "./core/fx";
+import { calledFx, foughtFx, FxStep, keyClicks, pruneFx, saidFx, tickFx } from "./core/fxAct";
 import { allGags, getGag, resolveLayers } from "./core/gags";
 import { BOARD, statusCard, todayCard } from "./core/help";
 import { dueReminders, jointAnniversary } from "./core/life";
@@ -67,7 +69,7 @@ import { resetQueue } from "./phoneActions";
 import { clearRestraints, dmPartner, hasTalkKey, isExcluded, isKeyholderDm, jolt, restraintHooks, showCeremony, showPiece, showPraise, showWheel, startRestraints, stopRestraints, syncRestraints } from "./restraints";
 import { postOwn, postThroughGuard } from "./send";
 import { BLOCKER_SETTINGS, defaultGag, PROTOCOL_SETTINGS, saveKeyholderColours, saveKeyholderNames, saveMacros, savePresets, settings, settingsHooks, SURPRISE_SETTINGS } from "./settings";
-import { playSound } from "./sound";
+import { closeByClicks, playSound, turnKey } from "./sound";
 import { droppedAtLoad, getState, loadState, setState, stateHooks, subscribe } from "./state";
 import { dropHeld, holdBack } from "./thinkFirst";
 import { deviceStatus, stopPattern } from "./toyDevice";
@@ -126,8 +128,14 @@ export function notify(text: string, variant: "default" | "success" | "critical"
     sendAlert("Voicebox", text, "all");
 }
 
+/** what the plugin says about itself never comes from the collar */
+const OWN_TITLES = new Set(["What's new", "Addons", "Settings", "Safeword", "Started"]);
+
 export function alertUser(title: string, body: string) {
-    showNotification({ title: `Voicebox: ${title}`, body: title === "What's new" ? `V${VERSION} is on. Type !whatsnew in a chat to read what changed.` : plainText(body) });
+    const shown = title === "What's new" ? `V${VERSION} is on. Type !whatsnew in a chat to read what changed.` : plainText(body);
+    // a collar with a voice speaks on this screen only; alerts and addons get the plain words
+    const said = OWN_TITLES.has(title) ? { title, body: shown } : voiced(getState(), title, shown, Date.now());
+    showNotification({ title: `Voicebox: ${said.title}`, body: said.body });
     sendAlert(title, body, "important");
     // what an addon says about itself is not an event for the addons
     if (title !== "Addons") onAlert(title, body);
@@ -239,6 +247,24 @@ export function testAlert(): string {
 /** what stopped the last thing, for !why: kept until the next one, and never saved */
 let lastWhy: string[] | undefined;
 
+/** Keeps what an effect did and shows what it says, on this screen only. */
+function applyFx({ state, notices }: FxStep) {
+    if (state !== getState()) setState(state);
+    for (const { title, text, by, zap } of notices) {
+        alertUser(title, by && by !== "self" ? `${text} (${nameOf(by)})` : text);
+        if (zap) jolt();
+    }
+}
+
+/** The lock's own sound, after a key that turns longer for a longer lock when that is on. */
+function lockSound(state: GagState, end: "lock" | "unlock") {
+    if (!fxOn(state, "key", Date.now())) return playSound(end);
+    turnKey(state.lock ? keyClicks(state.lock.remainingMs) : 2, end);
+}
+
+/** Somebody said your name, or answered you. */
+export const calledBy = () => part("Effects", () => applyFx(calledFx(getState(), Date.now(), Math.random, keyholderIds())));
+
 /** Says that something was stopped, and offers to explain which rule it was. */
 export function blocked(reason: string, channelId?: string) {
     notify(reason, "critical");
@@ -251,6 +277,7 @@ export function blocked(reason: string, channelId?: string) {
         return whyLines(whyBlocked(reason, context), safe);
     });
     if (lastWhy) offerWhy(lastWhy);
+    part("Effects", () => applyFx(foughtFx(getState(), reason, Date.now(), Math.random)));
 }
 
 export const whyCard = (): string => lastWhy ? ["**Why that was blocked**", ...lastWhy.map(line => `- ${line}`)].join("\n") : "Nothing has been blocked since Voicebox started.";
@@ -476,6 +503,8 @@ export function lockBlocker(): string | null {
     return null;
 }
 
+/** the ways a piece comes off you by your own doing, each allowed by a keyholder beforehand */
+const OPENS = new Set(["struggle", "untie", "unbuckle"]);
 export const COLLAR_HELD = "Your collar: only your keyholders take things off you.";
 
 /** a command waiting for a second keyholder's yes: who asked, and when */
@@ -636,7 +665,7 @@ export function runCommand(command: Command, actor: Actor, place: Place, picture
     }
     // a number from the menu answers as its command would by itself
     if (outcome.run) {
-        return command.name === "menu" ? { ...runCommand(outcome.run[0], actor, place, picture), as: outcome.run[0].name }
+        return command.name === "menu" || command.name === "surprise" ? { ...runCommand(outcome.run[0], actor, place, picture), as: outcome.run[0].name }
             : runMacro(outcome.run, actor, place, picture);
     }
 
@@ -646,7 +675,7 @@ export function runCommand(command: Command, actor: Actor, place: Place, picture
     }
     // a struggle is the one way a piece comes off you under a collar, and only a keyholder allows it
     // (typed commands are judged where they run, when they're allowed to do more)
-    if (actor.kind === "self" && !(actor.typed && settings.store.ownCommands) && command.name !== "struggle" && before.collar && loosens(before, outcome.state))
+    if (actor.kind === "self" && !(actor.typed && settings.store.ownCommands) && !OPENS.has(command.name) && before.collar && loosens(before, outcome.state))
         return { state: before, reply: COLLAR_HELD, refused: true };
     if (outcome.state.restraints.ptt && !before.restraints.ptt && !hasTalkKey())
         return { state: before, reply: "A push-to-talk lock needs a push-to-talk key first (Voice settings).", refused: true };
@@ -701,7 +730,7 @@ export function runCommand(command: Command, actor: Actor, place: Place, picture
     }
     if (outcome.review) outcome.reply = decideReview(outcome.review.n, outcome.review.ok);
     if (outcome.escapeAttempt) penalize("ungag");
-    if (!!before.lock !== !!outcome.state.lock) playSound(outcome.state.lock ? "lock" : "unlock");
+    if (!!before.lock !== !!outcome.state.lock) outcome.state.lock ? lockSound(outcome.state, "lock") : lockSound(before, "unlock");
     if (outcome.taskDone) {
         const dm = ChannelStore.getDMFromUserId(outcome.taskDone);
         if (dm) reply(dm, "[Voicebox] I've done the task. Send !approve or !reject.");
@@ -747,7 +776,7 @@ export function startSelfLock(lock: SelfLock, place: Place): string | null {
 
     const worn = changeRestraints(state, restraints.map(key => [key, true]), Date.now()).state;
     setState({ ...worn, lock: result.value });
-    playSound("lock");
+    lockSound(getState(), "lock");
     notify(`Locked (${lock.level}). ${result.value.noSafeword ? "Your safeword is off." : "/safeword releases you."}`, "success");
     return null;
 }
@@ -1147,7 +1176,9 @@ export function countMessage(place: Place, now: number, length = 0) {
     const state = getState();
     const base = activeGag(state, place, now)?.lock?.rules ?? rules();
     const { state: next, barked } = recordSend(state, effectiveRules(state, base, now).ration ?? 0, now, place.channelId, length);
-    setState(next);
+    // a new chat is one more on a collar's leash; a keyholder's DM is never counted
+    const counted = place.keyholderDm || listsPlace(splitList(settings.store.excludedPlaces), place) ? next : reached(next, place.channelId, now);
+    setState(counted);
     if (barked) {
         playSound("bark");
         notify("Bark collar: your gag tightened.", "critical");
@@ -1162,6 +1193,7 @@ const isAnythingActive = () => !!getState().lock || getState().soft.length > 0 |
  */
 function asSpoken(content: string, place: Place, now: number) {
     if (/^\s*[!/]/.test(content) || listsPlace([...splitList(settings.store.excludedPlaces), ...getState().lock?.excluded ?? []], place)) return;
+    part("Effects", () => applyFx(saidFx(getState(), content, now, Math.random, keyholderIds())));
     const { petType } = getState();
     if (petType) playSound(PET_KINDS[petType].sound);
     if (!mysteryBroken(getState(), content)) return;
@@ -1169,6 +1201,18 @@ function asSpoken(content: string, place: Place, now: number) {
     setState(state);
     penalize("mystery");
     notify(told ?? "You broke the mystery rule.", "critical");
+}
+
+/** With collar and cuffs joined, the first press only gets your hand there. */
+const PRESS_MS = 5000;
+let pressed: { channelId: string; at: number; } | undefined;
+function pressTwice(channelId: string, content: string, now: number): boolean {
+    const state = getState();
+    if (/^\s*[!/]/.test(content) || listsPlace([...splitList(settings.store.excludedPlaces), ...state.lock?.excluded ?? []], placeOf(channelId))
+        || !chained(state, effectiveRestraints(state, now), now)) return false;
+    const again = pressed?.channelId === channelId && now - pressed.at <= PRESS_MS;
+    pressed = again ? undefined : { channelId, at: now };
+    return !again;
 }
 
 /** Shared by the send and edit hooks. Returns { cancel: true } to stop the message. */
@@ -1190,6 +1234,11 @@ function handleTyped(channelId: string, message: { content: string; }, extra: Pa
         if (marks.has(channelId, original, now)) return;
         if (!extra.isEdit && engineHooks.ownCommand(channelId, original)) return { cancel: true };
 
+        if (!extra.isEdit && pressTwice(channelId, original, now)) {
+            playSound("clink");
+            notify("Joined cuffs: press send again to get it out.");
+            return { cancel: true };
+        }
         const decision = processMessage({ place: placeOf(channelId), content: original, now, ...extra });
         if (decision.action === "block") {
             playSound("denied");
@@ -1327,6 +1376,8 @@ function tickMySide(now: number) {
         setState(left.state);
         settings.store.excludedPlaces = splitList(settings.store.excludedPlaces).filter(place => !left.expired.includes(place)).join(", ");
     }
+    const mine = pruneFx(getState(), id => id in settings.store.keyholders);
+    if (mine !== getState()) setState(mine);
     // a riddle goes with the lock it was for, and with the keyholder who set it
     const { riddle, lock } = getState();
     if (riddle && (!lock || !(riddle.by in settings.store.keyholders))) setState({ ...getState(), riddle: undefined });
@@ -1433,6 +1484,7 @@ function tickBeat() {
         if (conducted.state !== getState()) setState(conducted.state);
         conducted.events.forEach(event => alertUser(/dare/i.test(event) ? "Dare" : "Curse", event));
     });
+    part("Effects", () => applyFx(tickFx(getState(), now, Math.random, keyholderIds())));
     part("Races", () => {
         const raced = tickRace(getState(), now);
         if (raced.state !== getState()) setState(raced.state);
@@ -1603,6 +1655,18 @@ function playPutOn(previous: GagState, next: GagState) {
     playSound(SOUND_OF[went.move]);
 }
 
+/** A collar that reacts moves for an order, a strike, a pull and a task done. */
+function react(previous: GagState, next: GagState) {
+    if (!next.collar || next.collar !== previous.collar || !fxOn(next, "react", Date.now()) || !settings.store.collarMotion || screenShared()) return;
+    const strikes = (state: GagState) => (state.lock?.strikes ?? 0) + (state.conduct?.strikes ?? 0);
+    const move = strikes(next) > strikes(previous) ? "shake"
+        : next.call !== previous.call && next.call?.kind === "pull" ? "cinch"
+            : (next.orders?.length ?? 0) > (previous.orders?.length ?? 0) ? "clasp"
+                : next.lock?.task?.done && !previous.lock?.task?.done ? "buckle" : undefined;
+    const image = move && collarImage(next, { stamp: Date.now() });
+    if (move && image) showPiece(image, move, 0);
+}
+
 export async function startEngine() {
     running = true;
     lastTick = Date.now();
@@ -1673,23 +1737,28 @@ export async function startEngine() {
             || next.collarMode !== previous.collarMode || next.collarTight !== previous.collarTight || next.presentDue !== previous.presentDue
             || next.ownColour !== previous.ownColour || next.collarRules !== previous.collarRules || next.noise !== previous.noise
             || next.meter !== previous.meter || next.toys !== previous.toys || next.click !== previous.click
+            || next.fx !== previous.fx || next.collarFx !== previous.collarFx
             || next.toyMeter !== previous.toyMeter || next.clickStreak !== previous.clickStreak)
             syncRestraints();
         if (next.collarCo !== previous.collarCo || next.collarCo2 !== previous.collarCo2) syncRestraints();
         if (next.petName !== previous.petName || next.statusText !== previous.statusText || next.collar !== previous.collar
             || next.collarCo !== previous.collarCo || next.collarCo2 !== previous.collarCo2 || next.presence !== previous.presence || next.bioText !== previous.bioText || !!next.lock !== !!previous.lock
-            || next.owned !== previous.owned) syncIdentity();
+            || next.owned !== previous.owned || next.fx?.on?.display !== previous.fx?.on?.display) syncIdentity();
         if (next.restraints !== previous.restraints) {
             const count = (r: typeof next.restraints) => Object.values(r).filter(Boolean).length;
             const change = count(next.restraints) - count(previous.restraints);
             if (change) playSound(change > 0 ? "buckle" : "unbuckle");
         }
         part("Put-on animations", () => playPutOn(previous, next));
+        part("A collar that reacts", () => react(previous, next));
+        // a tighter collar closes a notch at a time
+        if (next.collar && next.collar === previous.collar && (next.collarTight ?? 0) > (previous.collarTight ?? 0) && fxOn(next, "clicks", Date.now()))
+            closeByClicks(1);
         const until = cornered(next, Date.now());
         if (until && until !== cornered(previous, Date.now())) playSound("corner");
         // a collar is felt when it goes on and when it comes off, however that happens
         if (next.collar !== previous.collar) {
-            if (next.collar) playSound("lock");
+            if (next.collar) fxOn(next, "clicks", Date.now()) ? closeByClicks(3) : playSound("lock");
             const mine = next.collar === UserStore.getCurrentUser()?.id;
             showPraise(!next.collar ? "⛓ Your collar came off" : mine ? "⛓ Your own collar is on" : `⛓ ${nameOf(next.collar)} put their collar on you`);
             if (next.collar && settings.store.collarMotion) showCeremony(collarImage(next, { fresh: new Set(["collar"]), stamp: Date.now() }));

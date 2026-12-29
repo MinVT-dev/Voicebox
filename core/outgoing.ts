@@ -9,6 +9,7 @@ import { parseCommand } from "./commands";
 import { careTail, napTail } from "./companion";
 import { nextNumber } from "./drills";
 import { chokerLevel, effectiveBlockers, effectiveRestraints, effectiveRules, holdOn, sentLastHour, speaksFreely, wornGag } from "./events";
+import { clumsied, droolTail, handled, learned, slippedWord, wornStrength } from "./fxText";
 import { CLEAR_WORD, garble, getGag, textRestraints } from "./gags";
 import { activeGag, listsPlace } from "./lock";
 import { tiredness } from "./mouth";
@@ -186,7 +187,10 @@ export function processOutgoing(state: GagState, message: OutgoingMessage, confi
         && !listsPlace([...config.excluded ?? [], ...state.lock?.excluded ?? []], place);
     const active = activeGag(state, place, now);
     // what goes on the end of it
-    const tail = open ? [tailFor(state, now, !!active), careTail(state.care, now, config.careDrainHours), napTail(state, now)].filter(Boolean).join(" ") : "";
+    const tail = open ? [
+        tailFor(state, now, !!active), careTail(state.care, now, config.careDrainHours), napTail(state, now),
+        active ? droolTail(state, content, active.gag.layers, now, effectiveRestraints(state, now).blankface) : ""
+    ].filter(Boolean).join(" ") : "";
     const fits = (text: string) => !!tail && [...text, ...tail].length < config.limit;
     // a running toy gets into your words, but only for your keyholders' eyes or where adults chose to be
     const toys = open && config.toyWords && !config.toysPaused && (place.keyholderDm || (config.toyWordsNsfw && place.nsfw))
@@ -201,8 +205,11 @@ export function processOutgoing(state: GagState, message: OutgoingMessage, confi
         const word = loose ? usedWord(withoutSeal(content).trim(), own.forbidden) : undefined;
         if (word && own.forbiddenAction === "block") return { action: "block", reason: `"${word}" is a forbidden word.`, penalty: "forbidden" };
         const forbidden = word ? { forbidden: true } : {};
-        const buzzed = buzz(content);
-        const said = buzzed.length <= config.limit ? buzzed : content;
+        // hands and a sore mouth get into words no gag is on
+        const spoken = loose && state.fx ? clumsied(state, handled(state, content, effectiveRestraints(state, now), now, open ? message.lastSentAt : undefined), now) : content;
+        const typed = spoken.length <= config.limit ? spoken : content;
+        const buzzed = buzz(typed);
+        const said = buzzed.length <= config.limit ? buzzed : typed;
         if (fits(said)) return { action: "gag", content: `${said} ${tail}`, tagOnly: true, counted, ...forbidden };
         if (said !== content || word) return { action: "gag", content: said, tagOnly: true, counted, ...forbidden };
         return counted ? { action: "pass", content, counted } : pass;
@@ -304,14 +311,18 @@ export function processOutgoing(state: GagState, message: OutgoingMessage, confi
     const drone = worn.layers.some(id => !!getGag(id)?.lines);
     const clear = state.clearWords && !drone ? (message.isEdit || message.isTitle ? 0 : clearLeft(state, now)) : undefined;
     const clearUsed = clear ? Math.min(clear, body.match(CLEAR_WORD)?.length ?? 0) : 0;
+    // which word slips through is picked from what was typed, before anything else gets to it
+    const slipped = message.isEdit || message.isTitle ? [] : slippedWord(state, body, now);
+    if (state.fx && !message.isTitle) body = learned(state, handled(state, body, restraints, now, message.isEdit ? undefined : message.lastSentAt), now);
     let gagged = body && (garble(applySwaps(body, swaps), {
         layers: worn.layers,
         intensity: worn.intensity,
         strict: !!active.lock,
         ...textRestraints(restraints),
+        ...wornStrength(state, now),
         droneLines: state.droneLines,
         letterRules: state.gagRules,
-        keep: [...config.keep ?? [], ...state.keep ?? []],
+        keep: [...config.keep ?? [], ...state.keep ?? [], ...slipped],
         clear,
         ...config.speech,
         tired: config.tires ? tiredness(state.sent, now) : 0,

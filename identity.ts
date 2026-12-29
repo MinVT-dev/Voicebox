@@ -12,6 +12,7 @@ import { Logger } from "@utils/Logger";
 import { ChannelStore, GuildMemberStore, RestAPI, UserStore } from "@webpack/common";
 
 import { effectiveBlockers } from "./core/events";
+import { fxOn } from "./core/fx";
 import { boardText } from "./core/help";
 import { splitList } from "./core/text";
 import { internalRequest } from "./guard";
@@ -36,6 +37,8 @@ let lastStatus = 0;
 let lastBio = 0;
 /** the bio last sent, so it isn't sent again on every sync */
 let sentBio: string | undefined;
+/** how you looked when the display stand went on: a change by hand is put back. Never saved, so a restart looks again */
+let posed: { status: any; presence?: string; } | undefined;
 /** what was last asked for per server, so a change that doesn't take isn't repeated at once */
 const asked = new Map<string, { nick: string; at: number; }>();
 
@@ -49,6 +52,7 @@ export function stopIdentity() {
     nameTimer = statusTimer = bioTimer = undefined;
     lastName = lastStatus = lastBio = 0;
     sentBio = undefined;
+    posed = undefined;
     boardTimers.forEach(clearTimeout);
     boardTimers.clear();
 }
@@ -73,6 +77,27 @@ async function syncPresence() {
     }
     await OnlineStatus.updateSetting(presenceBefore!);
     setState({ ...getState(), presenceBefore: undefined });
+}
+
+/** On a display stand your status stays as it was. One a keyholder keeps for you is looked after elsewhere. */
+async function holdPose() {
+    const state = getState();
+    if (!fxOn(state, "display", Date.now())) {
+        posed = undefined;
+        return;
+    }
+    const status = CustomStatus?.getSetting(), presence = OnlineStatus?.getSetting();
+    if (!posed) {
+        posed = { status, presence };
+        return;
+    }
+    if (OnlineStatus && !state.presence && !state.presenceBefore && posed.presence && presence !== posed.presence) await OnlineStatus.updateSetting(posed.presence);
+    const over = Number(posed.status?.expiresAtMs ?? 0);
+    // one that ran out by itself is let go
+    if (over && over <= Date.now()) posed.status = status;
+    if (!CustomStatus || wantedStatus() !== undefined || state.statusBefore || (status?.text ?? "") === (posed.status?.text ?? "")) return;
+    lastStatus = Date.now();
+    await CustomStatus.updateSetting(posed.status ?? undefined);
 }
 
 /** "About me". Yours is read first, and without it nothing is changed. */
@@ -199,6 +224,7 @@ async function syncStatus() {
     statusTimer = undefined;
     try {
         await syncPresence();
+        await holdPose();
     } catch (error) {
         logger.error("Could not sync your online status", error);
     }

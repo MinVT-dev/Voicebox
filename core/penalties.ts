@@ -5,6 +5,8 @@
  */
 
 import { effectiveRestraints, randomGags } from "./events";
+import { fxOn } from "./fx";
+import { fitted, strikeKindOf,struck } from "./fxAct";
 import { addEvent, adjustTime, Result } from "./lock";
 import { formatDuration } from "./text";
 import { dropPenaltyToys, isRunningToy, startToy } from "./toys";
@@ -324,7 +326,7 @@ export function addPenalty(state: GagState, kind: PenaltyKind, now: number, rng:
 
     const strikes = lock.strikes + weight;
     const lengthMs = Math.max(1, rules.effectMin ?? 5) * MINUTE;
-    const punishments = [...chosen, ...Array.from({ length: weight }, (_, i) => punishmentsFor(rules, lock.strikes + i + 1, rng)).flat()];
+    const punishments = [...chosen, ...chosen.length ? [] : fitted(state, kind, now), ...Array.from({ length: weight }, (_, i) => punishmentsFor(rules, lock.strikes + i + 1, rng)).flat()];
     const effects = punishments.filter(isWorn).reduce((all, p) => stack(all, makeEffect(p, now + lengthMs, rng), now), lock.effects);
 
     const summary = [
@@ -348,17 +350,20 @@ export function addPenalty(state: GagState, kind: PenaltyKind, now: number, rng:
         // a strike empties the obedience ring
         obedience: state.obedience && { ...state.obedience, doneMs: 0 }
     };
-    const by =state.collar ?? (lock.startedBy !== "self" ? lock.startedBy : undefined);
+    const by = state.collar ?? (lock.startedBy !== "self" ? lock.startedBy : undefined);
     let after = punishments.filter(isDrill).reduce((all, p) => drill(all, p, now, by), next);
     after = punishments.filter(isRunningToy).reduce((all, p) => penaltyToy(all, p, lengthMs, by, now), after);
     // every strike costs a shrinking vocabulary one word, the one that puts it on included
     if (effectiveRestraints(after, now).vocabulary) after = loseWord(after);
+    const counted = struck(after, strikeKindOf(kind), now, rng, by);
+    after = counted.state;
     let jarred = fillJar(after, now);
     if (weight > 1) {
         const second = fillJar(jarred.state, now);
         jarred = { state: second.state, full: jarred.full || second.full };
     }
-    const doubled = weight > 1 ? `${summary} Overtime: it counts double.` : summary;
+    const more = counted.said.length ? `${summary} ${counted.said.join(", ").replace(/^./, c => c.toUpperCase())}.` : summary;
+    const doubled = weight > 1 ? `${more} Overtime: it counts double.` : more;
     const told = jarred.full ? `${doubled} The penalty jar is full: corner time and gear.` : doubled;
     return { state: addEvent(jarred.state, told, now), applied: true, appliedMs, summary: told };
 }
@@ -372,7 +377,9 @@ export function workOff(state: GagState, now: number): Result<{ state: GagState;
     const removedMs = Math.min(lock.work.rewardMs, lock.penaltyMs - lock.workedMs, lock.remainingMs);
     if (removedMs <= 0) return { ok: false, reason: "There's no penalty time left to work off." };
 
-    const next = { ...state, lock: { ...lock, remainingMs: lock.remainingMs - removedMs, workedMs: lock.workedMs + removedMs } };
+    // where strikes are marked on the collar, a finished round takes one off
+    const strikes = fxOn(state, "notches", now) ? Math.max(0, lock.strikes - 1) : lock.strikes;
+    const next = { ...state, lock: { ...lock, strikes, remainingMs: lock.remainingMs - removedMs, workedMs: lock.workedMs + removedMs } };
     return { ok: true, value: { state: addEvent(next, `Worked off ${formatDuration(removedMs)}.`, now), removedMs } };
 }
 
@@ -393,7 +400,8 @@ export function forgive(state: GagState, ms: number | undefined, now: number): R
             strikes: 0,
             counts: {},
             effects: lock.effects.filter(e => e.source !== "penalty")
-        }
+        },
+        ...state.fx ? { fx: { ...state.fx, kinds: state.fx.kinds && { ...state.fx.kinds, count: {} }, card: state.fx.card && { ...state.fx.card, stamps: 0 } } } : {}
     };
     return { ok: true, value: { state: addEvent(dropPenaltyToys(next), "Your keyholder forgave you.", now), removedMs } };
 }

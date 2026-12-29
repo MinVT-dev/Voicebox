@@ -14,6 +14,7 @@ import { drainSass, sassBar } from "./conduct";
 import { allEffects, chokerLevel,effectiveRestraints, effectiveRules, pinnedTo, sentLastHour, wornGag } from "./events";
 import { anniversaryLine, bedLine } from "./extras";
 import { bar, bullets, ICON, meter, plural, quote, section, small, spoiler } from "./format";
+import { fxLines } from "./fxAct";
 import { allGags, GAGS, getGag, MYSTERY } from "./gags";
 import { casualGags, cornered, describeEnd, safewordWorks, shareUntold, softGagFor, timeUntold } from "./lock";
 import { cleanTitle } from "./looks";
@@ -44,6 +45,22 @@ const needsNote = (allow: Allow) => allow.needs?.length ? `needs ${allow.needs.m
 const group = (...keys: Restraint[]) => keys.join(", ");
 
 const TOPICS: Record<HelpTopic, { title: string; blurb: string; lines: Line[]; }> = {
+    effects: {
+        title: "Effects", blurb: "strength, surprises, steps, strikes",
+        lines: [
+            [() => true, "`!fx` shows what is on; `!fx off` clears it. Your own numbers can go after any of these:"],
+            [any("restrain"), "`!fx strain`, `numb 30m`, `chains`, `steps`, `hood closed`, `ringing 1m`, `joined`, `pull`, `display 1h`, `memory 5`, `tangled 30s 5m`, `order`"],
+            [any("adjust"), "`!fx slip 10m` (`!straighten`), `dust 30m`, `fog`, `back 3h`, `typing`, `attention`, `dial 1h`, `gagslip 10%` (`!pushin`)"],
+            [any("gag"), "`!fx drool`, `clumsy 1h 5m`, `learn 5`, `bite 5s`; `!pump 2 10m` an inflatable gag"],
+            [any("punish"), "`!fx fight 10 corner 5m`, `fitting`; `!strikes on` by kind, `!strikes speech 1: whisper; 3: corner`; `!strikecard 10 corner 10m`"],
+            [any("adjust"), "`!strength all 7` (or up, down), or one: `!strength blindfold 8`"],
+            [any("punish", "restrain", "gag"), "`!plan cuffs 5m-40m for 2m-10m warn`; or 10%, grow 2%, called 10%, word please; hint, anyone. `!plan` lists"],
+            [any("restrain"), "`!knots cuffs 4`, `!buckles hood 3 2m`, `!fitcheck corset`"],
+            [any("rules"), "`!rare 1000 some words`; `!velvet here not before chores` (or off)"],
+            [() => true, "`!suggest` three that suit them now, `!surprise` picks one"],
+            [any("rules", "restrain"), "A collar's: `!fx leash short`, `react`, `voice soft`, `notches`; `!path 7d 30d`, `!notch 2 meek`; also `!fx clicks`, `number 417`, `key`, `patterns`"]
+        ]
+    },
     scenes: {
         title: "Scenes and rituals", blurb: "scenes, rank, rituals, asking",
         lines: [
@@ -334,7 +351,13 @@ const OWN_TOYS = side([
     "Nothing shows, sounds or moves while your screen is shared, or in excluded places"
 ]);
 
-const OWN_SIDE: Partial<Record<HelpTopic, string>> = { collar: OWN_COLLAR, bond: OWN_BOND, toys: OWN_TOYS };
+const OWN_EFFECTS = side([
+    "`!untie` shows a knot's task, `!untie 12` answers it; `!unbuckle hood` opens a buckle",
+    "`!fits loose` (good, tight) answers a fit check; `!odds light` (even, strong) picks your surprises",
+    "`!pattern wave` guesses a toy's pattern; wipe dust off with the mouse"
+]);
+
+const OWN_SIDE: Partial<Record<HelpTopic, string>> = { effects: OWN_EFFECTS, collar: OWN_COLLAR, bond: OWN_BOND, toys: OWN_TOYS };
 
 /** the commands on your first help page */
 const FIRST_PAGE = 8;
@@ -620,6 +643,7 @@ export function statusCard(state: GagState, place: Place, now: number, base: Rul
     if (level !== undefined) add("fun", `**Attention** ${level}% ${bar(Math.ceil(level / 20), 5)}`);
     if (state.care) careLines(state.care, now, looks.careHours).forEach(line => add("fun", line));
     if (state.nap && now < state.nap.until) add("fun", `**Napping** until ${chatTime(state.nap.until)}`);
+    fxLines(state, now).forEach(line => add("fun", line));
     const toys = describeToys(state, now);
     if (toys) add("fun", `**Toys** ${toys}`);
     if (state.toyMeter) add("fun", `**Tease meter** ${teasePercent(state)}% ${bar(Math.ceil(teasePercent(state) / 20), 5)}`);

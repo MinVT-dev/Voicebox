@@ -2,6 +2,40 @@
 
 Newest first. What the plugin does today is in the [README](README.md).
 
+## V10.6
+
+Everything here starts switched off, needs the permission named in `!help effects`, stays on your own screen or in
+messages you send yourself, and ends with a release or your safeword. Numbers and times have no highest value; only
+percentages and the strength from 1 to 10 do. Calm mode leaves out what shakes, flashes or makes a sound.
+
+- **Effects:** `!fx name` switches one on, `!fx name off` ends it, and `!fx` alone lists them.
+  - Wearing: `strain`, `fight` (a bar that fills as you struggle), `numb`, `chains`, `steps`, `slip`, `dust`, `fog`,
+    `hood open/eyes/closed`, `ringing`, `joined` (send takes two presses), `pull`, `display`, `number`, `memory`,
+    `tangled` and `order`.
+  - Gags: `gagslip`, `drool`, `clumsy`, `learn` and `bite`.
+  - Collar: `react`, `leash`, `voice soft/strict/playful/cold`, `clicks` and `notches`.
+  - Sound and toys: `key` and `patterns`.
+- **Plans:** `!plan corner 5m-40m for 2m-10m` lets something happen at a random moment for a random length. It can also go
+  by chance per message (`10%`), a chance that grows (`grow 2%`), a mention (`called 10%`) or a secret word (`word
+  please`), with `warn` or `hint` before it and `anyone` to sign it with a random keyholder's name. You choose the odds:
+  `!odds light`, `even` or `strong`. `!rare 1000 words` is a message that almost never comes.
+- **Strength:** `!strength 7`, `up` or `down`, for everything or one effect. `!fx back` makes it stronger after a break,
+  `!fx typing` lets it follow how fast you type, `!fx attention` ties it to the attention bar, and `!fx dial 2h` only lets
+  it go up. Keyholders who run Voicebox see arrows when they point at your messages.
+- **Pieces:** `!knots cuffs 4` (a small task for each), `!buckles hood 3 2m`, `!fitcheck hood`, and `!velvet here not before
+  your chores` to rope a channel off. You answer with `!untie`, `!unbuckle` and `!fits`.
+- **Strikes:** `!strikes on` counts them by kind (speech, manners, movement, tasks), each with a ladder of its own;
+  `!strikecard 10 corner 10m` punches a hole for each; `!fx fitting` picks a penalty that suits what was done.
+- **Gags:** `!pump 2 10m` pumps an inflatable gag that leaks again, with a gauge on your screen; `!pushin` for one that
+  slipped.
+- **Collar:** `!path 7d 30d` earns steel and then custom, `!notch 2 meek` ties a rule to a notch. New designs: posture,
+  O-ring, tech, maid, cat, corset, harness, band and fur.
+- **For keyholders:** `!surprise` picks something that fits, `!suggest` names three. Both are in the menu on a wearer's
+  message too.
+- **Toys:** the patterns `words` (a pulse for each word a keyholder writes) and `tune`, and `!pattern wave` to guess one.
+- **Fixed:** a custom gag no longer stumbles over letters whose small form is written differently, like İ, and a sack from a weekend outfit counts as the
+  hood, mitts and muffled ears it stands for.
+
 ## V10.5
 
 - **Safeword and collar owners:** an owner of your collar can now switch your safeword on at any time with

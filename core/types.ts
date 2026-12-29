@@ -7,6 +7,7 @@
 // Everything under core/ is plain TypeScript with no Discord or Vencord imports, so the rules
 // that decide what gets gagged, locked or released can be tested outside a running client.
 
+import type { CollarFx, Fx } from "./fx";
 import type { Life } from "./life";
 
 export const MINUTE = 60_000;
@@ -43,7 +44,7 @@ export interface GagSetup {
     daily?: boolean;
 }
 
-export const VERSION = "10.5";
+export const VERSION = "10.6";
 
 /** a timer is a countdown to somewhere: this long from now is as far as one reaches, which is no limit at all */
 export const LONGEST_MS = 100 * 365 * DAY;
@@ -266,7 +267,8 @@ export const MUZZLE_LEVEL = 10;
 /** how long covered pictures can be shown at a time */
 export const SHOW_MS = 5 * 60_000;
 export const SHOW_MAX_MS = 60 * 60_000;
-export const COLLAR_STYLES = ["velvet", "ribbon", "spiked", "chain", "gold", "crystal", "heart", "rope", "lace", "pearl", "padded", "studded", "vine", "neon"] as const;
+export const COLLAR_STYLES = ["velvet", "ribbon", "spiked", "chain", "gold", "crystal", "heart", "rope", "lace", "pearl", "padded", "studded", "vine", "neon",
+    "posture", "oring", "tech", "maid", "cat", "corset", "harness", "band", "fur"] as const;
 export type CollarStyle = typeof COLLAR_STYLES[number];
 /** what your drawn gear is made of */
 export const MATERIALS = ["plain", "leather", "rubber", "rope", "velvet", "lace"] as const;
@@ -395,7 +397,7 @@ export type RunningToyName = typeof RUNNING_TOYS[number];
 /** the clicker is a single call that wants an answer */
 export const TOY_NAMES = [...RUNNING_TOYS, "clicker"] as const;
 export type ToyName = typeof TOY_NAMES[number];
-export const TOY_PATTERNS = ["steady", "pulse", "wave", "tease", "random", "voice", "mic", "typing", "still"] as const;
+export const TOY_PATTERNS = ["steady", "pulse", "wave", "tease", "random", "voice", "mic", "typing", "still", "words", "tune"] as const;
 export type ToyPattern = typeof TOY_PATTERNS[number];
 export const TOY_SOUNDS = ["buzz", "smack", "click", "chime", "purr", "none"] as const;
 export type ToySound = typeof TOY_SOUNDS[number];
@@ -440,7 +442,7 @@ export interface ToyMeter { full: "stop" | Punishment; by: string; fill: number;
 export interface ToySurprise { everyMs: number; hours?: string; by: string; next: number; }
 export interface ToyMark { kind: "paddle" | "candle"; at: number; }
 
-export const HELP_TOPICS = ["gags", "locks", "wear", "outfits", "senses", "speech", "move", "rules", "punish", "collar", "bond", "pets", "toys", "keys", "life", "scenes"] as const;
+export const HELP_TOPICS = ["gags", "locks", "wear", "outfits", "senses", "speech", "move", "rules", "punish", "collar", "bond", "pets", "toys", "keys", "life", "scenes", "effects"] as const;
 export type HelpTopic = typeof HELP_TOPICS[number];
 export type Padlock = "timer" | "keyholder" | "both" | "mystery" | typeof SPECIAL_PADLOCKS[number];
 
@@ -897,6 +899,10 @@ export interface GagState {
     riddle?: { question: string; answer: string; ms: number; by: string; tries: number; };
     /** round 19: owners' tools, pet life, small games */
     life?: Life;
+    /** round 27: effects a keyholder switches on, and what they remember. Goes with a release */
+    fx?: Fx;
+    /** those that belong to the collar and stay on with it */
+    collarFx?: CollarFx;
     /** how often you use each of your commands, for your help's first page */
     usage?: Record<string, number>;
     /** the version whose "what's new" you were last shown */
@@ -1060,7 +1066,8 @@ export const noCollar = () => ({
     owned: undefined,
     collarProof: undefined,
     renewal: undefined,
-    collarRules: undefined
+    collarRules: undefined,
+    collarFx: undefined
 });
 
 /** The collar and its things as they are, so a lock ending can leave them on. */
@@ -1083,6 +1090,7 @@ export const noToys = () => ({
 /** Everything a release takes off. */
 export const unbound = () => ({
     ...noToys(),
+    fx: undefined,
     // nothing a keyholder set up to run later survives a release
     queued: undefined,
     riddle: undefined,

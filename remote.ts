@@ -26,7 +26,7 @@ import { raceWon } from "./core/play";
 import { splitList } from "./core/text";
 import { answerClick, clickDue, stopAllToys } from "./core/toys";
 import { DAY, Place } from "./core/types";
-import { alertUser, awaitConfirm, bindOriginal, codedSafeword, confirmPending, engineHooks, nameOf, notify, outgoingConfig, placeOf, pullTo, reply, runCommand, safeword, safewordAvailable, safewordResult } from "./engine";
+import { alertUser, awaitConfirm, bindOriginal, calledBy, codedSafeword, confirmPending, engineHooks, nameOf, notify, outgoingConfig, placeOf, pullTo, reply, runCommand, safeword, safewordAvailable, safewordResult } from "./engine";
 import { internalMarks, marks, sawEdit, sawNonce } from "./guard";
 import { hotkeyHooks } from "./hotkeys";
 import { updateBoard } from "./identity";
@@ -39,6 +39,7 @@ import { saveHeldCollars, saveWearers, settings } from "./settings";
 import { playJingle, playSound } from "./sound";
 import { getState, setState } from "./state";
 import { stopPattern } from "./toyDevice";
+import { hearWords } from "./toys";
 import { redrawCollars } from "./ui/collar";
 
 interface RawMessage {
@@ -462,6 +463,8 @@ function onKeyholderMessage(message: RawMessage, userId: string) {
     // being written to earns a few answers
     if (forMe && effectiveRestraints(getState(), Date.now()).spoken) setState(spokenTo(getState(), message.channel_id));
     const parsed = parseCommand(menuAnswer(message) ?? message.content ?? "");
+    // a toy set to follow words pulses once for each of theirs
+    if (forMe && !parsed) hearWords(message.content ?? "");
     // their own jingle, if they picked one, in place of your holder's bell
     const jingle = getState().jingles?.[userId];
     if (forMe && jingle && settings.store.soundEffects) playJingle(jingle);
@@ -519,7 +522,7 @@ function onKeyholderMessage(message: RawMessage, userId: string) {
 }
 
 /** questions: answered in words even when quiet, and no alert */
-const ASKS = new Set(["status", "help", "log", "board", "today", "menu", "dash"]);
+const ASKS = new Set(["suggest", "status", "help", "log", "board", "today", "menu", "dash"]);
 
 /** Your own mistyped command, pointed out on your screen only. */
 function explainOwnTypo(channelId: string, content: string) {
@@ -535,6 +538,15 @@ function explainTypo(message: RawMessage) {
     if (!/^!\p{L}{2,20}$/u.test(head) || !isForMe(message, me)) return;
     const meant = closestCommand(head);
     if (meant) reply(message.channel_id, `I don't know that command. Did you mean !${meant}?`, { id: message.id, guildId: message.guild_id });
+}
+
+/** Your name in somebody's message: a mention, or the word itself. Places you left out don't count. */
+function namesMe(message: RawMessage, me: string): boolean {
+    if (listsPlace(splitList(settings.store.excludedPlaces), placeOf(message.channel_id))) return false;
+    if (message.mentions?.some(one => (typeof one === "string" ? one : one.id) === me)) return true;
+    const user = UserStore.getCurrentUser() as { username?: string; globalName?: string; };
+    const words = (message.content ?? "").toLowerCase().split(/[^\p{L}\p{N}_.]+/u);
+    return [user.username, user.globalName, getState().petName].some(name => name && words.includes(name.toLowerCase()));
 }
 
 export function onMessageCreate({ message, optimistic }: { message: RawMessage; optimistic?: boolean; }) {
@@ -557,6 +569,7 @@ export function onMessageCreate({ message, optimistic }: { message: RawMessage; 
         return;
     }
 
+    if (!isOwn && !message.author.bot && namesMe(message, me)) calledBy();
     if (isOwn) onOwnMessage(message);
     else hearLate(message.channel_id, message.id, message.author.id);
     // somebody new in the chat you're reading joins the name shuffle at once

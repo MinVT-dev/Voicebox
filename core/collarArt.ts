@@ -10,8 +10,9 @@
 
 import { effectiveRestraints, isSteel, pinnedTo } from "./events";
 import { petStage, STAGE_COLOURS } from "./extras";
+import { strikeMarks } from "./fx";
 import { buckleAt, DARK, line, lit, MATERIALS, metalRing, padlockShape, STITCH, stitches, strap, stud, tint, wire } from "./materials";
-import { DAY, Fit, GagState, GearPiece, MARK_EVERY_MS, MARK_MS, MILESTONE_DAYS, Restraints, TAG_FONTS } from "./types";
+import { DAY, Fit, GagState, GearPiece, HOUR, MARK_EVERY_MS, MARK_MS, MILESTONE_DAYS, MINUTE, Restraints, TAG_FONTS } from "./types";
 
 const LEATHER = "#7a2238";
 const BRASS = "#d4a017";
@@ -258,7 +259,71 @@ const links = (points: [number, number, number][]) => points.map(([x, y, turn], 
 }).join("");
 
 /** the band itself, by style. Radius shrinks as the collar tightens. */
-const BANDS: Record<string, (radius: number, colour: string, tight?: number) => string> = {
+const BANDS: Record<string, (radius: number, colour: string, tight?: number, clock?: string) => string> = {
+    /** tall and stiff, its lower edge curved out to hold the chin up */
+    posture: (r, colour, tight) => [
+        `<g transform="translate(0 2.5)">${stroke(r, "#000", 44, ' opacity="0.3"')}</g>`,
+        `<path d="M ${on(r + 14, 60).join(" ")} Q 120 ${r + 162} ${on(r + 14, 120).join(" ")} Z" fill="${tint(colour, -0.2)}" stroke="${tint(colour, -0.66)}" stroke-width="3"/>`,
+        stroke(r, tint(colour, -0.66), 42), stroke(r, colour, 37), stroke(r - 11, tint(colour, 0.45), 5, ' opacity="0.4"'), stroke(r, "url(#across)", 37),
+        marks(r, "#000", 34, "2 26", 0.35), stitches(arc(r + 15)), stitches(arc(r - 15)), buckle(r, tight)
+    ].join(""),
+    /** a thin band with one big ring in front */
+    oring: (r, colour) => [
+        band(r, colour, 11), ...[80, 100].map(angle => stud(on(r, angle))), metalRing(120, r + 126, 17, 6.5)
+    ].join(""),
+    /** panels, a status light, and a small screen with the lock's time */
+    tech: (r, colour, _, clock = "--") => {
+        const [x, y] = on(r, 66);
+        const [lx, ly] = on(r, 112);
+        return [
+            `<g transform="translate(0 2.5)">${stroke(r, "#000", 32, ' opacity="0.3"')}</g>`,
+            stroke(r, "#11161d", 32), stroke(r, "#2c3642", 27), marks(r, "#0b0f14", 27, "2 20", 0.9), stroke(r + 10, colour, 2.4), stroke(r - 10, "#6f8194", 1.6),
+            `<g transform="translate(${x} ${y}) rotate(-24)"><rect x="-19" y="-9.5" width="38" height="19" rx="3.5" fill="#04110d" stroke="#6f8194" stroke-width="1.8"/><text y="5" text-anchor="middle" font-family="Consolas, monospace" font-size="13" font-weight="bold" fill="#5dffb0">${clock}</text></g>`,
+            `<circle cx="${lx}" cy="${ly}" r="7" fill="${clock === "--" ? "#5dffb0" : "#ff4646"}" opacity="0.35"/><circle cx="${lx}" cy="${ly}" r="3.8" fill="${clock === "--" ? "#5dffb0" : "#ff4646"}" stroke="#04110d" stroke-width="1.2"/>`
+        ].join("");
+    },
+    /** a white frill along a band, and a bow in front */
+    maid: (r, colour) => [
+        ...Array.from({ length: 15 }, (_, i) => { const [x, y] = on(r + 8, 27 + i * 9); return `<ellipse cx="${x}" cy="${y}" rx="9" ry="7.5" transform="rotate(${27 + i * 9 - 90} ${x} ${y})" fill="#fff" stroke="#b9b4c4" stroke-width="1.6"/>`; }),
+        band(r - 3, colour, 14), stroke(r + 5, "#fff", 2.4, ' stroke-dasharray="3 5"'),
+        `<g transform="translate(120 ${r + 116}) scale(0.72)">`,
+        lit('path d="M 0 2 C -12 -20 -40 -16 -36 3 C -38 22 -12 16 0 4 Z"', "#fdfbff"), lit('path d="M 0 2 C 12 -20 40 -16 36 3 C 38 22 12 16 0 4 Z"', "#fdfbff"),
+        lit('rect x="-7" y="-7" width="14" height="17" rx="5"', colour, "round"), "</g>"
+    ].join(""),
+    /** a soft strap with one round bell */
+    cat: (r, colour) => [
+        band(r, colour, 17), stitches(arc(r - 5), "#fff", 1.4),
+        `<g transform="translate(120 ${r + 128})">`, lit('circle r="13"', "#f5c542", "round", 2.4),
+        '<path d="M -12 2 H 12" stroke="#7a5200" stroke-width="2.6"/><circle cy="6" r="2.6" fill="#4a3000"/><path d="M 0 7 V 12" stroke="#4a3000" stroke-width="2.2"/><circle cx="-4.5" cy="-5.5" r="2.6" fill="#fff" opacity="0.8"/></g>'
+    ].join(""),
+    /** tall, laced up the front: the tighter it is, the closer the two sides */
+    corset: (r, colour, tight = 0) => {
+        const half = 11 - tight * 2.6;
+        const rows = [-14, -5, 4, 13].map(row => [on(r + row, 90 + half), on(r + row, 90 - half)]);
+        return [
+            `<g transform="translate(0 2.5)">${stroke(r, "#000", 42, ' opacity="0.3"')}</g>`,
+            stroke(r, tint(colour, -0.66), 41), stroke(r, colour, 36), stroke(r, "url(#across)", 36), marks(r, tint(colour, -0.5), 34, "1.8 15", 0.6),
+            `<path d="M ${on(r - 18, 90 + half).join(" ")} L ${on(r + 18, 90 + half).join(" ")} L ${on(r + 18, 90 - half).join(" ")} L ${on(r - 18, 90 - half).join(" ")} Z" fill="#1a1014"/>`,
+            ...rows.slice(1).flatMap(([left, right], i) => [line(`M ${rows[i][0].join(" ")} L ${right.join(" ")}`, "#f6eadf", 2.2), line(`M ${rows[i][1].join(" ")} L ${left.join(" ")}`, "#f6eadf", 2.2)]),
+            ...rows.flat().map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2.6" fill="url(#metal)" stroke="${DARK}" stroke-width="1"/>`)
+        ].join("");
+    },
+    /** a band with straps running down from it */
+    harness: (r, colour, tight) => {
+        const straps = [58, 122].map(angle => { const [x, y] = on(r, angle); const end = angle < 90 ? x + 10 : x - 10; return line(`M ${x} ${y} L ${end} 242`, tint(colour, -0.66), 15) + line(`M ${x} ${y} L ${end} 242`, colour, 11); });
+        return [...straps, line(`M 120 ${r + 120} V 242`, tint(colour, -0.66), 15), line(`M 120 ${r + 120} V 242`, colour, 11),
+            band(r, colour, 21), stitches(arc(r + 7)), ...[58, 122].map(angle => { const [x, y] = on(r, angle); return metalRing(x, y, 8, 4); }), buckle(r, tight)].join("");
+    },
+    /** one smooth band, with no opening to be seen */
+    band: (r, colour) => [
+        `<g transform="translate(0 2.5)">${stroke(r, "#000", 24, ' opacity="0.3"')}</g>`,
+        stroke(r, tint(colour, -0.7), 23), stroke(r, colour, 19), stroke(r - 5, "#fff", 3.4, ' opacity="0.55"'), stroke(r + 5.5, "#000", 4, ' opacity="0.22"')
+    ].join(""),
+    /** thick and fluffy all the way round */
+    fur: (r, colour) => {
+        const tufts = (ring: number, size: number, fill: string, turn: number) => Array.from({ length: 21 }, (_, i) => { const [x, y] = on(ring + (i % 2 ? 2 : -2), 26 + turn + i * 6.2); return `<circle cx="${x}" cy="${y}" r="${size}" fill="${fill}"/>`; });
+        return [stroke(r, tint(colour, -0.6), 40, ' stroke-dasharray="0.1 9"'), ...tufts(r + 7, 9, tint(colour, -0.12), 0), ...tufts(r - 6, 9, colour, 3), ...tufts(r - 9, 4.5, tint(colour, 0.5), 1)].join("");
+    },
     /** a strap with stitching, studs and a buckle */
     leather: (r, colour, tight) => [
         band(r, colour, 27), stitches(arc(r + 9)), stitches(arc(r - 9)),
@@ -509,6 +574,25 @@ const GEAR_PARTS = new Set(["earmuffs", "blindfold", "gag", "hood", "jacket", "b
 
 const drawn = new Map<string, string>();
 
+/** the lock's time as a small screen has room for: its biggest unit only, so it isn't drawn again every second */
+function clockOf(state: GagState): string {
+    const { lock } = state;
+    if (!lock) return "--";
+    if (lock.remainingMs === null || lock.hiddenTimer) return "??";
+    const [ms, unit] = lock.remainingMs >= DAY ? [DAY, "d"] : lock.remainingMs >= HOUR ? [HOUR, "h"] : [MINUTE, "m"];
+    return `${Math.min(999, Math.ceil(lock.remainingMs / (ms as number)))}${unit}`;
+}
+
+/** a notch in the collar's lower edge for each strike; past twelve, the last one stands for the rest */
+function notched(strikes: number, radius: number): string {
+    if (!strikes) return "";
+    const drawn = Math.min(12, strikes);
+    return part("notches", ...Array.from({ length: drawn }, (_, i) => {
+        const [[ax, ay], [bx, by]] = [on(radius + 7, 38 + i * 9.4), on(radius + 17, 38 + i * 9.4)];
+        return line(`M ${ax} ${ay} L ${bx} ${by}`, "#14080b", 5) + line(`M ${ax} ${ay} L ${bx} ${by}`, "#ff5a5a", 2.4);
+    }));
+}
+
 /** The picture to lay over your avatar, or null when there's nothing to show. */
 export function collarImage(state: GagState, view: View = {}): string | null {
     const now = view.now ?? Date.now();
@@ -551,7 +635,8 @@ export function collarImage(state: GagState, view: View = {}): string | null {
         napping ? part("nap", NAPPING) : "",
         frame ? part(`frame-${frame}`, FRAMES[frame](motion)) : "",
         collared ? milestones(state) : "",
-        collared ? wrap("collar", part(look, BANDS[look](radius, colour, Math.min(3, state.collarTight ?? 0)))) : "",
+        collared ? wrap("collar", part(look, BANDS[look](radius, colour, Math.min(3, state.collarTight ?? 0), clockOf(state)))) : "",
+        collared ? notched(strikeMarks(state, now), radius) : "",
         collared && pinnedTo(state, now) ? part("leash", links([[140, 232, 0], [156, 232, -10], [171, 228, -25], [213, 190, -55], [224, 172, -70], [231, 152, -78]])) : "",
         collared && worn.bell ? bell(motion) : "",
         collared ? charm(view) : "",

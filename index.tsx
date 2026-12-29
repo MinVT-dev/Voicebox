@@ -24,7 +24,7 @@ import { settings, settingsHooks } from "./settings";
 import { gagCommands } from "./slash";
 import style from "./style.css?managed";
 import { onSpeaking } from "./toys";
-import { EarmuffAccessory, GagChatButton, GagDecoration } from "./ui/chat";
+import { EarmuffAccessory, GagChatButton, GagDecoration, StrengthArrows } from "./ui/chat";
 import { collarDecorationUrl, redrawCollars, useCollarDecoration, useCollarSrc } from "./ui/collar";
 import { contextMenus } from "./ui/contextMenus";
 import { VoiceboxIcon } from "./ui/icons";
@@ -57,7 +57,7 @@ const onVisibility = () => {
 
 const plugin = definePlugin({
     name: "Voicebox",
-    description: "Voicebox V10.5. Gag roleplay: outgoing messages are garbled, with locks, keyholders, tasks, restraints and toys.",
+    description: "Voicebox V10.6. Gag roleplay: outgoing messages are garbled, with locks, keyholders, tasks, restraints and toys.",
     // Discord's own profile of each ID is shown; the name is only the fallback
     authors: [{ name: "MinVT", id: 1478089601351417917n }],
     // ThemeAttributes marks messages as your own or not, which the blindfold and earmuffs need.
@@ -154,7 +154,7 @@ const plugin = definePlugin({
     commands: gagCommands,
     contextMenus,
     renderMessageDecoration: GagDecoration,
-    renderMessageAccessory: props => <EarmuffAccessory message={props.message} />,
+    renderMessageAccessory: props => <><EarmuffAccessory message={props.message} /><StrengthArrows message={props.message} /></>,
 
     flux: {
         MESSAGE_CREATE: event => measure("messages", () => onMessageCreate(event)),

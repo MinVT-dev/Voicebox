@@ -5,6 +5,7 @@
  */
 
 import { effectiveBlockers, effectiveRestraints, holdOn } from "./events";
+import { fxOn } from "./fx";
 import { activeGag, listsPlace } from "./lock";
 import { blockedBy, Decision, OutgoingMessage } from "./outgoing";
 import { Blocker, GagState, Place } from "./types";
@@ -51,6 +52,9 @@ const ROUTES: [Method, RegExp, RequestKind][] = [
 
 /** The profile fields that carry words. Everything else, passwords included, is never touched. */
 const PROFILE_WORDS = ["bio", "pronouns", "global_name", "nick"];
+
+/** and what shows of you, which only a display stand keeps as it is */
+const PROFILE_LOOKS = [...PROFILE_WORDS, "avatar", "banner", "accent_color", "avatar_decoration_id", "avatar_decoration_sku_id"];
 
 export function classify(method: Method, url: string): Route | null {
     const path = url.replace(/^https?:\/\/[^/]+/, "").replace(/^\/api\/v\d+/, "").split("?")[0];
@@ -139,6 +143,8 @@ export function guardRequest(method: Method, data: any, deps: GuardDeps): Verdic
         return { allow: false, reason: decision.action === "block" ? decision.reason : "", penalty: active.lock ? "blocked" : undefined };
     };
 
+    // on show, how you look stays as it is. Nothing is lost over trying
+    const onDisplay: Verdict | null = fxOn(state, "display", now) ? { allow: false, reason: "Display stand: your status, name and picture stay as they are." } : null;
     if (route.kind === "typing") {
         const hidden = effectiveRestraints(state, now).notyping && !listsPlace([...deps.excluded ?? [], ...state.lock?.excluded ?? []], deps.place(route.channelId));
         return hidden ? { allow: false, reason: "Hidden typing.", silent: true } : allow;
@@ -155,6 +161,7 @@ export function guardRequest(method: Method, data: any, deps: GuardDeps): Verdic
         return name && state.sounds.includes(name) ? allow
             : { allow: false, reason: "Soundboard voice: only the sounds they allow." };
     }
+    if (route.kind === "nickname" && onDisplay) return onDisplay;
     if (route.kind === "nickname") return gagBlocks({ channelId: "", guildId: route.guildId }, "nickname") ?? allow;
     if (route.kind === "greet") return gagBlocks(deps.place(route.channelId), "stickers") ?? allow;
     if (route.kind === "voiceStatus") return gagBlocks(deps.place(route.channelId), "voiceStatus") ?? allow;
@@ -184,6 +191,7 @@ export function guardRequest(method: Method, data: any, deps: GuardDeps): Verdic
     if (route.kind === "profile") {
         // your profile isn't in any one place, so a lock's say counts wherever it is worn
         const words = PROFILE_WORDS.some(field => payload[field] !== undefined);
+        if (onDisplay && PROFILE_LOOKS.some(field => payload[field] !== undefined)) return onDisplay;
         if (!words || !state.lock || !effectiveBlockers(state, now, true).includes("profile")) return allow;
         return { allow: false, reason: "Your lock blocks status and profile changes.", penalty: "blocked" };
     }

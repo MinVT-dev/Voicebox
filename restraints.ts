@@ -16,14 +16,16 @@ import { borderCss, typingSound } from "./core/companion";
 import { darkTimerText, HEAVY_PERCENT, liveTorch, pruneDark, settleDark, strengthOf } from "./core/dark";
 import { effectiveRestraints, holdOn, micHeld, pinnedTo } from "./core/events";
 import { bubbleCss, padlockCss, timeLeftShare } from "./core/extras";
+import { darkAt, factor, fxCss, gauges, muffledAt, ringVolume } from "./core/fxLook";
 import { badgeText, hints } from "./core/help";
-import { createLag, lagKey } from "./core/lag";
+import { createLag, LAG_MS, lagKey } from "./core/lag";
 import { casualGags, cornered, isWearing, listsPlace, timeUntold } from "./core/lock";
 import { Point, trail, wheelFace } from "./core/looks";
 import { hushOf } from "./core/pets";
 import { Move } from "./core/pieces";
 import { endText, formatDuration, splitList, TimeStyle } from "./core/text";
 import { GagState, HOBBLE_MS, HOUR, MUFFLE_DEFAULT, MUZZLE_LEVEL, Noise, noRestraints, Restraints, SHACKLE_HOPS, TORCH_RADIUS, ZAP_GAP_MS } from "./core/types";
+import { clearFx, drawFx, fxHooks, ringing, startFx, stepTo, stopFx } from "./fxScreen";
 import { part } from "./heal";
 import { packTheme } from "./packs";
 import { startRinging, stopRinging } from "./ringing";
@@ -116,7 +118,7 @@ export const hasTalkKey = () => !!MediaEngineStore.getModeOptions()?.shortcut?.l
 /** messages not heard yet, by "channel-message", and until when */
 const late = new Map<string, number>();
 const lateTimers = new Set<ReturnType<typeof setTimeout>>();
-const lag = createLag(text => insertTextIntoChatInputBox(text));
+const lag = createLag(text => insertTextIntoChatInputBox(text), () => LAG_MS * factor(getState(), "heavycuffs", Date.now()));
 const HEAT_FULL = 50;
 
 /** Who a direct message is with, if it is one. */
@@ -148,7 +150,7 @@ export function hearLate(channelId: string, messageId: string, authorId: string)
     if (!running || !effectiveRestraints(getState(), Date.now()).latehearing) return;
     // your keyholders reach you at once
     if (isExcluded(channelId) || authorId in settings.store.keyholders) return;
-    const ms = settings.store.lateSeconds * 1000;
+    const ms = settings.store.lateSeconds * 1000 * factor(getState(), "latehearing", Date.now());
     late.set(`${channelId}-${messageId}`, Date.now() + ms);
     syncRestraints();
     const timer = setTimeout(() => {
@@ -213,9 +215,9 @@ function enforceVoice(restraint: VoiceRestraint, wanted: boolean, active: boolea
 }
 
 /** Muffled ears and the push-to-talk lock change a Discord setting, and give back what was there. */
-function enforceSound(wanted: Restraints, state: GagState) {
+function enforceSound(wanted: Restraints, state: GagState, ring?: number) {
     const volume = MediaEngineStore.getOutputVolume();
-    const level = state.muffleLevel ?? MUFFLE_DEFAULT;
+    const level = muffledAt(state, state.muffleLevel ?? MUFFLE_DEFAULT, Date.now());
     const setVolume = (value: number) => FluxDispatcher.dispatch({ type: "AUDIO_SET_OUTPUT_VOLUME", context: "default", volume: value } as any);
     // a cap: turning it down further yourself is left alone
     const loud = () => MediaEngineStore.getOutputVolume() > level + 1;
@@ -223,6 +225,10 @@ function enforceSound(wanted: Restraints, state: GagState) {
         // remembered before anything changes, so a restart can still give it back
         if (state.volumeBefore === undefined) restraintHooks.onKeep({ volumeBefore: volume });
         insist("volume", () => setVolume(level), loud, "Muffled ears couldn't turn the volume down.");
+    } else if (!wanted.muffled && ring !== undefined) {
+        // ears still ringing: the rest comes back over a while, and the whole of it is remembered until it has
+        if (state.volumeBefore === undefined) restraintHooks.onKeep({ volumeBefore: volume });
+        setVolume(ringVolume(Math.min(level, state.volumeBefore ?? volume), state.volumeBefore ?? volume, ring));
     } else if (!wanted.muffled && state.volumeBefore !== undefined) {
         setVolume(state.volumeBefore);
         restraintHooks.onKeep({ volumeBefore: undefined });
@@ -379,6 +385,9 @@ export function startRestraints() {
     document.addEventListener("keydown", gearSound, true);
     wrapPopups();
     startRinging();
+    fxHooks.excluded = isExcluded;
+    fxHooks.resync = () => syncRestraints();
+    startFx();
 }
 
 export function stopRestraints() {
@@ -392,6 +401,7 @@ export function stopRestraints() {
     for (const listener of [holdKeys, swallowSearch, gloves]) document.removeEventListener("keydown", listener, true);
     document.removeEventListener("keydown", gearSound, true);
     stopRinging();
+    stopFx();
     lastChannel = undefined;
     clearRestraints();
     unwrapPopups();
@@ -605,6 +615,7 @@ export function extraCss(): string {
     // under a hood the edges of the window fog over
     if (settings.store.hoodFog && effectiveRestraints(getState(), now).hood && !isExcluded(channelId))
         rules.push('#app-mount::before { content: ""; position: fixed; inset: 0; z-index: 996; pointer-events: none; backdrop-filter: blur(4px); background: rgb(210 215 225 / 14%); mask-image: radial-gradient(ellipse at center, transparent 42%, #000 88%); }');
+    rules.push(...fxCss(getState(), effectiveRestraints(getState(), now), UserStore.getCurrentUser()?.id, now, isExcluded(channelId)));
     rules.push(...screenCss(getState(), effectiveRestraints(getState(), now), channelId, isExcluded(channelId)));
     return rules.filter(Boolean).join("\n");
 }
@@ -623,7 +634,7 @@ function setExtraCss(css: string) {
 }
 
 /** A small note on top of Discord. Plain text only, and clicks pass through it. Empty removes it. */
-function setBanner(name: "corner" | "orders" | "praise" | "badge" | "call" | "preview" | "hints" | "padlock", text: string) {
+function setBanner(name: "corner" | "orders" | "praise" | "badge" | "call" | "preview" | "hints" | "padlock" | "gauge" | "struggle", text: string) {
     let banner = banners.get(name);
     if (!text) {
         banner?.remove();
@@ -693,6 +704,9 @@ function paintDark(percent: number) {
     const black = darkPart("darkness", percent > 0);
     if (!black) return;
     const dim = `rgb(0 0 0 / ${percent}%)`;
+    // a blindfold that slipped leaves a gap at the bottom
+    const { fx } = getState();
+    black.style.clipPath = fx?.gap ? "inset(0 0 11vh 0)" : "";
     black.style.background = litBy
         ? `radial-gradient(circle ${litBy.radius}px at ${pointer.x} ${pointer.y}, rgb(0 0 0 / 0%) ${Math.round(litBy.radius * 0.6)}px, ${dim} ${litBy.radius}px)`
         : dim;
@@ -828,10 +842,13 @@ function applyRestraints() {
     const changed = !!channelId && channelId !== lastChannel;
     if (changed && lastChannel && state.collar && state.rattle && !spared) rattle();
     // a slow walk: a chat you move to takes a moment to appear
-    if (changed && lastChannel && restraints.slowwalk && !spared) {
-        toggle("walking", true);
-        clearTimeout(walkTimer);
-        walkTimer = setTimeout(() => toggle("walking", false), WALK_MS);
+    if (changed && lastChannel && !spared) {
+        const wait = (restraints.slowwalk ? WALK_MS * factor(state, "slowwalk", now) : 0) + stepTo(state, now);
+        if (wait) {
+            toggle("walking", true);
+            clearTimeout(walkTimer);
+            walkTimer = setTimeout(() => toggle("walking", false), Math.min(wait, MAX_DELAY));
+        }
     }
     lastChannel = channelId ?? undefined;
     // letters on their way belong to the chat they were typed in
@@ -839,7 +856,7 @@ function applyRestraints() {
     if (changed && restraints.hobble && !spared) {
         toggle("hobbled", true);
         clearTimeout(hobbleTimer);
-        hobbleTimer = setTimeout(() => toggle("hobbled", false), HOBBLE_MS);
+        hobbleTimer = setTimeout(() => toggle("hobbled", false), HOBBLE_MS * factor(state, "hobble", now));
     }
     // stay put: wandering off before you've replied brings you back
     const { stay } = state;
@@ -855,7 +872,7 @@ function applyRestraints() {
 
     const peeking = (state.peekUntil ?? 0) > now;
     const percent = restraints.blindfold ? state.dark?.percent ?? 0 : 0;
-    const blacked = here || peeking ? 0 : percent;
+    const blacked = here || peeking ? 0 : darkAt(state, percent, now);
     // a torch lights a circle, so the blur is lifted with it: only that circle can be read
     const torch = blacked >= HEAVY_PERCENT.min ? liveTorch(state, now) : undefined;
     // the blur goes by the darkest it has been, so it can't be lightened while it stays on
@@ -901,13 +918,18 @@ function applyRestraints() {
     const orders = (state.orders ?? []).map(order => `• ${order.text}`);
     setBanner("orders", orders.length && !spared ? ["Standing orders", ...orders].join("\n") : "");
     watchExpiry(now);
+    const bars = gauges(state, now);
+    setBanner("gauge", spared ? "" : bars.gauge);
+    setBanner("struggle", spared ? "" : bars.struggle);
+    const ring = ringing(state, restraints, now);
+    part("Dust, fog and ringing ears", () => drawFx(state, now, spared));
 
     const call = SelectedChannelStore.getVoiceChannelId();
     const inCall = !!call && !isExcluded(call);
     // what plays under the earmuffs, unless you're somewhere left alone
     part("Noise under earmuffs", () => setHush(here ? "off" : hushOf(state, restraints, (settings.store.hushNoise ?? "off") as Noise)));
     // a call somewhere the lock leaves alone gets your own volume and voice mode
-    part("Muffled ears, muzzled mic and push-to-talk", () => enforceSound(call && !inCall ? noRestraints() : restraints, state));
+    part("Muffled ears, muzzled mic and push-to-talk", () => enforceSound(call && !inCall ? noRestraints() : restraints, state, call && !inCall ? undefined : ring));
     part("No camera", () => enforceCamera(restraints.nocamera, inCall));
     part("Call ban", () => {
         if (!restraints.callban || !inCall || now - lastHangup <= 3000) return;
@@ -930,8 +952,9 @@ export function clearRestraints() {
         () => document.body.classList.remove(...BODY_CLASSES.map(name => `vc-voicebox-${name}`)),
         () => showDark(getState(), 0),
         () => setExtraCss(""),
-        ...(["preview", "hints", "praise", "corner", "orders", "badge", "call", "padlock"] as const).map(name => () => setBanner(name, "")),
+        ...(["preview", "hints", "praise", "corner", "orders", "badge", "call", "padlock", "gauge", "struggle"] as const).map(name => () => setBanner(name, "")),
         stopChip,
+        clearFx,
         endCeremony, endPiece, endWheel, endTrail,
         () => setHush("off"),
         () => setDarkSound("off"),

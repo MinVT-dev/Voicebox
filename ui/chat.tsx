@@ -20,6 +20,7 @@ import { useGagState } from "../state";
 import { useClock } from "./controls";
 import { StatusIcon } from "./icons";
 import { openPanel } from "./Panel";
+import { sendQuick } from "./quick";
 
 export const GagChatButton: ChatBarButtonFactory = ({ isAnyChat, channel }) => {
     const state = useGagState();
@@ -64,6 +65,21 @@ export function GagDecoration({ message }: MessageDecorationProps) {
         <Tooltip text={peek ? `Originally: ${original}` : "Gagged"}>
             {props => <span {...props} className="vc-voicebox-mark"><StatusIcon status="on" size={16} /></span>}
         </Tooltip>
+    );
+}
+
+/** Under a wearer's message, for whoever holds their key: everything a step stronger or lighter. */
+export function StrengthArrows({ message }: { message: Message; }) {
+    const { id } = message.author;
+    if (!(id in settings.store.wearers) || !message.id) return null;
+    const step = (way: "up" | "down") => () => sendQuick(message.channel_id, id, `!strength ${way}`);
+    return (
+        <div className="vc-voicebox-arrows">
+            <span>
+                <button type="button" aria-label="Make their effects a step stronger" title="A step stronger" onClick={step("up")}>▲</button>
+                <button type="button" aria-label="Make their effects a step lighter" title="A step lighter" onClick={step("down")}>▼</button>
+            </span>
+        </div>
     );
 }
 

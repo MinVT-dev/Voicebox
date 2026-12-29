@@ -1000,3 +1000,65 @@
 .vc-voicebox-face-large { zoom: 2; }
 .vc-voicebox-slider { display: block; min-width: 220px; }
 .vc-voicebox-slider input { width: 100%; }
+
+/* a gag's gauge, and how close a struggle is to its end */
+.vc-voicebox-banner-gauge,
+.vc-voicebox-banner-struggle {
+    left: 50%;
+    transform: translateX(-50%);
+    font-variant-numeric: tabular-nums;
+}
+
+.vc-voicebox-banner-gauge { bottom: 128px; }
+.vc-voicebox-banner-struggle { bottom: 172px; }
+
+/* dust to be wiped off, and a visor fogged by typing */
+.vc-voicebox-dust,
+.vc-voicebox-fog {
+    position: fixed;
+    inset: 0;
+    z-index: 995;
+    pointer-events: none;
+}
+
+.vc-voicebox-dust {
+    width: 100vw;
+    height: 100vh;
+}
+
+.vc-voicebox-fog {
+    backdrop-filter: blur(5px);
+    background: rgb(215 222 232 / 38%);
+    transition: opacity 0.8s ease-out;
+}
+
+/* a keyholder's arrows under a wearer's message: out of the way until the message is pointed at */
+.vc-voicebox-arrows {
+    position: relative;
+    height: 0;
+}
+
+.vc-voicebox-arrows > span {
+    position: absolute;
+    right: 8px;
+    bottom: 0;
+    display: flex;
+    gap: 4px;
+    opacity: 0;
+}
+
+li:hover > div .vc-voicebox-arrows > span,
+.vc-voicebox-arrows > span:focus-within { opacity: 1; }
+
+.vc-voicebox-arrows button {
+    min-width: 24px;
+    min-height: 24px;
+    padding: 0;
+    border: 1px solid var(--border-subtle);
+    border-radius: 6px;
+    background: var(--background-floating, #111214);
+    color: var(--text-default, #dbdee1);
+    cursor: pointer;
+}
+
+.vc-voicebox-arrows button:focus-visible { outline: 2px solid var(--focus-primary, #00a8fc); }

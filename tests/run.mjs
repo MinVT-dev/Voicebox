@@ -192,6 +192,9 @@ export * as preview from "${plugdir}/core/preview.ts";
 export * as looks from "${plugdir}/core/looks.ts";
 export * as companion from "${plugdir}/core/companion.ts";
 export * as life from "${plugdir}/core/life.ts";
+export * as fx from "${plugdir}/core/fx.ts";
+export * as fxAct from "${plugdir}/core/fxAct.ts";
+export * as fxLook from "${plugdir}/core/fxLook.ts";
 export * as scenes from "${plugdir}/core/scenes.ts";
 export * as extras from "${plugdir}/core/extras.ts";
 export * as testPictures from "${plugdir}/testPictures.ts";
@@ -284,7 +287,9 @@ Object.assign(globalThis, {
         hasFocus: () => globalThis.focused !== false,
         createElement: () => {
             const without = list => list.filter(e => e !== el);
-            const el = { textContent: "", style: {}, children: [], appendChild: child => void el.children.push(child), setAttribute: (name, value) => void (el[name] = value), remove: () => { globalThis.elements = without(globalThis.elements); globalThis.styles = without(globalThis.styles); } };
+            const painted = [];
+            const paint = { globalCompositeOperation: "source-over", fillRect: () => painted.push(["fillRect"]), beginPath() { }, fill() { }, arc: () => painted.push(["arc", paint.globalCompositeOperation]) };
+            const el = { painted, getContext: () => paint, textContent: "", style: {}, children: [], appendChild: child => void el.children.push(child), setAttribute: (name, value) => void (el[name] = value), remove: () => { globalThis.elements = without(globalThis.elements); globalThis.styles = without(globalThis.styles); } };
             return el;
         },
         head: { appendChild: el => globalThis.styles.push(el) },
@@ -306,7 +311,7 @@ Object.assign(globalThis, {
 });
 
 const m = await import("data:text/javascript;base64," + Buffer.from(bundle.outputFiles[0].text).toString("base64"));
-const { backupCore, logo, screenCore, looksCore, emergency, condRules, roles, welcome, hotkeys, styles, packsRt, why, whyNote, soundRt, heal, healRt, repair, ownerRt, peer, peerRt, update, updateRt, adapt, report, readoutRt, chipCore, usageCore, usageRt, outbox, sendRt, qr, mqtt, search, clockCore, mouth, intro, screens, life, scenes, extras, text, gags, commands,lock, actions, outgoing, network, types, penalties, events, templates, binding, phone, help, ownSettings, words, lag, calls, wardrobe, sealed, selfcheck, permits, pets, toys, toyTick, pastGag, dark, conduct, pieces, play, alerts, bp, pat, addonCore, setup, fmt, stats, queue, bundles, packs, preview, looks, companion, testPictures, liveCards, watchdogLine, conn, prof, addonRt, nativeSide, saveKeyholders, device,ToysTab, applyBackup, takeBackup, screenRules, runSelfCheck, drills, budget, collarArt, phoneActions, restraintsSync, extraCss, thinking, state, engine, plugin } = m;
+const { fx, fxAct, fxLook, backupCore, logo, screenCore, looksCore, emergency, condRules, roles, welcome, hotkeys, styles, packsRt, why, whyNote, soundRt, heal, healRt, repair, ownerRt, peer, peerRt, update, updateRt, adapt, report, readoutRt, chipCore, usageCore, usageRt, outbox, sendRt, qr, mqtt, search, clockCore, mouth, intro, screens, life, scenes, extras, text, gags, commands,lock, actions, outgoing, network, types, penalties, events, templates, binding, phone, help, ownSettings, words, lag, calls, wardrobe, sealed, selfcheck, permits, pets, toys, toyTick, pastGag, dark, conduct, pieces, play, alerts, bp, pat, addonCore, setup, fmt, stats, queue, bundles, packs, preview, looks, companion, testPictures, liveCards, watchdogLine, conn, prof, addonRt, nativeSide, saveKeyholders, device,ToysTab, applyBackup, takeBackup, screenRules, runSelfCheck, drills, budget, collarArt, phoneActions, restraintsSync, extraCss, thinking, state, engine, plugin } = m;
 
 // nothing checks for updates on its own while the tests run
 updateRt.updateTuning.firstMs = 1e9;
@@ -316,6 +321,8 @@ const failures = [];
 async function test(name, fn) {
     // ONLY=addons runs just the tests whose names match, for working on one thing
     if (process.env.ONLY && !new RegExp(process.env.ONLY).test(name)) return;
+    // SKIP=late hearing leaves some out, so the slow ones can be shared between runs at the same time
+    if (process.env.SKIP && new RegExp(process.env.SKIP).test(name)) return;
     // a refused request rejects with a plain object, which has no message of its own
     try { await fn(); passed++; } catch (error) {
         // the line of this file that failed, so a failure can be found without hunting
@@ -4008,7 +4015,7 @@ await test("every new command is in the help, and every page still fits one mess
     assert.match(allOwnHelp(), /!struggle/);
     for (const page of [...pages, help.ownHelp(), ...types.HELP_TOPICS.map(topic => help.ownHelp(topic))])
         assert.ok(fmt.splitCard(page).every(part => part.length <= 2000), `${page.length}: ${page.slice(0, 60)}`);
-    assert.equal(types.VERSION, "10.5");
+    assert.equal(types.VERSION, "10.6");
     assert.ok(plugin.description.includes(`V${types.VERSION}.`), "the plugin list says the same version");
 });
 // ---- V5 batch F: self-check, log file and phone reactions ----
@@ -5201,7 +5208,7 @@ await test("v7: the panel's Toys page stops everything and takes a made toy away
     assert.equal(state.getState().customToys, undefined);
 });
 await test("v7: version, help page and your own help name the toys", () => {
-    assert.equal(types.VERSION, "10.5");
+    assert.equal(types.VERSION, "10.6");
     const page = help.ownHelp("toys");
     assert.ok(page.length < 2000, String(page.length));
     assert.match(page, /!toy stop/);
@@ -6358,7 +6365,8 @@ await test("v8.0: !alerts lists what was sent, and a dare is read to you on ever
     const taken = engine.runCommand(commands.parseCommand("!dodare").command, { kind: "self", typed: true, id: "1" }, place);
     await later(20);
     assert.ok(!taken.refused, taken.reply);
-    assert.equal(globalThis.alerts.at(-1), "Voicebox: Your dare");
+    // among the last few: the update card comes by itself, 20 seconds after a start
+    assert.ok(globalThis.alerts.slice(-3).includes("Voicebox: Your dare"), String(globalThis.alerts.slice(-3)));
     assert.ok(altPosts().some(p => p.body.content.includes("touch your toes")), "the second account gets the dare too");
     state.setState(types.emptyState());
 });
@@ -8474,9 +8482,9 @@ await test("v96: the watchdog's last restart and how to start it are known", () 
     assert.equal(t(undefined, NOW).hint, undefined);
 });
 await test("v97: the version is 9.7 everywhere it shows", () => {
-    assert.equal(types.VERSION, "10.5");
-    assert.ok(help.keyholderHelp(types.DEFAULT_PERMISSIONS).startsWith("**Voicebox V10.5**"));
-    assert.ok(plugin.description.includes("V10.5."));
+    assert.equal(types.VERSION, "10.6");
+    assert.ok(help.keyholderHelp(types.DEFAULT_PERMISSIONS).startsWith("**Voicebox V10.6**"));
+    assert.ok(plugin.description.includes("V10.6."));
 });
 await test("v96: counts read as 1 day and 2 days, with no (s) anywhere", () => {
     assert.deepEqual([fmt.plural(1, "day"), fmt.plural(2, "day"), fmt.plural(0, "day"), fmt.plural(1, "key", "keys")], ["1 day", "2 days", "0 days", "1 key"]);
@@ -8486,7 +8494,7 @@ await test("v96: counts read as 1 day and 2 days, with no (s) anywhere", () => {
 });
 await test("v96: your help comes in three pages, most used first, topics one per line", () => {
     const one = help.ownHelp();
-    assert.match(one, /^\*\*Voicebox V10\.5\*\* · your commands/);
+    assert.match(one, /^\*\*Voicebox V10\.6\*\* · your commands/);
     assert.equal(one.split("\n").filter(l => l.startsWith("- ")).length, 8);
     assert.match(one, /-# Page 1 of 3 · `!help 2`/);
     const two = help.ownHelp(undefined, 2);
@@ -8611,7 +8619,7 @@ await test("v96: a mystery box draws common or rare pieces, and says which only 
 });
 await test("v96: what's new is a card anyone may ask for", () => {
     const out = run(types.emptyState(), "!whatsnew", holder());
-    assert.match(out.reply, /^\*\*What's new in V10.5\*\*\n- /);
+    assert.match(out.reply, /^\*\*What's new in V10.6\*\*\n- /);
 });
 await test("v96: your pet accessories are yours to choose per pet", () => {
     assert.deepEqual(looks.petAccessoriesFor("kitten=ears,bell; puppy=tail", "kitten"), ["ears", "bell"]);
@@ -9034,12 +9042,12 @@ const paired = () => run(run(locked(), "!collar steel 2d", A, cfg).state, "!coow
 const seq = values => { let i = 0; return () => values[i++ % values.length]; };
 const SUN = NOW + ((7 - new Date(NOW).getDay()) % 7) * types.DAY;
 await test("v10: the version and the whatsnew card", () => {
-    assert.equal(types.VERSION, "10.5");
+    assert.equal(types.VERSION, "10.6");
     const card = run(types.emptyState(), "!whatsnew").reply;
-    assert.match(card, /V10\.5/);
-    for (const word of ["safeword", "chip", "Usage tab", "Telegram", "Speech"]) assert.ok(card.includes(word), word);
+    assert.match(card, /V10\.6/);
+    for (const word of ["safeword", "!fx", "!plan", "!strength", "!surprise", "!strikecard"]) assert.ok(card.includes(word), word);
     const all = run(types.emptyState(), "!whatsnew all").reply;
-    for (const word of ["V10.3.1", "group chat", "Gag of the day", "Wearing in", "Setup codes", "problem report"]) assert.ok(all.includes(word), word);
+    for (const word of ["V10.5", "chip", "Usage tab", "Telegram", "V10.3.1", "group chat", "Gag of the day", "Wearing in", "Setup codes", "problem report"]) assert.ok(all.includes(word), word);
     assert.ok(all.includes("V10.2") && all.includes("UPDATING.md") && all.includes("V10.1") && all.includes("!whisper") && all.includes("V10.0") && all.includes("!scene") && all.includes("V9.9") && all.includes("V7") && all.length > card.length);
     assert.ok(fmt.splitCard(all).every(part => part.length <= 1900));
 });
@@ -12309,6 +12317,624 @@ await test("v105: what holds you includes what is only on for a while, and rules
     assert.equal(sendRt.holdNow(), free, "having said something is no change");
     state.setState(types.emptyState());
 });
+
+// ---- effects (V10.6) ----
+{
+    const all = Object.fromEntries(Object.keys(types.DEFAULT_PERMISSIONS).map(key => [key, true]));
+    const boss = { kind: "keyholder", id: "7", perms: all };
+    const other = { kind: "keyholder", id: "8", perms: all };
+    /** a run of commands, each of which has to be taken */
+    const did = (state, lines, actor = boss, extra = {}) => lines.reduce((s, text) => {
+        const r = run(s, text, actor, extra);
+        assert.ok(!r.refused, `${text}: ${r.reply}`);
+        return r.state;
+    }, state);
+    const said = (state, text, extra = {}) => { const d = out(state, text, extra); return d.content ?? d.reason; };
+
+    await test("effects: every switch goes on and off, needs its permission, and goes with a release", () => {
+        for (const name of fx.FX_LIST) {
+            const spec = fx.specOf(name);
+            const base = spec.collar ? did(types.emptyState(), ["!collar"]) : locked();
+            const line = `!fx ${name}${spec.choices ? ` ${spec.choices[0]}` : ""}`;
+            assert.ok(run(base, line, { kind: "keyholder", id: "7", perms: { ...all, [spec.needs]: false } }).refused, `${name} without ${spec.needs}`);
+            const on = did(base, [line]);
+            assert.ok(fx.fxOn(on, name, NOW), name);
+            assert.ok(!fx.fxOn(did(on, [`!fx ${name} off`]), name, NOW), `${name} off`);
+            assert.equal(lock.releaseEverything(on, NOW).fx, undefined, name);
+            assert.equal(lock.releaseEverything(on, NOW).collarFx, undefined, name);
+        }
+        assert.ok(run(types.emptyState(), "!fx leash short", boss).refused, "no collar");
+        const both = did(locked(), ["!collar", "!fx leash short", "!fx fog"]);
+        const freed = lock.releaseLock(both, "keyholder", NOW);
+        assert.equal(freed.fx, undefined);
+        assert.ok(freed.collarFx.on.leash, "the collar's own stay with it");
+    });
+
+    await test("effects: numbers have no highest value, and odd words are refused", () => {
+        assert.equal(did(locked(), ["!fx memory 5000"]).fx.on.memory.count, 5000);
+        assert.deepEqual(did(locked(), ["!fx clumsy 40d 9d"]).fx.on.clumsy.times, [40 * types.DAY, 9 * types.DAY]);
+        for (const line of ["!fx nope", "!fx hood", "!fx hood sideways", "!fx dust 10", "!strength all 11", "!plan cuffs", "!plan 5m", "!knots cuffs", "!pump 11", "!velvet here https://a.b", "!rare !unlock", "!path 30d 7d", "!notch 4 cuffs", "!strikes speech 1: nonsense"])
+            assert.ok(!commands.parseCommand(line).ok, line);
+    });
+
+    await test("effects: whoever set one ends it, or the collar's holder; the wearer only while their safeword works", () => {
+        const on = did(locked(), ["!fx numb 5m"]);
+        assert.ok(run(on, "!fx numb off", other).refused);
+        assert.ok(run(on, "!fx numb off").refused, "the wearer can't end a keyholder's");
+        assert.ok(run(on, "!fx numb 5h").refused, "nor change it");
+        assert.ok(!run({ ...on, collar: "8" }, "!fx numb off", other).refused);
+        const own = did(types.emptyState(), ["!fx dust 1m"], { kind: "self" });
+        assert.ok(!run(own, "!fx dust off").refused);
+        const held = { ...own, lock: { ...locked().lock, safeword: false } };
+        const free = actions.safewordWorks?.(held);
+        if (free === false) assert.ok(run(held, "!fx dust off").refused);
+    });
+
+    await test("effects: under a steel collar other keyholders only add", () => {
+        const steel = { ...did(locked(), ["!collar steel"]), collarLevel: "steel" };
+        assert.ok(!run(steel, "!fx fog", other).refused);
+        assert.ok(!run(steel, "!strength all 8", other).refused);
+        assert.ok(!run(steel, "!plan cuffs 10% for 5m", other).refused);
+        for (const line of ["!strength all 2", "!fx pull", "!fx typing", "!fx fog off", "!odds light", "!fx leash long"]) assert.ok(run(steel, line, other).refused, line);
+    });
+
+    await test("effects: strength is unchanged until set, goes 1 to 10, and a locked dial only goes up", () => {
+        assert.equal(fx.strengthOf(locked(), "blindfold", NOW), 5);
+        let s = did(locked(), ["!strength blindfold 8", "!strength all up"]);
+        assert.equal(fx.strengthOf(s, "blindfold", NOW), 9);
+        assert.equal(fx.strengthOf(s, "mitts", NOW), 6);
+        s = did(s, ["!strength all up", "!strength all up", "!strength all up", "!strength all up", "!strength all up"]);
+        assert.equal(fx.strengthOf(s, "blindfold", NOW), 10);
+        s = did(s, ["!fx dial 1h"]);
+        assert.ok(run(s, "!strength all down", boss).refused);
+        assert.ok(run(s, "!strength all off", boss).refused);
+        assert.ok(!run(s, "!strength all down", boss, { now: NOW + HOUR + 1 }).refused);
+    });
+
+    await test("effects: the attention bar and typing move the strength", () => {
+        const s = did(locked(), ["!fx attention", "!fx typing"]);
+        assert.equal(fx.strengthOf(s, "fog", NOW, 100), 5);
+        assert.equal(fx.strengthOf(s, "fog", NOW, 0), 10);
+        fxAct.setTyping(10);
+        assert.equal(fx.strengthOf(s, "fog", NOW), 8);
+        fxAct.setTyping(1);
+        assert.equal(fx.strengthOf(s, "fog", NOW), 3);
+        fxAct.setTyping(0);
+    });
+
+    await test("effects: knots each take their own small task before the piece comes off", () => {
+        let s = did(locked(), ["!restrain cuffs on", "!knots cuffs 2"]);
+        assert.ok(run(s, "!restrain cuffs off", boss).refused);
+        assert.ok(run(s, "!untie wrong").refused);
+        for (const left of [2, 1]) {
+            assert.equal(s.fx.knots.cuffs.left, left);
+            s = did(s, [`!untie ${fxAct.knotTask(s.fx.knots.cuffs).answer}`], { kind: "self" });
+        }
+        assert.equal(s.restraints.cuffs, false);
+        assert.equal(s.fx.knots, undefined);
+        assert.ok(run(did(locked(), ["!restrain cuffs on", "!knots cuffs 2"]), "!untie", boss).refused, "only the wearer unties");
+    });
+
+    await test("effects: buckles open one at a time, with a wait between", () => {
+        let s = did(locked(), ["!restrain hood on", "!buckles hood 2 2m"]);
+        s = did(s, ["!unbuckle hood"], { kind: "self" });
+        assert.ok(run(s, "!unbuckle hood").refused);
+        s = did(s, ["!unbuckle hood"], { kind: "self" }, { now: NOW + 2 * MINUTE });
+        assert.equal(s.restraints.hood, false);
+    });
+
+    await test("effects: pieces put on in a hurry are tangled, and come off in their own order", () => {
+        let s = did(locked(), ["!fx tangled 30s 5m", "!restrain mitts on", "!restrain cuffs on"]);
+        assert.equal(s.fx.tangled.mitts, undefined);
+        assert.ok(run(s, "!restrain cuffs off", boss).refused);
+        assert.ok(!run(s, "!restrain cuffs off", boss, { now: NOW + 5 * MINUTE }).refused);
+        s = did(locked(), ["!restrain mitts on", "!restrain cuffs on", "!restrain hood on", "!fx order"]);
+        const order = [];
+        while (fx.nextInOrder(s)) {
+            const next = fx.nextInOrder(s);
+            for (const wrong of ["mitts", "cuffs", "hood"].filter(key => s.restraints[key] && key !== next)) assert.ok(run(s, `!restrain ${wrong} off`, boss).refused);
+            order.push(next);
+            s = did(s, [`!restrain ${next} off`]);
+        }
+        assert.equal(order.length, 3);
+    });
+
+    await test("effects: a pair that pulls lets one go and tightens the other", () => {
+        const s = did(locked(), ["!restrain mitts on", "!restrain hobble on", "!pair mitts hobble"]);
+        assert.ok(run(s, "!restrain mitts off", boss).refused);
+        const after = did(s, ["!fx pull", "!restrain mitts off"]);
+        assert.equal(fx.stepsOf(after, "hobble"), 1);
+        assert.equal(fx.strengthOf(after, "hobble", NOW), 6);
+    });
+
+    await test("effects: memory, a fit check and straining each move a piece by steps", () => {
+        let s = did(locked(), ["!fx memory 2", "!restrain mitts on", "!restrain mitts off", "!restrain mitts on"]);
+        assert.equal(fx.stepsOf(s, "mitts"), 1);
+        s = did(s, ["!fitcheck mitts"]);
+        s = did(s, ["!fits loose"], { kind: "self" });
+        assert.equal(fx.stepsOf(s, "mitts"), 2);
+        assert.ok(run(s, "!fits tight").refused, "asked once, answered once");
+        s = did(s, ["!fx strain 1m"]);
+        s = fxAct.foughtFx(s, "Mittens: no", NOW, () => 0.5).state;
+        assert.equal(fx.stepsOf(s, "mitts"), 3);
+        assert.equal(fx.stepsOf(fxAct.tickFx(s, NOW + 30_000, () => 0.5, []).state, "mitts"), 3);
+        assert.equal(fx.stepsOf(fxAct.tickFx(s, NOW + MINUTE, () => 0.5, []).state, "mitts"), 2);
+        // a piece without a strength of its own pulls on the gag instead
+        const plain = did(locked(), ["!restrain hush on"]);
+        const tight = { ...plain, fx: { steps: { hush: 2 } } };
+        assert.equal(events.wornGag(tight, tight.lock.gag, true, NOW).intensity, Math.min(types.MAX_INTENSITY, events.wornGag(plain, plain.lock.gag, true, NOW).intensity + 2));
+    });
+
+    await test("effects: the struggle meter fills, then lands what was chosen and starts again", () => {
+        let step = { state: did(locked(), ["!fx fight 3 corner 5m"]) };
+        for (let i = 0; i < 2; i++) step = fxAct.foughtFx(step.state, "no", NOW, () => 0.5);
+        assert.equal(step.state.fx.fought, 2);
+        assert.equal(lock.cornered(step.state, NOW), 0 || lock.cornered(locked(), NOW));
+        step = fxAct.foughtFx(step.state, "no", NOW, () => 0.5);
+        assert.equal(step.state.fx.fought, 0);
+        assert.ok(lock.cornered(step.state, NOW) > NOW);
+        assert.equal(step.notices.length, 1);
+    });
+
+    await test("effects: a hood in stages adds eyes, then ears", () => {
+        const s = did(locked(), ["!restrain hood on", "!fx hood eyes"]);
+        assert.ok(events.effectiveRestraints(s, NOW).blindfold);
+        assert.ok(!events.effectiveRestraints(s, NOW).earmuffs);
+        assert.ok(events.effectiveRestraints(did(s, ["!fx hood closed"]), NOW).earmuffs);
+        assert.ok(!events.effectiveRestraints(did(s, ["!fx hood open"]), NOW).blindfold);
+    });
+
+    await test("effects: a velvet rope and a short leash close chats, never a keyholder's DM", () => {
+        const dm = { ...here, keyholderDm: true, dmWith: "7" };
+        const s = did(types.emptyState(), ["!velvet here not before your chores"]);
+        assert.match(events.holdOn(s, here, NOW, []).reason, /not before your chores/);
+        assert.equal(events.holdOn(s, dm, NOW, []), null);
+        assert.equal(events.holdOn(did(s, ["!velvet off"]), here, NOW, []), null);
+        let l = did(types.emptyState(), ["!collar", "!fx leash short"]);
+        assert.equal(events.holdOn(l, here, NOW, []), null);
+        l = fx.reached(l, here.channelId, NOW);
+        assert.equal(events.holdOn(l, here, NOW, []), null, "the chat it reaches");
+        const away = { ...here, channelId: "555" };
+        assert.match(events.holdOn(l, away, NOW, []).reason, /already talked in, 1 of them/);
+        assert.equal(events.holdOn(l, { ...away, keyholderDm: true }, NOW, []), null);
+    });
+
+    await test("effects: plans land by time, chance, growing chance, a word, and a mention", () => {
+        const none = () => 0.999, sure = () => 0;
+        let s = did(locked(), ["!plan cuffs 5m-40m for 2m-10m"]);
+        const { next } = s.fx.plans[0].when;
+        assert.ok(next >= NOW + 5 * MINUTE && next <= NOW + 40 * MINUTE);
+        assert.equal(fxAct.tickFx(s, next - 1, none, []).state, s, "nothing changed, same state");
+        const hit = fxAct.tickFx(s, next, sure, []);
+        assert.ok(events.effectiveRestraints(hit.state, next).cuffs);
+        assert.ok(hit.state.fx.plans[0].when.next > next);
+        assert.equal(hit.notices[0].by, "7");
+
+        s = did(locked(), ["!plan cuffs 10%"]);
+        assert.ok(!events.effectiveRestraints(fxAct.saidFx(s, "hello", NOW, none, []).state, NOW).cuffs);
+        assert.ok(events.effectiveRestraints(fxAct.saidFx(s, "hello", NOW, sure, []).state, NOW).cuffs);
+
+        s = did(locked(), ["!plan cuffs grow 20%"]);
+        const half = () => 0.5;
+        s = fxAct.saidFx(s, "one", NOW, half, []).state;
+        s = fxAct.saidFx(s, "two", NOW, half, []).state;
+        assert.ok(!events.effectiveRestraints(s, NOW).cuffs);
+        s = fxAct.saidFx(s, "three", NOW, half, []).state;
+        assert.ok(events.effectiveRestraints(s, NOW).cuffs, "60% beats 50");
+        assert.equal(s.fx.plans[0].when.missed, 0);
+
+        s = did(locked(), ["!plan cuffs word please"]);
+        assert.ok(!events.effectiveRestraints(fxAct.saidFx(s, "hello pleased", NOW, sure, []).state, NOW).cuffs);
+        assert.ok(events.effectiveRestraints(fxAct.saidFx(s, "Oh, PLEASE!", NOW, none, []).state, NOW).cuffs);
+        assert.ok(!run(s, "!plan", { kind: "self" }).reply.includes("please"), "the word isn't told");
+
+        s = did(locked(), ["!plan cuffs called 10%"]);
+        assert.ok(events.effectiveRestraints(fxAct.calledFx(s, NOW, sure, []).state, NOW).cuffs);
+    });
+
+    await test("effects: a warned plan lands later, one signed by anyone picks a holder, and odds shift it", () => {
+        let s = did(locked(), ["!plan cuffs 10% for 4m warn anyone"]);
+        const told = fxAct.saidFx(s, "hello", NOW, () => 0, ["9"]);
+        assert.ok(!events.effectiveRestraints(told.state, NOW).cuffs);
+        assert.equal(told.notices[0].by, "9");
+        const later = fxAct.tickFx(told.state, NOW + fxAct.TELL_MS, () => 0, ["9"]);
+        assert.ok(events.effectiveRestraints(later.state, NOW + fxAct.TELL_MS).cuffs);
+        const lasts = mode => {
+            const state = did(did(locked(), ["!plan cuffs 40% for 4m"]), [`!odds ${mode}`], { kind: "self" });
+            const after = fxAct.saidFx(state, "hello", NOW, () => 0, []).state;
+            return after.lock.effects.at(-1).until - NOW;
+        };
+        assert.deepEqual([lasts("light"), lasts("even"), lasts("strong")], [2 * MINUTE, 4 * MINUTE, 8 * MINUTE]);
+    });
+
+    await test("effects: a rare note keeps its words for the wearer's screen", () => {
+        const r = run(locked(), "!rare 50 you found the kitten", boss);
+        assert.ok(!r.reply.includes("kitten"));
+        assert.equal(fxAct.saidFx(r.state, "hi", NOW, () => 0.5, []).notices.length, 0);
+        assert.equal(fxAct.saidFx(r.state, "hi", NOW, () => 0, []).notices[0].text, "you found the kitten");
+    });
+
+    await test("effects: strikes count by kind, on a ladder of their own, and stamp the card", () => {
+        let s = did(locked(), ["!strikes on", "!strikes movement 2: mitts", "!strikecard 2 corner 5m"]);
+        s = penalties.addPenalty(s, "switchOff", NOW, () => 0.5, 1000).state;
+        assert.equal(s.fx.kinds.count.movement, 1);
+        assert.equal(s.fx.card.stamps, 1);
+        const second = penalties.addPenalty(s, "switchOff", NOW + HOUR, () => 0.5, 1000);
+        assert.ok(events.effectiveRestraints(second.state, NOW + HOUR).mitts);
+        assert.ok(lock.cornered(second.state, NOW + HOUR));
+        assert.match(second.summary, /strike card is full/i);
+        assert.equal(second.state.fx.card.stamps, 0);
+        assert.deepEqual(penalties.forgive(second.state, undefined, NOW).value.state.fx.kinds.count, {});
+        assert.equal(did(s, ["!strikes add speech"]).fx.kinds.count.speech, 1);
+    });
+
+    await test("effects: a penalty made to fit suits the offence, and rudeness costs a word", () => {
+        const s = did(locked(), ["!fx fitting"]);
+        const hit = penalties.addPenalty(s, "blocked", NOW, () => 0.5, 1000);
+        assert.ok(events.effectiveRestraints(hit.state, NOW).mitts);
+        const spoken = fxAct.saidFx({ ...s, conduct: undefined }, "you absolute rascal", NOW, () => 0.9, []).state;
+        const banned = fxAct.banLast(spoken, NOW);
+        assert.equal(banned.word, "absolute");
+        assert.deepEqual(banned.state.keyRules.forbidden, ["absolute"]);
+        assert.equal(fxAct.banLast(locked(), NOW).word, undefined);
+    });
+
+    await test("effects: words are bitten off when sent too soon, and numb fingers miss letters after a while", () => {
+        const s = did(types.emptyState(), ["!fx bite 5s"]);
+        assert.equal(said(s, "hello wonderful people", { lastSentAt: NOW - 1000 }), "hel- wonder- peop-");
+        assert.equal(out(s, "hello wonderful people", { lastSentAt: NOW - 6000 }).action, "pass");
+        assert.equal(said(s, "look https://example.com/abcdefgh", { lastSentAt: NOW - 1000 }), "look- https://example.com/abcdefgh".replace("look-", "loo-"));
+        let n = did(types.emptyState(), ["!fx numb 10m", "!strength numb 10", "!restrain mitts on"]);
+        n = fxAct.tickFx(n, NOW, () => 0.5, []).state;
+        const long = "this is a rather long message to send with very cold hands today";
+        assert.equal(out(n, long, { now: NOW + 5 * MINUTE }).action, "pass");
+        const later = said(n, long, { now: NOW + 11 * MINUTE });
+        assert.notEqual(later, long);
+        assert.equal(said(n, long, { now: NOW + 11 * MINUTE }), later, "the same words come out the same way");
+    });
+
+    await test("effects: drool, a slipped gag, a learning gag, and a clumsy mouth afterwards", () => {
+        const long = "I would really like to tell you about everything that happened to me today at work";
+        const base = gagged({ layers: ["muffled"], intensity: 5 });
+        assert.ok(!said(base, long).includes("💧"));
+        assert.ok(said(did(base, ["!fx drool"]), long).endsWith("💧"));
+        assert.ok(!said(did(base, ["!fx drool"]), "short").includes("💧"));
+        const slip = { ...did(base, ["!fx gagslip 100%"]) };
+        const slipped = fxAct.saidFx(slip, "hello", NOW, () => 0, []).state;
+        assert.ok(slipped.fx.slipped);
+        const clear = said(slipped, "velvet orange banana elephant").split(/\s+/).filter(word => ["velvet", "orange", "banana", "elephant"].includes(word));
+        assert.equal(clear.length, 1);
+        assert.equal(said(slipped, "velvet orange"), said(base, "velvet orange"), "too short to choose from");
+        assert.equal(did(slipped, ["!pushin"]).fx.slipped, undefined);
+
+        let l = did(base, ["!fx learn 2"]);
+        for (let i = 0; i < 2; i++) l = fxAct.saidFx(l, "banana", NOW, () => 0.9, []).state;
+        assert.ok(!JSON.stringify(l).includes("banana"), "words are never kept");
+        assert.equal(Object.values(l.fx.heard)[0], 2);
+
+        let c = did(base, ["!fx clumsy 1h 5m"]);
+        c = fxAct.tickFx(c, NOW, () => 0.5, []).state;
+        const off = fxAct.tickFx({ ...c, soft: [] }, NOW + HOUR, () => 0.5, []).state;
+        assert.notEqual(said(off, "hello beautiful people", { now: NOW + HOUR + MINUTE }), "hello beautiful people");
+        assert.equal(out(off, "hello beautiful people", { now: NOW + HOUR + 6 * MINUTE }).action, "pass");
+    });
+
+    await test("effects: a pump adds steps to an inflatable gag and leaks", () => {
+        assert.ok(run(gagged(), "!pump", boss).refused);
+        const s = did(gagged({ layers: ["inflatable"], intensity: 3 }), ["!pump 3 10m"]);
+        assert.equal(events.wornGag(s, s.soft[0], false, NOW).intensity, 6);
+        const leaked = fxAct.tickFx(s, NOW + 20 * MINUTE, () => 0.5, []).state;
+        assert.equal(leaked.fx.pump.n, 1);
+        assert.equal(fxAct.tickFx(leaked, NOW + 40 * MINUTE, () => 0.5, []).state.fx.pump, undefined);
+    });
+
+    await test("effects: a collar's path is earned by days, and its notches put things on", () => {
+        const s = did(types.emptyState(), ["!collar", "!path 7d 30d"]);
+        const start = s.collarStart ?? NOW;
+        assert.ok(run(s, "!collar steel", boss).refused);
+        const day = 24 * HOUR;
+        const older = { ...s, collarStart: start - 8 * day, collarDays: { 7: { ms: 8 * day, since: start, at: NOW } } };
+        assert.equal(fx.pathLeft(older, "steel", NOW), 0);
+        assert.ok(fx.pathLeft(older, "custom", NOW) > 0);
+        const told = fxAct.tickFx(older, NOW, () => 0.5, []);
+        assert.match(told.notices[0].text, /steel/);
+        assert.equal(fxAct.tickFx(told.state, NOW, () => 0.5, []).notices.length, 0, "told once");
+        const notched = did(s, ["!notch 2 meek", "!collar tight 1"]);
+        assert.ok(!events.effectiveRestraints(notched, NOW).meek);
+        assert.ok(events.effectiveRestraints(did(notched, ["!collar tight 2"]), NOW).meek);
+    });
+
+    await test("effects: suggestions fit what is worn and what the sender may do, and a surprise runs one", () => {
+        const r = run(locked(), "!suggest", boss);
+        assert.equal(r.state.fx.offered.length, 3);
+        for (const [line] of fxAct.suited(locked(), NOW)) assert.ok(commands.parseCommand(line)?.ok, line);
+        for (const [line] of fxAct.suited(types.emptyState(), NOW)) assert.ok(commands.parseCommand(line)?.ok, line);
+        for (const [line, needs] of fxAct.suited(did(locked(), ["!collar"]), NOW)) assert.ok(!run(did(locked(), ["!collar"]), line, boss).refused, `${line} ${needs}`);
+        const picked = run(r.state, "!surprise 2", boss);
+        assert.equal(picked.run.length, 1);
+        assert.equal(picked.run[0].name, commands.parseCommand(r.state.fx.offered[1]).command.name);
+        const few = { kind: "keyholder", id: "7", perms: Object.fromEntries(Object.keys(all).map(key => [key, false])) };
+        assert.ok(run(locked(), "!surprise", few).refused);
+    });
+
+    await test("effects: guessing a toy's pattern ends it early, one guess a minute", () => {
+        let s = did(locked(), ["!toy feather 5m wave", "!fx patterns"]);
+        s = did(s, ["!pattern pulse"], { kind: "self" });
+        assert.equal(s.toys.length, 1);
+        assert.ok(run(s, "!pattern wave").refused);
+        s = did(s, ["!pattern wave"], { kind: "self" }, { now: NOW + 2 * MINUTE });
+        assert.equal(s.toys.length, 0);
+    });
+
+    await test("effects: toys pulse with a keyholder's words and play the closing tune", () => {
+        const toy = { from: NOW, until: NOW + HOUR, strength: 4, name: "wand", by: "7", pattern: "words" };
+        assert.equal(toys.toyLevel(toy, NOW + 100, {}), 0);
+        assert.equal(toys.toyLevel(toy, NOW + 100, { words: { at: NOW, n: 2 } }), 4);
+        assert.equal(toys.toyLevel(toy, NOW + 300, { words: { at: NOW, n: 2 } }), 0);
+        assert.equal(toys.toyLevel(toy, NOW + 900, { words: { at: NOW, n: 2 } }), 0);
+        assert.deepEqual([0, 200, 600, 2000].map(ms => toys.toyLevel({ ...toy, pattern: "tune" }, NOW + ms)), [2, 0, 2, 4]);
+    });
+
+    await test("effects: a removed keyholder's go with them, and a damaged one never takes the state down", () => {
+        const s = did(did(locked(), ["!fx fog", "!plan cuffs 10%", "!strength all 8"]), ["!collar", "!fx react"], other);
+        const left = fxAct.pruneFx(s, id => id === "8");
+        assert.equal(left.fx.on, undefined);
+        assert.equal(left.fx.plans.length, 0);
+        assert.equal(left.fx.strength, undefined);
+        assert.ok(left.collarFx.on.react);
+        assert.equal(fxAct.pruneFx(s, () => true), s);
+        assert.equal(repair.works({ ...locked(), fx: { plans: [null] } }, NOW), false);
+        assert.ok(repair.works(s, NOW));
+    });
+
+    const untied = (s, actor = { kind: "self" }) => {
+        while (s.fx?.knots?.cuffs?.left) s = did(s, [`!untie ${fxAct.knotTask(s.fx.knots.cuffs).answer}`], actor);
+        return s;
+    };
+    await test("effects: knots and buckles are no way out of what a keyholder put on", () => {
+        const held = [did(locked(), ["!restrain cuffs on"]), did(types.emptyState(), ["!collar", "!restrain cuffs on"]), { ...did(types.emptyState(), ["!restrain cuffs on"]), safewordOff: true }];
+        for (const s of held) for (const line of ["!knots cuffs 1", "!buckles cuffs 1 1s"]) assert.ok(run(s, line).refused, line);
+        // tied while free, then locked: the knots open, the piece stays
+        const own = did(types.emptyState(), ["!restrain cuffs on", "!knots cuffs 1"], { kind: "self" });
+        assert.equal(untied(own).restraints.cuffs, false, "all your own, so it comes off");
+        assert.equal(untied({ ...own, lock: locked().lock }).restraints.cuffs, true);
+        // a keyholder's own knots do let it go
+        assert.equal(untied(did(locked(), ["!restrain cuffs on", "!knots cuffs 2"])).restraints.cuffs, false);
+        // under a steel collar, knots of somebody who doesn't hold it only add
+        const steel = did(types.emptyState(), ["!collar steel", "!restrain cuffs on"]);
+        assert.equal(untied(did(steel, ["!knots cuffs 1"], other)).restraints.cuffs, true);
+        assert.equal(untied(did(steel, ["!knots cuffs 1"])).restraints.cuffs, false);
+        // the same when it is your setting that makes a leather collar its holder's alone
+        const leather = did(did(types.emptyState(), ["!collar", "!restrain cuffs on"]), ["!knots cuffs 1"], other);
+        const answer = `!untie ${fxAct.knotTask(leather.fx.knots.cuffs).answer}`;
+        assert.equal(run(leather, answer, { kind: "self" }, { config: { ...cmdConfig, holderOnly: true } }).state.restraints.cuffs, true);
+        assert.equal(run(leather, answer).state.restraints.cuffs, false);
+    });
+    await test("effects: a fit check of somebody who doesn't hold a steel collar loosens nothing", () => {
+        const tight = did(types.emptyState(), ["!collar steel", "!restrain cuffs on", "!fitcheck cuffs"]);
+        const more = did(did(tight, ["!fits loose"], { kind: "self" }), ["!fitcheck cuffs"], other);
+        assert.equal(fx.stepsOf(more, "cuffs"), 1);
+        assert.equal(fx.stepsOf(did(more, ["!fits tight"], { kind: "self" }), "cuffs"), 1);
+    });
+    await test("effects: raising the strength or pumping doesn't make somebody else's yours to lower", () => {
+        const strong = did(locked(), ["!strength 7"]);
+        const raised = did(strong, ["!strength up"], other);
+        assert.ok(run(raised, "!strength 2", other).refused);
+        assert.equal(did(raised, ["!strength 2"]).fx.strength.all, 2, "whoever set it still can");
+        const gag = locked({ gag: { layers: ["inflatable"], intensity: 5 } });
+        const pumped = did(gag, ["!pump 3 1h"]);
+        const by8 = did(pumped, ["!pump 1 1s"], other);
+        assert.deepEqual([by8.fx.pump.n, by8.fx.pump.by, by8.fx.pump.leakMs], [4, "7", HOUR]);
+        assert.ok(run(by8, "!pump off", other).refused);
+        assert.equal(did(pumped, ["!pump 1 1s"], { kind: "self" }).fx.pump.leakMs, HOUR);
+        assert.equal(did(did(gag, ["!pump 3"]), ["!pump 1 1s"], other).fx.pump.leakMs, undefined, "no leak where there was none");
+        assert.equal(did(pumped, ["!pump 1 1s"]).fx.pump.leakMs, 1000);
+    });
+    await test("effects: what you set yourself becomes a keyholder's once they add to it", () => {
+        const me = { kind: "self" };
+        const raised = did(did(types.emptyState(), ["!strength 6"], me), ["!strength up"], other);
+        assert.equal(raised.fx.strengthBy, "8");
+        assert.ok(run(raised, "!strength 2", me).refused);
+        const gag = { ...types.emptyState(), soft: [{ ...locked().lock.gag, layers: ["inflatable"] }] };
+        const pumped = did(did(gag, ["!pump 3 1s"], me), ["!pump 2"], other);
+        assert.deepEqual([pumped.fx.pump.n, pumped.fx.pump.by, pumped.fx.pump.leakMs], [5, "8", undefined], "your quick leak doesn't stay in theirs");
+        assert.ok(run(pumped, "!pump off", me).refused);
+    });
+    await test("effects: something weak you set yourself doesn't keep a keyholder from setting theirs", () => {
+        const me = { kind: "self" };
+        const mine = did(types.emptyState(), ["!restrain cuffs on", "!knots cuffs 1", "!fx fog on"], me);
+        const theirs = did(mine, ["!knots cuffs 4", "!fx fog on"], other);
+        assert.deepEqual([theirs.fx.knots.cuffs.of, theirs.fx.knots.cuffs.by, theirs.fx.on.fog.by], [4, "8", "8"]);
+        assert.ok(run(theirs, "!fx fog off", me).refused);
+        // your own stays yours while nobody touched it
+        assert.ok(!run(mine, "!fx fog off", me).refused);
+    });
+    await test("effects: switching everything off at once takes the same permission as one by one", () => {
+        const me = { kind: "self" };
+        const bare = { kind: "keyholder", id: "8", perms: {} };
+        const s = did(types.emptyState(), ["!fx fog on", "!plan hood 1h-2h"], me);
+        for (const line of ["!fx off", "!fx fog off", "!plan off", "!plan off 1"]) assert.ok(run(s, line, bare).refused, line);
+        // with the permission it works, and the wearer's own way out is as it was
+        for (const line of ["!fx off", "!plan off"]) for (const actor of [other, me]) assert.ok(!run(s, line, actor).refused, line);
+        // a collar's own effects are its holder's, whoever set them
+        const worn = did(types.emptyState(), ["!collar", "!fx react on"]);
+        assert.ok(run(worn, "!fx off", other).refused);
+    });
+    await test("effects: running, a keyholder's last knot opens under a collar too", async () => {
+        await unattended();
+        Object.assign(globalThis.store, { keyholders: { 7: all }, ownCommands: false });
+        const s = did(types.emptyState(), ["!collar", "!restrain cuffs on", "!knots cuffs 1"], boss, { now: Date.now() });
+        state.setState(s);
+        const line = `!untie ${fxAct.knotTask(s.fx.knots.cuffs).answer}`;
+        const opened = engine.runCommand(commands.parseCommand(line).command, { kind: "self" }, engine.placeOf("100"));
+        assert.ok(!opened.refused, opened.reply);
+        assert.equal(state.getState().restraints.cuffs, false);
+        state.setState(types.emptyState());
+    });
+    await test("effects: no collar design gives a part the same property twice, which would leave nothing drawn", () => {
+        for (const style of types.COLLAR_STYLES) {
+            const svg = decodeURIComponent(collarArt.collarImage({ ...did(types.emptyState(), ["!collar"]), collarStyle: style }));
+            const twice = [...svg.matchAll(/<[a-zA-Z][^>]*>/g)].map(m => m[0]).filter(tag => {
+                const names = [...tag.matchAll(/\s([\w:-]+)="/g)].map(m => m[1]);
+                return new Set(names).size !== names.length;
+            });
+            assert.deepEqual(twice, [], style);
+        }
+    });
+    await test("effects: the new collars, the notches and the tech screen are drawn", () => {
+        const worn = style => ({ ...did(types.emptyState(), ["!collar"]), collarStyle: style });
+        for (const style of ["posture", "oring", "tech", "maid", "cat", "corset", "harness", "band", "fur"])
+            assert.ok(decodeURIComponent(collarArt.collarImage(worn(style))).includes(`data-part="${style}"`), style);
+        const marked = did(locked(), ["!collar", "!fx notches"]);
+        const drawn = strikes => decodeURIComponent(collarArt.collarImage({ ...marked, lock: { ...marked.lock, strikes } }));
+        assert.ok(!drawn(0).includes('data-part="notches"'));
+        assert.ok(drawn(3).includes('data-part="notches"'));
+        assert.notEqual(drawn(3), drawn(4));
+        assert.ok(decodeURIComponent(collarArt.collarImage(worn("tech"))).includes(">--<"));
+    });
+    const liveNow = lines => did(liveFull({ blockers: [] }), lines, boss, { now: Date.now() });
+    const identityNow = async () => {
+        plugin.flux.USER_SETTINGS_PROTO_UPDATE();
+        await new Promise(r => setTimeout(r, 400));
+    };
+    await test("effects: strength changes how dark, late and loud things are, and the page's own blur", () => {
+        const s = did(locked(), ["!strength 10"]);
+        const worn = events.effectiveRestraints(did(s, ["!blindfold", "!restrain shortsight on"]), NOW);
+        assert.equal(fxLook.darkAt(types.emptyState(), 40, NOW), 40, "untouched without effects");
+        assert.equal(fxLook.darkAt(s, 40, NOW), 80);
+        assert.equal(fxLook.darkAt(did(locked(), ["!strength 1"]), 40, NOW), 8);
+        assert.ok(fxLook.muffledAt(s, 50, NOW) < 50);
+        assert.match(fxLook.fxCss(s, worn, "1", NOW, false).join("\n"), /blur\(14\.0px\)/);
+        assert.deepEqual(fxLook.fxCss(s, worn, "1", NOW, true), [], "nothing in a place left alone");
+        assert.deepEqual(fxLook.fxCss(did(locked(), ["!strength 5"]), worn, "1", NOW, false), [], "5 is as it always was");
+    });
+    await test("effects: chains, slow steps, dust and fog are worked out from what is on", () => {
+        const none = types.noRestraints();
+        const chained = did(locked(), ["!fx chains"]);
+        assert.equal(fxLook.scrollShare(chained, none, NOW), 1, "no metal, no weight");
+        const one = fxLook.scrollShare(chained, { ...none, cuffs: true }, NOW), two = fxLook.scrollShare(chained, { ...none, cuffs: true, shackles: true }, NOW);
+        assert.ok(two < one && one < 1 && two > 0);
+        const stepping = did(locked(), ["!fx steps 3s"]);
+        assert.deepEqual([0, 1, 2].map(n => fxLook.stepWait(stepping, n, NOW)), [0, 3000, 6000]);
+        assert.equal(fxLook.stepWait(locked(), 5, NOW), 0);
+        const dusty = did(locked(), ["!fx dust 10m"]);
+        assert.equal(fxLook.dustShare(dusty, 0, NOW), 0);
+        assert.ok(fxLook.dustShare(dusty, 5 * MINUTE, NOW) < fxLook.dustShare(dusty, 10 * MINUTE, NOW));
+        assert.equal(fxLook.dustShare(dusty, 10 * MINUTE, NOW), fxLook.dustShare(dusty, HOUR, NOW), "it stops at its full amount");
+        let fog = 0;
+        for (let i = 0; i < 200; i++) fog = fxLook.fogAfterKey(fog, dusty, NOW);
+        assert.equal(fog, 1);
+        assert.equal(fxLook.fogAfterRest(fog, fxLook.CLEARS_MS), 0);
+        assert.deepEqual([0, 0.5, 1].map(share => fxLook.ringVolume(20, 100, share)), [20, 60, 100]);
+    });
+    await test("effects: a name plate is only a number, on your own name", () => {
+        const css = fxLook.fxCss(did(locked(), ["!fx number 12"]), types.noRestraints(), "1", NOW, false).join("\n");
+        assert.match(css, /\[data-author-id="1"\][^}]*::after[^}]*content: "12"/);
+        assert.deepEqual(fxLook.fxCss(did(locked(), ["!fx number 12"]), types.noRestraints(), "x\"]{}", NOW, false), []);
+    });
+    await test("effects: the display stand keeps your profile and picture, and lets the rest of your account be", () => {
+        const s = did(locked(), ["!fx display 1h"]);
+        for (const body of [{ bio: "hi" }, { avatar: "data:x" }, { banner: null }]) {
+            const verdict = guard(s, "patch", { url: "/users/@me/profile", body });
+            assert.equal(verdict.allow, false, JSON.stringify(body));
+            assert.match(verdict.reason, /^Display stand/);
+            assert.ok(guard(types.emptyState(), "patch", { url: "/users/@me/profile", body }).allow);
+        }
+        assert.ok(guard(s, "patch", { url: "/users/@me", body: { password: "p", new_password: "q" } }).allow, "a password can always change");
+        assert.equal(guard(s, "patch", { url: "/guilds/50/members/@me", body: { nick: "x" } }).allow, false);
+    });
+    await test("effects: running, joined cuffs take two presses, and a command only ever one", async () => {
+        await unattended();
+        const cuffed = liveNow(["!collar", "!restrain cuffs on", "!fx joined"]);
+        state.setState(cuffed);
+        assert.equal((await type("let me talk")).result?.cancel, true, "the first press");
+        assert.equal((await type("let me talk")).result?.cancel, undefined, "the second");
+        assert.equal((await type("let me talk")).result?.cancel, true, "and again for the next one");
+        assert.equal((await type("!status")).result?.cancel, undefined);
+        state.setState(types.emptyState());
+        assert.equal((await type("let me talk")).result?.cancel, undefined);
+    });
+    await test("effects: running, a fight fills the bar, a mention can set a plan off, and the collar's voice stays on your screen", async () => {
+        await unattended();
+        state.setState(liveNow(["!collar", "!fx fight 4", "!fx voice strict", "!plan corner called 100% for 2m-2m"]));
+        engine.blocked("Armbinder: no pasting.");
+        assert.equal(state.getState().fx.fought, 1);
+        incoming("hey you", "9");
+        assert.ok(lock.cornered(state.getState(), Date.now()), "the mention landed it");
+        state.setState(liveNow(["!collar", "!plan corner called 100% for 2m-2m"]));
+        incoming("hey all", "9", { mentions: [] });
+        assert.ok(!lock.cornered(state.getState(), Date.now()), "no mention, nothing");
+        state.setState(types.emptyState());
+    });
+    await test("effects: running, a status changed on the display stand goes back, and is yours again afterwards", async () => {
+        await unattended();
+        globalThis.customStatus = { text: "just me" };
+        state.setState(liveNow(["!fx display 1h"]));
+        await identityNow();
+        globalThis.customStatus = { text: "let me out" };
+        await identityNow();
+        assert.equal(globalThis.customStatus.text, "just me");
+        // a fresh start, so the wait between two status changes isn't sat out here
+        await unattended();
+        state.setState(types.emptyState());
+        globalThis.customStatus = { text: "free" };
+        await identityNow();
+        assert.equal(globalThis.customStatus.text, "free");
+    });
+    await test("effects: running, a surprise answers as the command it picked, and suggestions change nothing", async () => {
+        await unattended();
+        Object.assign(globalThis.store, { keyholders: { 7: all } });
+        state.setState(liveFull({ blockers: [] }));
+        const send = line => engine.runCommand(commands.parseCommand(line).command, { kind: "keyholder", id: "7", perms: all }, engine.placeOf("100"));
+        const how = () => { const { log, usage, ...rest } = state.getState(); return JSON.stringify({ ...rest, fx: { ...rest.fx, offered: undefined }, lock: { ...rest.lock, lastSeenAt: 0 } }); };
+        const before = how();
+        assert.match(send("!suggest").reply, /1/);
+        assert.equal(how(), before);
+        const done = send("!surprise 1");
+        assert.ok(!done.refused, done.reply);
+        assert.ok(done.as && done.as !== "surprise", String(done.as));
+        assert.notEqual(how(), before);
+        state.setState(types.emptyState());
+    });
+    await test("effects: running, dust gathers on a layer clicks go through, a wipe takes it off, and a release clears it", async () => {
+        await unattended();
+        state.setState(liveNow(["!fx dust 1s", "!fx fog"]));
+        const layer = () => globalThis.elements.find(e => e.className === "vc-voicebox-dust");
+        assert.ok(layer(), "the layer is there");
+        await new Promise(r => setTimeout(r, 1200));
+        assert.ok(layer().painted.some(([what]) => what === "fillRect"));
+        layer().painted.length = 0;
+        globalThis.listeners.mousemove.forEach(listener => listener({ clientX: 5, clientY: 5 }));
+        assert.deepEqual(layer().painted.map(([what, how]) => `${what} ${how ?? ""}`), ["arc destination-out"]);
+        for (let i = 0; i < 5; i++) globalThis.keys.forEach(listener => listener({ key: "a", target: { closest: () => ({}) }, preventDefault() { }, stopImmediatePropagation() { } }));
+        assert.ok(globalThis.elements.some(e => e.className === "vc-voicebox-fog"));
+        const thick = () => Number(globalThis.elements.find(e => e.className === "vc-voicebox-fog")?.style.opacity ?? 0);
+        const at = thick();
+        await new Promise(r => setTimeout(r, 2300));
+        assert.ok(thick() < at, "it clears once the typing stops");
+        // the wheel is only listened to under chains
+        assert.ok(!globalThis.listeners.wheel?.length);
+        state.setState(did(state.getState(), ["!fx chains", "!restrain shackles on"], boss, { now: Date.now() }));
+        assert.equal(globalThis.listeners.wheel.length, 1);
+        let held = 0;
+        const box = { scrollTop: 0, scrollHeight: 900, clientHeight: 100, parentElement: null };
+        globalThis.getComputedStyle = () => ({ overflowY: "auto" });
+        globalThis.listeners.wheel[0]({ deltaY: 100, deltaMode: 0, target: box, preventDefault: () => held++ });
+        assert.equal(held, 1);
+        assert.ok(box.scrollTop > 0 && box.scrollTop < 100, String(box.scrollTop));
+        state.setState(types.emptyState());
+        assert.ok(!globalThis.listeners.wheel.length);
+        assert.ok(!layer() && !globalThis.elements.some(e => e.className === "vc-voicebox-fog"), "all of it is gone");
+    });
+    await test("effects: every command the changelog and the update card show can be read", () => {
+        const news = readFileSync(new URL("../CHANGELOG.md", import.meta.url), "utf8").replace(/\r/g, "").split("## V10.5")[0] + help.keyholderHelp(all, "effects");
+        const shown = [...news.replace(/\n\s+/g, " ").matchAll(/`(![a-z]+[^`]*)`/g)].map(m => m[1]);
+        assert.ok(shown.length > 25, String(shown.length));
+        const bare = new Set(["!fx name", "!fx name off", "!untie", "!unbuckle", "!fits", "!help effects", "!strikes", "!rare 1000 words", "!notch"]);
+        const wrong = shown.filter(line => !bare.has(line) && !line.includes("/") && !commands.parseCommand(line)?.ok);
+        assert.deepEqual(wrong, []);
+    });
+}
 
 plugin.stop();
 

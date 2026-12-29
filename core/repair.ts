@@ -14,6 +14,7 @@ import { tickConduct } from "./conduct";
 import { tickDare, tickDrills, tickObedience } from "./drills";
 import { allEffects, effectiveRestraints, effectiveRules, holdOn, tickEvents } from "./events";
 import { tickAnniversary } from "./extras";
+import { fxLines, pruneFx, saidFx, tickFx } from "./fxAct";
 import { badgeText, oneLine, rulesCard, statusCard, todayCard } from "./help";
 import { dueReminders, jointAnniversary } from "./life";
 import { addEvent, describeState, tickState } from "./lock";
@@ -52,6 +53,10 @@ export function works(state: GagState, now: number): boolean {
             describeState(each, PLACE, now);
             liveToys(each, now);
         }
+        tickFx(state, now, half, []);
+        saidFx(state, "hello there", now, half, []);
+        fxLines(state, now);
+        pruneFx(state, () => true);
         tickDrills(state, now, half);
         tickConduct(state, now, half);
         tickRace(state, now);

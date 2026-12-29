@@ -8,6 +8,8 @@ import { AddonTest, Intent, parseIntent } from "./addons";
 import { JINGLES, TRICKS } from "./companion";
 import { COND_COMMANDS } from "./condRules";
 import { BED } from "./extras";
+import { FxCommand, isFxCommand } from "./fx";
+import { FxArgs, readFx } from "./fxParse";
 import { GAG_IDS } from "./gags";
 import { isLife, LIFE_COUNTED, LIFE_TEXT, LIFE_TIMED, LifeName } from "./life";
 import { closestSetting, findSetting, readValue, SETTING_GROUPS, SettingGroup, SettingValue, specOf } from "./ownSettings";
@@ -298,6 +300,29 @@ const GRAMMAR = {
     plead: [],
     pact: [],
     aftercare: [],
+    // effects a keyholder switches on: read in fxParse.ts
+    fx: [],
+    strength: [],
+    plan: [],
+    rare: [],
+    odds: [],
+    knots: [],
+    untie: [],
+    buckles: [],
+    unbuckle: [],
+    fitcheck: [],
+    fits: [],
+    velvet: [],
+    straighten: [],
+    pump: [],
+    pushin: [],
+    strikes: [],
+    strikecard: [],
+    path: [],
+    notch: [],
+    suggest: [],
+    surprise: [],
+    pattern: [],
     morning: [],
     evening: [],
     ask: [],
@@ -341,6 +366,15 @@ const freeName = (word: string) =>
 function splitMention(args: string[]): [target: string | undefined, rest: string[]] {
     const at = args.findIndex(word => MENTION.test(word));
     return at === -1 ? [undefined, args] : [MENTION.exec(args[at])![1], args.filter((_, i) => i !== at)];
+}
+
+/** the effects' commands. Words of the sender's own count as speech, like in any other command */
+function parseFx(name: FxCommand, args: string[]): Parsed {
+    const [target, rest] = splitMention(args);
+    const read = readFx(name, rest);
+    if (!read.ok) return { ok: false, name, target, reason: read.reason, safe: read.reason };
+    const text = read.args.text || read.args.answer;
+    return { ok: true, command: { name, styles: [], fx: read.args, ...target ? { target } : {}, ...text ? { text } : {} } };
 }
 
 /** the round 19 commands: a mention, then a time or number where the command takes one, then plain words */
@@ -767,6 +801,8 @@ export type CommandName = keyof typeof GRAMMAR;
 export interface Command {
     name: CommandName;
     target?: string;
+    /** what one of the effects' commands was given */
+    fx?: FxArgs;
     durationMs?: number;
     styles: string[];
     amount?: number;
@@ -910,6 +946,7 @@ export function parseCommand(content: string): Parsed | null {
     if (name === "bed") return parsePick("bed", args, Object.keys(BED));
     if (name === "coowner") return parseCoowner(args);
     if (isLife(name)) return parseLife(name, args);
+    if (isFxCommand(name)) return parseFx(name, args);
     if (name === "ootd") return parseOutfitOfDay(args);
     if (name === "maketoy") return parseMakeToy(args);
 

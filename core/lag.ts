@@ -25,13 +25,13 @@ export function lagKey({ key, ctrlKey, metaKey, altKey, isComposing }: Key, wait
 }
 
 /** Delivers letters in order, each at least delayMs after it was typed. */
-export function createLag(insert: (text: string) => void, delayMs = LAG_MS, gapMs = LAG_GAP_MS) {
+export function createLag(insert: (text: string) => void, delayMs: number | (() => number) = LAG_MS, gapMs = LAG_GAP_MS) {
     const waiting: ReturnType<typeof setTimeout>[] = [];
     let lastDue = 0;
     return {
         push(text: string) {
             const now = Date.now();
-            lastDue = Math.max(now + delayMs, waiting.length ? lastDue + gapMs : 0);
+            lastDue = Math.max(now + (typeof delayMs === "function" ? delayMs() : delayMs), waiting.length ? lastDue + gapMs : 0);
             waiting.push(setTimeout(() => {
                 waiting.shift();
                 insert(text);

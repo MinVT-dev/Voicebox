@@ -11,6 +11,18 @@ import { bullets, small } from "./format";
 import { VERSION } from "./types";
 
 const NEW: string[] = [
+    "Effects: about 30 of them, all off until a keyholder sends `!fx`, like `!fx dust 30m`, `!fx numb 1h` or `!fx chains`. `!fx` alone shows what is on",
+    "`!plan corner 5m-40m for 2m-10m`: something at a random time and length, by chance, when you're mentioned, or at a secret word",
+    "`!strength 1` to `10` for every effect at once or one by one; keyholders with Voicebox get arrows under your messages",
+    "Knots, buckles, fit checks and roped-off channels: `!knots`, `!buckles`, `!fitcheck`, `!velvet`",
+    "Strikes by kind with their own ladders (`!strikes`), a strike card (`!strikecard`), and marks on your collar",
+    "Gags that slip, drool, learn your words or get pumped up (`!pump`)",
+    "Your collar can react, speak, close notch by notch and grow along a path (`!path`, `!notch`); nine new designs",
+    "For keyholders: `!surprise` picks something fitting, `!suggest` gives three ideas",
+    "Your safeword and every release clear all of it"
+];
+
+const V105: string[] = [
     "The safeword: an owner of your collar can switch it on at any time with `!config safeword on` (before, nobody could while you were collared), and off too if you allow it with `ownerSafeword`",
     "One status chip you can drag anywhere; it fades while you type and hides in full screen. Bubbles no longer slide under your avatar",
     "The panel: one search box for everything, marks on tabs that need you, ⓘ with an example at each setting, and why a setting is held",
@@ -78,6 +90,7 @@ const V100: string[] = [
 ];
 
 const OLDER: [version: string, lines: string[]][] = [
+    ["10.5", V105],
     ["10.4", V104],
     ["10.3.1", V1031],
     ["10.3", V103],

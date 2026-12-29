@@ -192,13 +192,17 @@ function frame() {
         if (settings.store.toySounds) playToySound("click");
     }
     if (!SelectedChannelStore.getVoiceChannelId()) speaking.clear();
-    const signals = { speaking, typedAt, me: UserStore.getCurrentUser()?.id };
+    const signals = { speaking, typedAt, words: heardWords, me: UserStore.getCurrentUser()?.id };
     const playing = paused ? [] : liveToys(state, now)
         .map(toy => ({ toy, level: toyLevel(toy, now, signals), look: toyLook(toy.name, state.customToys) }));
     show(playing);
     sound(playing, now);
     driveDevice(playing);
 }
+
+let heardWords: { at: number; n: number; } | undefined;
+/** A keyholder wrote: a toy on the "words" pattern gives a pulse for each. */
+export const hearWords = (content: string) => { heardWords = { at: Date.now(), n: content.split(/\s+/).filter(Boolean).length }; };
 
 /** Starts watching the clock if something is running, and puts everything away if nothing is. */
 function wake() {

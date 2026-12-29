@@ -36,7 +36,7 @@ edits add to the risk: use it at your own risk.
   and settings. Three roles (Caretaker, Trainer, Owner) set them in one go, and a welcome card tells them how to start.
 - An owner of your collar can switch your safeword on with `!config safeword on`, and off too if you allowed that
   (needs the Settings and Lock permissions). You are told each time: see [Getting out](#getting-out).
-- Fourteen collar styles, gear in leather, rubber, rope, velvet or lace, lettering for the tag, and the gag moved to fit
+- Twenty-three collar styles, gear in leather, rubber, rope, velvet or lace, lettering for the tag, and the gag moved to fit
   each picture of yours.
 - Collars drawn on your avatar, more than one owner if you want, contracts and an ownership card.
 
@@ -46,6 +46,13 @@ edits add to the risk: use it at your own risk.
 - Rules for one chat, one server, a keyholder's own chat or some hours: `!onlyif server 21:00-23:00 !slow 30`.
 - Anything that gets blocked can tell you which rule it was, who set it and when it ends.
 - Penalties and punishment ladders, a corner, and a whisper budget of clear words.
+
+**Effects**
+- About 30 small ones, all off until a keyholder switches one on with `!fx`: dust to wipe off your window, a visor that
+  fogs as you type, chains that make scrolling heavy, numb fingers, a struggle bar, a gag that slips or learns.
+- Plans for a random moment, by chance, at a mention or at a secret word. One strength from 1 to 10 for all of it.
+- Knots and buckles to work through, roped-off channels, strike cards, and a collar that reacts, speaks and closes click
+  by click. `!help effects` lists every command.
 
 **Games and life**
 - Scenes, ranks, check-ups, confessions, pacts, auctions and dice.

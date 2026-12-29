@@ -6,6 +6,7 @@
 
 import { wearAdd } from "./adapt";
 import { outOf, talkLeft } from "./budget";
+import { fxRestraints, gagExtra, pastLeash, ropedOff } from "./fx";
 import { GAG_IDS, resolveLayers } from "./gags";
 import { activeGag, cornered, listsPlace, putSoftGag } from "./lock";
 import { formatDuration } from "./text";
@@ -72,7 +73,7 @@ export function wornGag(state: GagState, gag: GagSetup, locked: boolean, now: nu
     // a strike muffle gags a step harder for each strike, an inflatable one for each recent message
     const muffle = locked && effectiveRestraints(state, now).strikemuffle ? state.lock?.strikes ?? 0 : 0;
     const swell = worn.layers.includes("inflatable") ? pressure(state.sent, now) : 0;
-    const full = Math.min(MAX_INTENSITY, worn.intensity + muffle + swell + wearAdd(state, locked));
+    const full = Math.min(MAX_INTENSITY, worn.intensity + muffle + swell + wearAdd(state, locked) + gagExtra(state, worn.layers, now));
     const intensity = Math.max(1, full - (gag.slack ?? 0));
     return intensity === worn.intensity ? worn : { ...worn, intensity };
 }
@@ -105,7 +106,7 @@ export function armsBound(state: GagState, now: number): boolean {
 
 /** What still works with your arms bound: the ways out and the questions. */
 export const worksBound = (name: string, action?: string) =>
-    ["safeword", "help", "status", "revoke", "why"].includes(name) || (name === "keyholder" && action !== "add") || (name === "toy" && action === "stop");
+    ["safeword", "help", "status", "revoke", "why", "untie", "unbuckle", "fits", "pattern"].includes(name) || (name === "keyholder" && action !== "add") || (name === "toy" && action === "stop");
 
 /** 0 when no choker is on, otherwise 1 to 3. Each choker punishment on top tightens it a level. */
 export function chokerLevel(state: GagState, now: number): number {
@@ -176,6 +177,13 @@ export function holdOn(state: GagState, place: Place, now: number, excluded: str
         return { reason: "Isolation: only your keyholders' DMs are open.", penalty: locked ? "confinement" : undefined };
     if (restraints.chastity && place.nsfw)
         return { reason: "Chastity belt: age-restricted channels are locked.", penalty: locked ? "blocked" : undefined };
+    if (!place.keyholderDm) {
+        const rope = ropedOff(state, [place.channelId, place.parentId]);
+        const sign = rope?.why ? ` The sign says: ${rope.why}` : "";
+        if (rope) return { reason: `Velvet rope: this channel is roped off.${sign}` };
+        const reach = pastLeash(state, place.channelId, now);
+        if (reach !== undefined) return { reason: `Short leash: it only reaches the chats you already talked in, ${reach} of them.` };
+    }
     return null;
 }
 
@@ -237,8 +245,6 @@ export function effectiveRestraints(state: GagState, now: number): Restraints {
     for (const effect of allEffects(state, now)) {
         if (effect.type === "restraint") restraints[effect.restraint] = true;
     }
-    // a sack is a hood, mitts and muffled ears in one, and comes off as one
-    if (restraints.sack) restraints.hood = restraints.mitts = restraints.muffled = true;
     // what a steel collar holds you to
     if (isSteel(state)) restraints.meek = restraints.nopings = restraints.choker = true;
     // the weekend's outfit, while it is the weekend
@@ -250,6 +256,9 @@ export function effectiveRestraints(state: GagState, now: number): Restraints {
     const built = builtRules(state);
     if (built) for (const key of built.restraints) restraints[key] = true;
     if (built?.choker) restraints.choker = true;
+    if (state.fx || state.collarFx) for (const key of fxRestraints(state, restraints, now)) restraints[key] = true;
+    // a sack is a hood, mitts and muffled ears in one, and comes off as one
+    if (restraints.sack) restraints.hood = restraints.mitts = restraints.muffled = true;
     return restraints;
 }
 

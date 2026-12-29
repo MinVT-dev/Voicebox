@@ -13,7 +13,7 @@ import { calm, settings } from "./settings";
 
 export type Sound =
     "gag" | "penalty" | "lock" | "unlock" | "buckle" | "unbuckle" | "corner" | "tug" | "bark" | "denied" | "pet" | "scold" | "bell" | "summon"
-    | "tinkle" | "chime" | "deep" | "link" | "zap" | "arrive" | "meow" | "woof" | "squeak" | "click" | "smack" | "heart" | "tick" | "crackle"
+    | "ringing" | "tinkle" | "chime" | "deep" | "link" | "zap" | "arrive" | "meow" | "woof" | "squeak" | "click" | "smack" | "heart" | "tick" | "crackle"
     // the put-on animations
     | "cinch" | "thud" | "zip" | "clink" | "snap" | "spring";
 
@@ -60,7 +60,9 @@ const SOUNDS: Record<Sound, [number, number, number, number]> = {
     // the dark: a knock of a heartbeat, and the tick of a clock
     heart: [60, 40, 0.16, 220],
     tick: [1800, 1500, 0.03, 4000],
-    crackle: [2600, 900, 0.025, 5000]
+    crackle: [2600, 900, 0.025, 5000],
+    // ears after the muffs come off
+    ringing: [3600, 3500, 2.5, 6000]
 };
 
 const soundLevel = () => Math.min(100, Math.max(0, settings.store.soundVolume)) / 100;
@@ -199,6 +201,18 @@ export function setDarkSound(wanted: DarkSound | "off") {
     } catch {
         // a missing sound is not worth interrupting anything for
     }
+}
+
+/** A collar closing hole by hole, then its lock. */
+export function closeByClicks(clicks: number) {
+    for (let i = 0; i < clicks; i++) setTimeout(() => playSound("click"), i * 600);
+    setTimeout(() => playSound("lock"), clicks * 600);
+}
+
+/** A key turning this many times, and the lock. */
+export function turnKey(clicks: number, end: "lock" | "unlock") {
+    for (let i = 0; i < clicks; i++) setTimeout(() => playSound("tick"), i * 130);
+    setTimeout(() => playSound(end), clicks * 130);
 }
 
 /** A chain shaken: three links, one after another. */
