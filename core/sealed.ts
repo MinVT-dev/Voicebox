@@ -16,7 +16,7 @@ type Tighter = "on" | "off" | "more" | "less" | "grow";
 const FREE = new Set([
     "hardReleaseHours", "lockedTheme", "blindfoldStrength", "blindfoldHeavyPercent", "blindfoldLine", "blindfoldSounds", "soundEffects", "soundVolume",
     "showDecoration", "showActivity",
-    "calmMode", "statusBadge", "timeStyle", "chipFade", "chipFullscreen", "gagPunctuation", "gearMaterial", "tagFont", "strikeHeat", "collarMotion", "putOnMotion", "theme", "hushNoise",
+    "calmMode", "lightMode", "statusBadge", "timeStyle", "chipFade", "chipFullscreen", "gagPunctuation", "gearMaterial", "tagFont", "strikeHeat", "collarMotion", "putOnMotion", "theme", "hushNoise",
     "toyWords", "toyWordsNsfw", "toyEffects", "toySounds", "toyDevice", "toyDeviceUrl", "toyDeviceStrength", "toyDeviceMinutes",
     // addons only reach services outside this plugin; none of them loosens a gag or a lock
     "addonNtfy", "addonTelegram", "addonWebhook", "addonMqtt", "addonEmla", "addonChaster", "addonChasterGag", "addonChasterGagLevel", "addonChasterFeed", "addonChasterTime",
@@ -26,7 +26,7 @@ const FREE = new Set([
     "shareMood", "weeklyReport", "startReport", "putOnSounds", "modeSchedule",
     "cardIcons", "cardTitle", "petNameCards", "shortInServers", "profileShareScores", "petAccessories", "hoodFog", "leashTrail",
     "addonNtfyPriority", "showWhatsNew",
-    "petTreat", "avatarFrame", "gagPattern", "gearTyping", "screenBorder", "addonNtfyTasker", "addonNtfyStatus",
+    "petTreat", "collarFlag", "lockOpening", "avatarFrame", "gagPattern", "gearTyping", "screenBorder", "addonNtfyTasker", "addonNtfyStatus",
     "screenPadlock", "gagBubbles", "taskbarTime", "addonNtfyHolderTags"
 ]);
 

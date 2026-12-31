@@ -12,7 +12,7 @@ import { addEffect, DAYS_TOKEN, land, parseLadder, PUNISHMENT_LABELS, wornEffect
 import { formatDuration } from "./text";
 import { isRunningToy } from "./toys";
 import {
-    Conduct, CONDUCT_MS, CURSE_DEFAULT_MS, CURSE_MAX_MS, DAY, Effect, GagState, LastChaos, MINUTE, Punishment, REROLL_WINDOW_MS, RESTRAINT_NAMES, Sass,
+    Conduct, CONDUCT_MS, CURSE_DEFAULT_MS, DAY, Effect, GagState, LastChaos, MINUTE, Punishment, REROLL_WINDOW_MS, RESTRAINT_NAMES, Sass,
     SASS_FULL_MS, Wager
 } from "./types";
 
@@ -231,7 +231,7 @@ export function rude(state: GagState, now: number, rng: () => number, by: string
 const gap = (rng: () => number) => 3 * MINUTE + Math.round(rng() * 3) * MINUTE;
 
 export const startCurse = (state: GagState, ms: number | undefined, now: number, rng: () => number, by: string): GagState =>
-    ({ ...state, curse: { until: now + Math.min(CURSE_MAX_MS, ms ?? CURSE_DEFAULT_MS), by, next: now + gap(rng) } });
+    ({ ...state, curse: { until: now + (ms ?? CURSE_DEFAULT_MS), by, next: now + gap(rng) } });
 
 // ---- dares ----
 

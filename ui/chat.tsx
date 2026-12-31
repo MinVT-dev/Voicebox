@@ -10,10 +10,12 @@ import { Message } from "@vencord/discord-types";
 import { Parser, Tooltip, UserStore } from "@webpack/common";
 
 import { effectiveRestraints } from "../core/events";
+import { fxOn } from "../core/fx";
 import { garble } from "../core/gags";
 import { activeGag, describeState, timeUntold } from "../core/lock";
+import { halfHeard } from "../core/nameRule";
 import { formatDuration } from "../core/text";
-import { notify, originalOf, placeOf, runCommand, wasGagged } from "../engine";
+import { notify, originalOf, ownNames, placeOf, runCommand, wasGagged } from "../engine";
 import { isExcluded } from "../restraints";
 import { settings } from "../settings";
 import { useGagState } from "../state";
@@ -85,10 +87,15 @@ export function StrengthArrows({ message }: { message: Message; }) {
 
 /** Earmuffs: the real text is hidden by CSS and this garbled copy is shown instead. */
 export function EarmuffAccessory({ message }: { message: Message; }) {
-    const restraints = effectiveRestraints(useGagState(), Date.now());
+    const state = useGagState();
+    const restraints = effectiveRestraints(state, Date.now());
     if (!restraints.earmuffs || !message?.content || message.author.id === UserStore.getCurrentUser().id) return null;
     if (isExcluded(message.channel_id)) return null;
 
-    const garbled = garble(message.content, { layers: ["muffled"], intensity: 5, strict: false });
+    const muffle = (text: string) => garble(text, { layers: ["muffled"], intensity: 5, strict: false });
+    const half = fxOn(state, "halfheard", Date.now());
+    const garbled = half
+        ? halfHeard(message.content, half.percent ?? 30, [...ownNames(), state.petName ?? "", UserStore.getCurrentUser().id], message.id, muffle)
+        : muffle(message.content);
     return <div className="vc-voicebox-earmuffed">{Parser.parse(garbled, true, { channelId: message.channel_id })}</div>;
 }

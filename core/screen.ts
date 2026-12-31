@@ -51,3 +51,16 @@ export function cursorValue(cursor: Cursor): string {
     const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'>${LIGHT}${cursor === "chain" ? CHAIN : PAW}</svg>`;
     return `url("data:image/svg+xml,${encodeURIComponent(svg)}") 6 6, auto`;
 }
+
+/**
+ * The same rules at less cost, for light mode. A blur is worked out again for every picture drawn; at the lightest what
+ * it hid is see-through instead, which hides it just as well. A blur over the whole window goes at once.
+ */
+export function cheaply(css: string, level: 0 | 1 | 2): string {
+    if (!level) return css;
+    // the fog that lost its blur is drawn thicker, or it would hide less
+    const flat = css.replace(/backdrop-filter: blur\([^)]*\)/g, "backdrop-filter: none").replace("rgb(210 215 225 / 14%)", "rgb(210 215 225 / 60%)");
+    return level < 2 ? flat : flat.replace(/filter: blur\([^)]*\)/g, `filter: opacity(${COVERED})`);
+}
+/** what is left of something hidden at the lightest */
+export const COVERED = 0.03;

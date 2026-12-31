@@ -9,6 +9,7 @@ import { Button } from "@components/Button";
 import { FormSwitch } from "@components/FormSwitch";
 import { Paragraph } from "@components/Paragraph";
 import { copyToClipboard } from "@utils/clipboard";
+import { relaunch } from "@utils/native";
 import { chooseFile, saveFile } from "@utils/web";
 import { ChannelStore, TextInput, useEffect, UserStore, useState } from "@webpack/common";
 
@@ -33,7 +34,7 @@ import { checkSending, forgetSends, retrySend, sendList, subscribeSends } from "
 import { settings } from "../settings";
 import { getState, setState } from "../state";
 import { deviceStatus } from "../toyDevice";
-import { checkUpdate, installUpdate, updateNews, updateStatus } from "../update";
+import { buildAgain, checkUpdate, installUpdate, needsRestart, updateNews, updateStatus, updateStep } from "../update";
 import { redrawCollars } from "./collar";
 import { Pick, Section, useClock } from "./controls";
 import { StylePacks } from "./Packs";
@@ -245,6 +246,17 @@ export function RulesSection({ locked }: { locked: boolean; }) {
     );
 }
 
+/** For slower computers: on the settings and the Usage tab, where you see what it saves. */
+export function LightMode() {
+    const { lightMode } = settings.use(["lightMode"]);
+    return (<>
+        <Pick label="Light mode, for slower computers" value={lightMode ?? "off"}
+            options={[["off", "Off"], ["light", "Light: nothing moves"], ["lightest", "Lightest: no sounds, blurs or glows either"]]}
+            onChange={v => { settings.store.lightMode = v as "off" | "light" | "lightest"; syncRestraints(); redrawCollars(); }} />
+        <Paragraph>What you wear stays on and hides as much as before. It is only drawn the cheap way.</Paragraph>
+    </>);
+}
+
 export function PhoneSection({ locked }: { locked: boolean; }) {
     const { phoneLockdown, sealedSwitches, blindfoldStrength, calmMode } = settings.use(["phoneLockdown", "sealedSwitches", "blindfoldStrength", "calmMode"]);
     return (
@@ -278,6 +290,7 @@ export function PhoneSection({ locked }: { locked: boolean; }) {
             <Section title="Looks and behaviour">
                 <FormSwitch title="Calm mode: no flashing, shaking, moving pictures or sounds from this plugin" value={!!calmMode} hideBorder
                     onChange={v => { settings.store.calmMode = v; syncRestraints(); redrawCollars(); }} />
+                <LightMode />
                 <SwitchSetting setting="lockedTheme" label="Tint Discord while locked" />
                 <SwitchSetting setting="statusBadge" label="Floating badge: time, what I wear, strikes" />
                 <SwitchSetting setting="strikeHeat" label="Darken the screen edges as strikes climb" />
@@ -405,6 +418,28 @@ export function HealthSection() {
     const [updates, setUpdates] = useState(updateStatus());
     const [sure, setSure] = useState(false);
     const [busy, setBusy] = useState(false);
+    const [step, setStep] = useState("");
+    const [done, setDone] = useState<string[]>([]);
+    /** runs one of the two, and shows each step while it does */
+    const work = async (what: () => Promise<string>) => {
+        setSure(false);
+        setBusy(true);
+        setDone([]);
+        let last = "";
+        const look = async () => {
+            const now = await updateStep();
+            if (now && last && now.name !== last) setDone(names => [...names, last]);
+            last = now?.name ?? last;
+            setStep(now ? `${now.name}, ${Math.round((Date.now() - now.since) / 1000)} s` : "");
+        };
+        const timer = setInterval(() => void look(), 400);
+        const said = await what();
+        clearInterval(timer);
+        if (last) setDone(names => [...names, last]);
+        setStep("");
+        setUpdates(said);
+        setBusy(false);
+    };
     const news = updateNews();
     const clashes = clashesWith(name => !!(globalThis as any).Vencord?.Plugins?.isPluginEnabled?.(name));
     return (<>
@@ -417,16 +452,18 @@ export function HealthSection() {
             <Paragraph>Last restart by the watchdog: {watchdog.lastRestart ?? "none in its log"}</Paragraph>
             {watchdog.hint && <Paragraph>{watchdog.hint}</Paragraph>}
             <Paragraph>{updates}</Paragraph>
+            {(busy || !!done.length) && <ul className="vc-voicebox-list" role="status">
+                {done.map(name => <li key={name}><Paragraph>✔ {name}</Paragraph></li>)}
+                {step && <li><Paragraph>… {step}</Paragraph></li>}
+            </ul>}
+            {needsRestart(updates) && <div className="vc-voicebox-row"><Button size="small" onClick={relaunch}>Restart Discord now</Button></div>}
             {news && <div className="vc-voicebox-section vc-voicebox-card-plain">
                 <Paragraph><b>New in V{news.version}</b></Paragraph>
                 <ul className="vc-voicebox-list">{news.lines.map((line, i) => <li key={i}><Paragraph>{line}</Paragraph></li>)}</ul>
                 <div className="vc-voicebox-row">
                     <Button size="small" variant={sure ? "dangerPrimary" : "secondary"} disabled={busy} onClick={async () => {
                         if (!sure) return setSure(true);
-                        setSure(false);
-                        setBusy(true);
-                        setUpdates(await installUpdate());
-                        setBusy(false);
+                        await work(installUpdate);
                     }}>{busy ? "Updating…" : sure ? "Yes: get it and build Vencord" : "Update now (git installs)"}</Button>
                     {sure && <Button size="small" variant="secondary" onClick={() => setSure(false)}>Not now</Button>}
                 </div>
@@ -435,7 +472,8 @@ export function HealthSection() {
                 <Button variant="secondary" onClick={() => void copyToClipboard(problemReport()).then(() => notify("Problem report copied. Account, chat and server numbers are replaced in it: paste it into an issue.", "success"))}>
                     Copy a problem report
                 </Button>
-                <Button variant="secondary" onClick={() => void checkUpdate(true).then(setUpdates)}>Check for updates now</Button>
+                <Button variant="secondary" disabled={busy} onClick={() => void checkUpdate(true).then(setUpdates)}>Check for updates now</Button>
+                <Button variant="secondary" disabled={busy} onClick={() => void work(buildAgain)}>{busy ? "Working…" : "Build the files I have"}</Button>
                 <Button variant="secondary" onClick={() => {
                     setFull(runSelfCheck());
                     look();

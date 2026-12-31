@@ -7,7 +7,7 @@
 // The put-on animations: which piece has just gone on, how it moves, and the drawing of it. A drawing
 // is only ever made of fixed shapes and a real colour, so nothing a person wrote reaches it.
 
-import { buckleAt, line, lit, MATERIALS, metalRing, STITCH, stitches, strap, stud, tint, wire } from "./materials";
+import { buckleAt, line, lit, MATERIALS, metalRing, padlockBody, padlockBow, STITCH, stitches, strap, stud, tint, wire } from "./materials";
 import { Restraint, Restraints } from "./types";
 
 /** heaviest first: when several go on at once, the first of them is the one shown */
@@ -136,5 +136,11 @@ const DRAWINGS: Record<Piece, (colour: string | undefined) => string> = {
 /** a piece as a picture address, in its own colour if it has a real one */
 export function pieceImage(piece: Piece, colour?: string): string {
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240">${MATERIALS}<g data-piece="${piece}">${DRAWINGS[piece](real(colour))}</g></svg>`;
+    return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
+/** half of a padlock as a picture address: its bow or its body, each where it sits in the whole */
+export function padlockHalf(half: "bow" | "body"): string {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-24 -26 48 54">${MATERIALS}${half === "bow" ? padlockBow() : padlockBody("#d4a017")}</svg>`;
     return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }

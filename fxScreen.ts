@@ -14,11 +14,14 @@ import { fxOn, live, timeOf } from "./core/fx";
 import { setTyping } from "./core/fxAct";
 import { dustShare, fogAfterKey, fogAfterRest, HURRY_MS, scrollShare, stepWait } from "./core/fxLook";
 import { GagState, Restraints } from "./core/types";
+import { light } from "./settings";
 import { playSound } from "./sound";
 import { getState } from "./state";
 
 /** how often a layer that changes is looked at */
 const STEP_MS = 1000;
+/** in light mode it is looked at half as often */
+const stepMs = () => light() ? 2 * STEP_MS : STEP_MS;
 /** typing speed is counted over this long */
 const PACE_MS = 4000;
 const WIPE = 60;
@@ -33,11 +36,17 @@ let beat: ReturnType<typeof setInterval> | undefined;
 
 let dust: HTMLCanvasElement | undefined;
 let dusted = 0;
+/** the plain layer of light mode, which one touch thins all over instead of wiping a spot */
+let flatDust: HTMLElement | undefined;
+let thinnedAt = 0;
+const THIN_MS = 400;
+const THIN_SHARE = 0.92;
 let settledFrom = 0;
 
 function clearDust() {
     dust?.remove();
-    dust = undefined;
+    flatDust?.remove();
+    dust = flatDust = undefined;
     dusted = settledFrom = 0;
 }
 
@@ -46,6 +55,19 @@ function layDust(state: GagState, now: number, hide: boolean) {
     if (!fxOn(state, "dust", now)) return clearDust();
     settledFrom ||= now;
     const wanted = dustShare(state, now - settledFrom, now);
+    if (light()) {
+        dust?.remove();
+        dust = undefined;
+        if (!flatDust) {
+            flatDust = document.createElement("div");
+            flatDust.className = "vc-voicebox-dust vc-voicebox-dust-flat";
+            document.body.appendChild(flatDust);
+        }
+        flatDust.style.opacity = hide ? "0" : wanted.toFixed(2);
+        return;
+    }
+    flatDust?.remove();
+    flatDust = undefined;
     if (!dust) {
         dust = document.createElement("canvas");
         dust.className = "vc-voicebox-dust";
@@ -68,6 +90,12 @@ function layDust(state: GagState, now: number, hide: boolean) {
 
 /** The mouse wipes: how much of the dust under it goes. */
 function wipe(event: MouseEvent) {
+    const at = Date.now();
+    if (flatDust && at - thinnedAt >= THIN_MS) {
+        thinnedAt = at;
+        // some of what has gathered goes: the rest is as old as it was
+        settledFrom = at - (at - settledFrom) * THIN_SHARE;
+    }
     const paint = dust?.getContext("2d");
     if (!dust || !paint) return;
     const x = event.clientX * dust.width / Math.max(1, globalThis.innerWidth), y = event.clientY * dust.height / Math.max(1, globalThis.innerHeight);
@@ -115,7 +143,7 @@ function typed(event: KeyboardEvent) {
     fogged = fogAfterKey(fogged, state, now);
     drawFog(false);
     // it has to be looked at again, or it would never clear
-    beat ??= setInterval(step, STEP_MS);
+    beat ??= setInterval(step, stepMs());
 }
 
 /** Keeps the typing speed up to date, and what goes by it when it changes. */
@@ -193,8 +221,8 @@ export function drawFx(state: GagState, now: number, hide: boolean) {
     weigh(!!fxOn(state, "chains", now));
     if (!fxOn(state, "fog", now)) fogged = 0;
     drawFog(hide);
-    const wanted = !!dust || fogged > 0 || !!rang || !!fxOn(state, "typing", now);
-    if (wanted && !beat) beat = setInterval(step, STEP_MS);
+    const wanted = !!dust || !!flatDust || fogged > 0 || !!rang || !!fxOn(state, "typing", now);
+    if (wanted && !beat) beat = setInterval(step, stepMs());
     if (!wanted) stopBeat();
 }
 
@@ -207,7 +235,7 @@ function step() {
     const now = Date.now();
     const state = getState();
     const hide = fxHooks.excluded(SelectedChannelStore.getChannelId());
-    if (now - typedAt >= STEP_MS) fogged = fogAfterRest(fogged, STEP_MS);
+    if (now - typedAt >= STEP_MS) fogged = fogAfterRest(fogged, stepMs());
     if (fxOn(state, "typing", now)) pace(now);
     else if (live.typing) setTyping(0);
     // the volume comes back a little at a time

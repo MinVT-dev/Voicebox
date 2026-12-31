@@ -81,9 +81,10 @@ export const buckleAt = (x: number, y: number, turn: number, size = 1, colour = 
     `<g transform="translate(${x} ${y}) rotate(${turn}) scale(${size})">${wire("M -7 -18 H 7 Q 13 -18 13 -12 V 12 Q 13 18 7 18 H -7 Q -13 18 -13 12 V -12 Q -13 -18 -7 -18 Z", 5, colour)}${wire("M -13 0 H 11", 3.6, colour)}</g>`;
 
 /** A padlock hanging from its shackle: brass, or the colour it is given. */
-export const padlockShape = (colour: string) => [
-    wire("M -9 1 V -7 A 9 9 0 0 1 9 -7 V 1", 5),
+export const padlockBow = () => wire("M -9 1 V -7 A 9 9 0 0 1 9 -7 V 1", 5);
+export const padlockBody = (colour: string) => [
     lit('rect x="-17" y="-2" width="34" height="26" rx="5.5"', colour, "barrel"),
     "<path d=\"M -12.5 2.5 H 12.5\" stroke=\"#fff\" stroke-width=\"1.4\" stroke-linecap=\"round\" opacity=\"0.45\"/>",
     `<circle cx="0" cy="9" r="5.2" fill="${tint(colour, -0.35)}"/><circle cx="0" cy="8.2" r="2.8" fill="#15171a"/><path d="M -1.4 9 H 1.4 L 2.2 16 H -2.2 Z" fill="#15171a"/>`
 ].join("");
+export const padlockShape = (colour: string) => padlockBow() + padlockBody(colour);

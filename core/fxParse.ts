@@ -7,9 +7,9 @@
 // Reads the commands of the effects: "!fx dust 20m", "!plan cuffs 5m-40m for 2m-10m warn", "!strength blindfold 8". Pure.
 
 import { ladderFor } from "./conduct";
-import { FX_LIST, FxCommand, FxName, Hit, isFxName, isStrong, ODDS, Odds, specOf, STRIKE_KINDS, StrikeKind, STRONG, Strong, Tell } from "./fx";
+import { FX_LIST, FxCommand, FxName, Hit, ODDS, Odds, specOf, STRIKE_KINDS, StrikeKind, STRONG, Strong, Tell } from "./fx";
 import { parseLadder } from "./penalties";
-import { parseDuration } from "./text";
+import { editDistance, parseDuration } from "./text";
 import { Punishment, PUNISHMENTS, Restraint, RESTRAINTS, TOY_PATTERNS, ToyPattern } from "./types";
 
 export interface FxArgs {
@@ -62,9 +62,12 @@ function readSwitch(words: string[]): FxRead {
     const [first, ...rest] = words;
     if (!first) return { ok: true, args: {} };
     if (first === "off" && !rest.length) return { ok: true, args: { off: true } };
-    if (!isFxName(first)) return { ok: false, reason: `!fx knows ${FX_LIST.join(", ")}` };
-    const spec = specOf(first);
-    const args: FxArgs = { name: first };
+    const found = nearest(first, FX_LIST);
+    if (!found) return { ok: false, reason: `!fx knows ${FX_LIST.join(", ")}` };
+    if (!found.sure) return { ok: false, reason: `!fx doesn't know that one. Did you mean \`!fx ${found.name}\`?` };
+    const { name } = found;
+    const spec = specOf(name);
+    const args: FxArgs = { name };
     for (const word of rest) {
         const time = parseDuration(word);
         if (word === "off" && rest.length === 1) args.off = true;
@@ -75,10 +78,23 @@ function readSwitch(words: string[]): FxRead {
         else if (spec.count !== undefined && args.count === undefined && whole(word)) args.count = whole(word);
         else if (spec.choices?.includes(word)) args.choice = word;
         else if (spec.punishment && isPunishment(word)) args.punishment = word;
-        else return { ok: false, reason: `!fx ${first} takes ${takes(first)}` };
+        else return { ok: false, reason: `!fx ${name} takes ${takes(name)}` };
     }
-    if (spec.choices && !args.choice && !args.off) return { ok: false, reason: `!fx ${first} takes ${takes(first)}` };
+    if (spec.choices && !args.choice && !args.off) return { ok: false, reason: `!fx ${name} takes ${takes(name)}` };
     return { ok: true, args };
+}
+
+/** the fewest letters that stand for a longer name */
+const SHORT = 3;
+/** The name that was meant: written out, its first letters when only one starts that way, or the closest one with a typing mistake. */
+export function nearest<N extends string>(word: string, names: readonly N[]): { name: N; sure: boolean; } | undefined {
+    const exact = names.find(name => name === word);
+    if (exact) return { name: exact, sure: true };
+    const starts = word.length >= SHORT ? names.filter(name => name.startsWith(word)) : [];
+    if (starts.length === 1) return { name: starts[0], sure: true };
+    const limit = word.length <= 4 ? 1 : 2;
+    const close = names.map(name => ({ name, away: editDistance(word, name) })).filter(({ away }) => away <= limit).sort((a, b) => a.away - b.away)[0];
+    return close && { name: close.name, sure: false };
 }
 
 /** what "!fx name" can be followed by, in words */
@@ -152,8 +168,10 @@ export function readFx(name: FxCommand, raw: string[]): FxRead {
             const usage = `!strength takes a number from 1 to 10, up or down, for one of ${STRONG.join(", ")} or all of them`;
             const step = (word: string | undefined) => word === "up" ? 1 : word === "down" ? -1 : undefined;
             if (!first) return { ok: true, args: {} };
-            const named = isStrong(first) || first === "all";
-            const [strong, value] = named ? [first as Strong | "all", second] : ["all" as const, first];
+            const found = /^\p{L}/u.test(first) && !step(first) && first !== "off" ? nearest(first, [...STRONG, "all" as const]) : undefined;
+            if (found && !found.sure) return fail(`!strength doesn't know that one. Did you mean \`!strength ${found.name}\`?`);
+            const named = !!found;
+            const [strong, value] = found ? [found.name as Strong | "all", second] : ["all" as const, first];
             const level = whole(value);
             if (!plain(named ? 2 : 1) || !(value === "off" || step(value) || (level && level <= 10))) return fail(usage);
             return { ok: true, args: { strong, off: value === "off", step: step(value), count: level } };
@@ -212,6 +230,19 @@ export function readFx(name: FxCommand, raw: string[]): FxRead {
         case "surprise": {
             const pick = whole(first);
             return !first || (pick && pick <= 3 && plain(1)) ? { ok: true, args: { count: pick } } : fail("!surprise takes nothing, or 1, 2 or 3 from !suggest");
+        }
+        case "cursed": {
+            if (!first) return { ok: true, args: {} };
+            if (first === "off" && plain(1)) return { ok: true, args: { off: true } };
+            const [wait, lasts] = [second && second !== "off" ? parseDuration(second) : undefined, third ? parseDuration(third) : undefined];
+            return isPiece(first) && plain(3) && (second !== "off" || plain(2)) && wait !== null && lasts !== null
+                ? { ok: true, args: { piece: first, off: second === "off", times: [wait, lasts].filter(time => time !== undefined) as number[] } }
+                : fail("!cursed takes a piece, how soon it comes back and how long the curse lasts, like !cursed hood 10m 3d, or off");
+        }
+        case "dial": {
+            const level = whole(first);
+            return level && level <= 10 && (plain(1) || (plain(2) && second === "gear")) ? { ok: true, args: { count: level, choice: second } }
+                : fail("!dial takes a number from 1 to 10 for everything at once, toys too; !dial 7 gear leaves the toys");
         }
         case "pattern": return (TOY_PATTERNS as readonly string[]).includes(first) && plain(1) ? { ok: true, args: { pattern: first as ToyPattern } } : fail(`!pattern takes ${TOY_PATTERNS.join(", ")}`);
         default: return words.length ? fail(`!${name} takes nothing after it`) : { ok: true, args: {} };

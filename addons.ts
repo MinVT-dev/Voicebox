@@ -90,7 +90,7 @@ const ACCESS_FRESH_MS = 30 * MINUTE;
 const LEASE_MS = 5 * MINUTE;
 
 const secrets = () => [
-    settings.store.addonNtfyTopic, settings.store.addonNtfyStatusTopic, settings.store.addonEmlaKey, settings.store.addonEmlaUser, settings.store.addonChasterToken, settings.store.addonHaToken,
+    settings.store.addonNtfyTopic, settings.store.addonNtfyStatusTopic, settings.store.addonEmlaKey, settings.store.addonEmlaUser, settings.store.addonChasterToken, settings.store.addonHaToken, settings.store.webRemoteKey,
     settings.store.addonOpenShockToken, settings.store.addonOpenShockShocker,
     settings.store.addonTelegramToken, settings.store.addonTelegramChat, settings.store.addonWebhookUrl, settings.store.addonMqttPassword
 ];

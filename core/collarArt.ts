@@ -10,7 +10,8 @@
 
 import { effectiveRestraints, isSteel, pinnedTo } from "./events";
 import { petStage, STAGE_COLOURS } from "./extras";
-import { strikeMarks } from "./fx";
+import { stripesOf } from "./flags";
+import { curseMarks, strikeMarks } from "./fx";
 import { buckleAt, DARK, line, lit, MATERIALS, metalRing, padlockShape, STITCH, stitches, strap, stud, tint, wire } from "./materials";
 import { DAY, Fit, GagState, GearPiece, HOUR, MARK_EVERY_MS, MARK_MS, MILESTONE_DAYS, MINUTE, Restraints, TAG_FONTS } from "./types";
 
@@ -34,6 +35,8 @@ export interface View {
     material?: string;
     font?: string;
     fit?: Fit;
+    /** a pride flag whose stripes the band and the leash take */
+    flag?: string;
 }
 
 /** what lies over a piece's own colour, by what it is made of */
@@ -226,10 +229,20 @@ const arc = (radius: number) => {
 
 const stroke = (radius: number, colour: string, width: number, extra = "") => line(arc(radius), colour, width, extra);
 
+/** where a flag's stripes go, filled in once the band is drawn: each style knows only where its own strap runs */
+const flagAt = (r: number, width: number) => `<g data-flag="${r} ${width}"/>`;
+
+/** a flag along the band, its first stripe on the outside of the upper edge; without one the places are left empty */
+const flagged = (shape: string, stripes: readonly string[]) => shape.replace(/<g data-flag="([\d.]+) ([\d.]+)"\/>/g, (_, r: string, width: string) => {
+    const each = Number(width) / stripes.length;
+    return stripes.map((colour, i) =>
+        `<path d="${arc(Number((Number(r) - Number(width) / 2 + each * (i + 0.5)).toFixed(2)))}" fill="none" stroke="${colour}" stroke-width="${(each + 0.4).toFixed(2)}"/>`).join("");
+});
+
 /** the band's body: its shadow, its dark edge, itself, and the light on its upper side and across it */
 const band = (r: number, colour: string, width: number) => [
     `<g transform="translate(0 2.5)">${stroke(r, "#000", width + 4, ' opacity="0.3"')}</g>`,
-    stroke(r, tint(colour, -0.66), width + 4), stroke(r, tint(colour, -0.2), width), stroke(r, colour, width * 0.78),
+    stroke(r, tint(colour, -0.66), width + 4), stroke(r, tint(colour, -0.2), width), stroke(r, colour, width * 0.78), flagAt(r, width),
     stroke(r - width * 0.2, tint(colour, 0.45), width * 0.22, ' opacity="0.42"'), stroke(r, "url(#across)", width)
 ].join("");
 
@@ -252,10 +265,10 @@ const buckle = (radius: number, tight = 0) => {
 };
 
 /** a chain along a line: open links lying flat, and between them one seen from the side */
-const links = (points: [number, number, number][]) => points.map(([x, y, turn], i) => {
+const links = (points: [number, number, number][], stripes: readonly string[] = []) => points.map(([x, y, turn], i) => {
     const [rx, ry, width] = i % 2 ? [7, 2, 3.4] : [10.5, 6.5, 3.8];
     const shape = `<rect x="${-rx}" y="${-ry}" width="${rx * 2}" height="${ry * 2}" rx="${ry}" fill="none"`;
-    return `<g transform="translate(${x} ${y}) rotate(${turn})">${shape} stroke="${DARK}" stroke-width="${width + 2.6}"/>${shape} stroke="url(#metal)" stroke-width="${width}"/></g>`;
+    return `<g transform="translate(${x} ${y}) rotate(${turn})">${shape} stroke="${DARK}" stroke-width="${width + 2.6}"/>${shape} stroke="${stripes.length ? stripes[i % stripes.length] : "url(#metal)"}" stroke-width="${width}"/></g>`;
 }).join("");
 
 /** the band itself, by style. Radius shrinks as the collar tightens. */
@@ -264,7 +277,7 @@ const BANDS: Record<string, (radius: number, colour: string, tight?: number, clo
     posture: (r, colour, tight) => [
         `<g transform="translate(0 2.5)">${stroke(r, "#000", 44, ' opacity="0.3"')}</g>`,
         `<path d="M ${on(r + 14, 60).join(" ")} Q 120 ${r + 162} ${on(r + 14, 120).join(" ")} Z" fill="${tint(colour, -0.2)}" stroke="${tint(colour, -0.66)}" stroke-width="3"/>`,
-        stroke(r, tint(colour, -0.66), 42), stroke(r, colour, 37), stroke(r - 11, tint(colour, 0.45), 5, ' opacity="0.4"'), stroke(r, "url(#across)", 37),
+        stroke(r, tint(colour, -0.66), 42), stroke(r, colour, 37), flagAt(r, 37), stroke(r - 11, tint(colour, 0.45), 5, ' opacity="0.4"'), stroke(r, "url(#across)", 37),
         marks(r, "#000", 34, "2 26", 0.35), stitches(arc(r + 15)), stitches(arc(r - 15)), buckle(r, tight)
     ].join(""),
     /** a thin band with one big ring in front */
@@ -277,7 +290,7 @@ const BANDS: Record<string, (radius: number, colour: string, tight?: number, clo
         const [lx, ly] = on(r, 112);
         return [
             `<g transform="translate(0 2.5)">${stroke(r, "#000", 32, ' opacity="0.3"')}</g>`,
-            stroke(r, "#11161d", 32), stroke(r, "#2c3642", 27), marks(r, "#0b0f14", 27, "2 20", 0.9), stroke(r + 10, colour, 2.4), stroke(r - 10, "#6f8194", 1.6),
+            stroke(r, "#11161d", 32), stroke(r, "#2c3642", 27), flagAt(r, 12), marks(r, "#0b0f14", 27, "2 20", 0.9), stroke(r + 10, colour, 2.4), stroke(r - 10, "#6f8194", 1.6),
             `<g transform="translate(${x} ${y}) rotate(-24)"><rect x="-19" y="-9.5" width="38" height="19" rx="3.5" fill="#04110d" stroke="#6f8194" stroke-width="1.8"/><text y="5" text-anchor="middle" font-family="Consolas, monospace" font-size="13" font-weight="bold" fill="#5dffb0">${clock}</text></g>`,
             `<circle cx="${lx}" cy="${ly}" r="7" fill="${clock === "--" ? "#5dffb0" : "#ff4646"}" opacity="0.35"/><circle cx="${lx}" cy="${ly}" r="3.8" fill="${clock === "--" ? "#5dffb0" : "#ff4646"}" stroke="#04110d" stroke-width="1.2"/>`
         ].join("");
@@ -302,7 +315,7 @@ const BANDS: Record<string, (radius: number, colour: string, tight?: number, clo
         const rows = [-14, -5, 4, 13].map(row => [on(r + row, 90 + half), on(r + row, 90 - half)]);
         return [
             `<g transform="translate(0 2.5)">${stroke(r, "#000", 42, ' opacity="0.3"')}</g>`,
-            stroke(r, tint(colour, -0.66), 41), stroke(r, colour, 36), stroke(r, "url(#across)", 36), marks(r, tint(colour, -0.5), 34, "1.8 15", 0.6),
+            stroke(r, tint(colour, -0.66), 41), stroke(r, colour, 36), flagAt(r, 36), stroke(r, "url(#across)", 36), marks(r, tint(colour, -0.5), 34, "1.8 15", 0.6),
             `<path d="M ${on(r - 18, 90 + half).join(" ")} L ${on(r + 18, 90 + half).join(" ")} L ${on(r + 18, 90 - half).join(" ")} L ${on(r - 18, 90 - half).join(" ")} Z" fill="#1a1014"/>`,
             ...rows.slice(1).flatMap(([left, right], i) => [line(`M ${rows[i][0].join(" ")} L ${right.join(" ")}`, "#f6eadf", 2.2), line(`M ${rows[i][1].join(" ")} L ${left.join(" ")}`, "#f6eadf", 2.2)]),
             ...rows.flat().map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2.6" fill="url(#metal)" stroke="${DARK}" stroke-width="1"/>`)
@@ -317,12 +330,12 @@ const BANDS: Record<string, (radius: number, colour: string, tight?: number, clo
     /** one smooth band, with no opening to be seen */
     band: (r, colour) => [
         `<g transform="translate(0 2.5)">${stroke(r, "#000", 24, ' opacity="0.3"')}</g>`,
-        stroke(r, tint(colour, -0.7), 23), stroke(r, colour, 19), stroke(r - 5, "#fff", 3.4, ' opacity="0.55"'), stroke(r + 5.5, "#000", 4, ' opacity="0.22"')
+        stroke(r, tint(colour, -0.7), 23), stroke(r, colour, 19), flagAt(r, 19), stroke(r - 5, "#fff", 3.4, ' opacity="0.55"'), stroke(r + 5.5, "#000", 4, ' opacity="0.22"')
     ].join(""),
     /** thick and fluffy all the way round */
     fur: (r, colour) => {
         const tufts = (ring: number, size: number, fill: string, turn: number) => Array.from({ length: 21 }, (_, i) => { const [x, y] = on(ring + (i % 2 ? 2 : -2), 26 + turn + i * 6.2); return `<circle cx="${x}" cy="${y}" r="${size}" fill="${fill}"/>`; });
-        return [stroke(r, tint(colour, -0.6), 40, ' stroke-dasharray="0.1 9"'), ...tufts(r + 7, 9, tint(colour, -0.12), 0), ...tufts(r - 6, 9, colour, 3), ...tufts(r - 9, 4.5, tint(colour, 0.5), 1)].join("");
+        return [stroke(r, tint(colour, -0.6), 40, ' stroke-dasharray="0.1 9"'), ...tufts(r + 7, 9, tint(colour, -0.12), 0), ...tufts(r - 6, 9, colour, 3), ...tufts(r - 9, 4.5, tint(colour, 0.5), 1), flagAt(r, 11)].join("");
     },
     /** a strap with stitching, studs and a buckle */
     leather: (r, colour, tight) => [
@@ -333,7 +346,7 @@ const BANDS: Record<string, (radius: number, colour: string, tight?: number, clo
     steel: (r, colour) => [
         `<g transform="translate(0 2.5)">${stroke(r, "#000", 30, ' opacity="0.3"')}</g>`,
         stroke(r, DARK, 30), stroke(r, "url(#metal)", 26), stroke(r - 10, "#fff", 1.8, ' opacity="0.85"'), stroke(r + 10.5, "#3d454d", 1.8, ' opacity="0.7"'),
-        stroke(r, tint(colour, -0.55), 8), stroke(r, colour, 5.5), stroke(r - 1.4, tint(colour, 0.6), 1.2, ' opacity="0.7"'),
+        stroke(r, tint(colour, -0.55), 8), stroke(r, colour, 5.5), stroke(r - 1.4, tint(colour, 0.6), 1.2, ' opacity="0.7"'), flagAt(r, 11),
         ...[45, 65, 115, 135].map(angle => stud(on(r, angle)))
     ].join(""),
     /** a soft narrow band, its nap catching the light */
@@ -364,12 +377,12 @@ const BANDS: Record<string, (radius: number, colour: string, tight?: number, clo
     gold: (r, colour) => [
         `<g transform="translate(0 2.5)">${stroke(r, "#000", 29, ' opacity="0.3"')}</g>`,
         stroke(r, "#5c4300", 29), stroke(r, BRASS, 25), stroke(r, "url(#brass)", 25), stroke(r - 9.5, "#fff7d1", 2, ' opacity="0.9"'), stroke(r + 9.5, "#6e4c06", 2, ' opacity="0.8"'),
-        stitches(arc(r + 5.5), "#fff0b0", 1.6), stroke(r, tint(colour, -0.4), 5), stroke(r, colour, 3), ...[50, 70, 90, 110, 130].map(angle => stud(on(r, angle)))
+        stitches(arc(r + 5.5), "#fff0b0", 1.6), stroke(r, tint(colour, -0.4), 5), stroke(r, colour, 3), flagAt(r, 10), ...[50, 70, 90, 110, 130].map(angle => stud(on(r, angle)))
     ].join(""),
     /** a band set with cut stones, earned */
     crystal: (r, colour) => [
         `<g transform="translate(0 2.5)">${stroke(r, "#000", 25, ' opacity="0.3"')}</g>`,
-        stroke(r, "#20324a", 25), stroke(r, "url(#metal)", 21), stroke(r, tint(colour, -0.4), 6), stroke(r, colour, 3.5),
+        stroke(r, "#20324a", 25), stroke(r, "url(#metal)", 21), stroke(r, tint(colour, -0.4), 6), stroke(r, colour, 3.5), flagAt(r, 14),
         ...[36, 54, 72, 108, 126, 144].map(angle => `<g transform="translate(${on(r, angle).join(" ")}) rotate(${angle - 90})">${gem("#bfe6ff", 1.15)}</g>`)
     ].join(""),
     /** a ribbon of hearts, earned */
@@ -384,44 +397,44 @@ const BANDS: Record<string, (radius: number, colour: string, tight?: number, clo
     rope: (r, colour) => {
         const [x, y] = on(r, 128);
         return [
-            stroke(r, "#3a2a14", 20), stroke(r, colour === LEATHER ? "#c9a36a" : colour, 15), marks(r + 3, "#3a2a14", 9, "2.5 7", 0.6), marks(r - 4, "#3a2a14", 7, "2.5 6.5", 0.45),
+            stroke(r, "#3a2a14", 20), stroke(r, colour === LEATHER ? "#c9a36a" : colour, 15), flagAt(r, 15), marks(r + 3, "#3a2a14", 9, "2.5 7", 0.6), marks(r - 4, "#3a2a14", 7, "2.5 6.5", 0.45),
             `<g transform="translate(${x} ${y}) rotate(35)"><ellipse rx="13" ry="10" fill="${colour === LEATHER ? "#c9a36a" : colour}" stroke="#3a2a14" stroke-width="3"/><path d="M -4 9 L -10 30 M 5 9 L 8 32" stroke="#3a2a14" stroke-width="9" stroke-linecap="round"/><path d="M -4 9 L -10 30 M 5 9 L 8 32" stroke="${colour === LEATHER ? "#c9a36a" : colour}" stroke-width="5" stroke-linecap="round"/></g>`
         ].join("");
     },
     /** a band of lace with a scalloped edge */
     lace: (r, colour) => [
         ...Array.from({ length: 17 }, (_, i) => { const [x, y] = on(r + 9, 26 + i * 8); return `<circle cx="${x}" cy="${y}" r="7" fill="#fff" stroke="${colour}" stroke-width="1.5"/>`; }),
-        stroke(r, "#fff", 18), stroke(r, colour, 5, ' stroke-dasharray="1 9"'), stroke(r - 7, colour, 1.6)
+        stroke(r, "#fff", 18), flagAt(r, 14), stroke(r, colour, 5, ' stroke-dasharray="1 9"'), stroke(r - 7, colour, 1.6)
     ].join(""),
     /** a string of pearls */
     pearl: (r, colour) => [
-        stroke(r, colour, 2),
+        stroke(r, colour, 2), flagAt(r, 9),
         ...Array.from({ length: 15 }, (_, i) => { const [x, y] = on(r, 27 + i * 9); return `<circle cx="${x}" cy="${y}" r="8" fill="#f6f1ea" stroke="#a89a88" stroke-width="1.5"/><circle cx="${x - 2.5}" cy="${y - 2.5}" r="2.4" fill="#fff"/>`; })
     ].join(""),
     /** thick and soft, with a rolled edge */
     padded: (r, colour) => [
-        stroke(r, "#14080b", 38), stroke(r, colour, 32), stroke(r + 12, "#ffffff", 5, ' opacity="0.22"'), stroke(r - 12, "#000000", 5, ' opacity="0.25"'),
+        stroke(r, "#14080b", 38), stroke(r, colour, 32), flagAt(r, 32), stroke(r + 12, "#ffffff", 5, ' opacity="0.22"'), stroke(r - 12, "#000000", 5, ' opacity="0.25"'),
         marks(r, "#000000", 28, "1.8 17", 0.4)
     ].join(""),
     /** two rows of small studs */
     studded: (r, colour) => [
-        stroke(r, "#14080b", 30), stroke(r, colour, 25),
+        stroke(r, "#14080b", 30), stroke(r, colour, 25), flagAt(r, 25),
         ...[r + 6, r - 6].flatMap((ring, row) => Array.from({ length: 12 }, (_, i) => { const [x, y] = on(ring, 30 + row * 5 + i * 10.5); return `<circle cx="${x}" cy="${y}" r="3.4" fill="url(#metal)" stroke="${DARK}" stroke-width="1"/>`; }))
     ].join(""),
     /** a stem with leaves and small flowers */
     vine: (r, colour) => [
-        stroke(r, "#1f3d1c", 8), stroke(r, "#4f8a3c", 5),
+        stroke(r, "#1f3d1c", 8), stroke(r, "#4f8a3c", 5), flagAt(r, 7),
         ...Array.from({ length: 11 }, (_, i) => { const angle = 28 + i * 12.4; const [x, y] = on(r + (i % 2 ? 9 : -9), angle); return i % 3 === 1
             ? `<g transform="translate(${x} ${y})" fill="${colour}" stroke="#14080b" stroke-width="1">${[0, 72, 144, 216, 288].map(turn => `<ellipse cx="0" cy="-5" rx="3.4" ry="5" transform="rotate(${turn})"/>`).join("")}<circle r="2.6" fill="#ffe066"/></g>`
             : `<ellipse cx="${x}" cy="${y}" rx="5" ry="10" transform="rotate(${angle + (i % 2 ? 50 : -50)} ${x} ${y})" fill="#5fa348" stroke="#1f3d1c" stroke-width="1.5"/>`; })
     ].join(""),
     /** a glowing tube */
     neon: (r, colour) => [
-        stroke(r, colour, 26, ' opacity="0.18"'), stroke(r, colour, 17, ' opacity="0.35"'), stroke(r, colour, 9), stroke(r, "#ffffff", 3)
+        stroke(r, colour, 26, ' opacity="0.18"'), stroke(r, colour, 17, ' opacity="0.35"'), stroke(r, colour, 9), stroke(r, "#ffffff", 3), flagAt(r, 9)
     ].join(""),
     /** heavy links all the way round, over a cord in its colour */
     chain: (r, colour) => [
-        stroke(r, tint(colour, -0.5), 5), stroke(r, colour, 3),
+        stroke(r, tint(colour, -0.5), 5), stroke(r, colour, 3), flagAt(r, 10),
         links(Array.from({ length: 13 }, (_, i) => { const angle = 28 + i * 10.4; return [...on(r, angle), angle + 90] as [number, number, number]; }))
     ].join("")
 };
@@ -593,6 +606,18 @@ function notched(strikes: number, radius: number): string {
     }));
 }
 
+/** A small moon on the band for each curse that runs. One that is nearly over glows. */
+function cursed(marks: boolean[], radius: number, motion: boolean): string {
+    if (!marks.length) return "";
+    const shown = marks.slice(0, 5);
+    return part("curses", ...shown.map((glows, i) => {
+        const [x, y] = on(radius, 34 + i * 10.5);
+        const glow = glows ? `<circle r="11" fill="#c04bff" opacity="0.55">${motion ? '<animate attributeName="opacity" values="0.25;0.8;0.25" dur="2.4s" repeatCount="indefinite"/>' : ""}</circle>` : "";
+        return `<g data-part="${glows ? "curse-glow" : "curse"}" transform="translate(${x} ${y})">${glow}<circle r="7" fill="#1b0b2b" stroke="#7a3fb0" stroke-width="1.4"/>`
+            + `<path d="M 1.6 -4.6 A 4.8 4.8 0 1 0 1.6 4.6 A 3.8 3.8 0 1 1 1.6 -4.6 Z" fill="${glows ? "#f3d9ff" : "#b57edc"}"/></g>`;
+    }));
+}
+
 /** The picture to lay over your avatar, or null when there's nothing to show. */
 export function collarImage(state: GagState, view: View = {}): string | null {
     const now = view.now ?? Date.now();
@@ -623,6 +648,7 @@ export function collarImage(state: GagState, view: View = {}): string | null {
     // without their picture the initial goes on the charm, so it isn't engraved twice
     const text = escaped(state.collarName ?? state.petName ?? (view.charm ? view.initial ?? "" : ""));
     const { obedience } = state;
+    const stripes = stripesOf(view.flag);
 
     const layers = [
         weave ? `<defs>${weave}</defs>` : "",
@@ -635,9 +661,10 @@ export function collarImage(state: GagState, view: View = {}): string | null {
         napping ? part("nap", NAPPING) : "",
         frame ? part(`frame-${frame}`, FRAMES[frame](motion)) : "",
         collared ? milestones(state) : "",
-        collared ? wrap("collar", part(look, BANDS[look](radius, colour, Math.min(3, state.collarTight ?? 0), clockOf(state)))) : "",
+        collared ? wrap("collar", part(look, flagged(BANDS[look](radius, colour, Math.min(3, state.collarTight ?? 0), clockOf(state)), stripes))) : "",
         collared ? notched(strikeMarks(state, now), radius) : "",
-        collared && pinnedTo(state, now) ? part("leash", links([[140, 232, 0], [156, 232, -10], [171, 228, -25], [213, 190, -55], [224, 172, -70], [231, 152, -78]])) : "",
+        collared && pinnedTo(state, now) ? part("leash", links([[140, 232, 0], [156, 232, -10], [171, 228, -25], [213, 190, -55], [224, 172, -70], [231, 152, -78]], stripes)) : "",
+        collared ? cursed(curseMarks(state, now), radius, motion) : "",
         collared && worn.bell ? bell(motion) : "",
         collared ? charm(view) : "",
         collared && text ? tag(text, motion, STAGE_COLOURS[petStage(state) ?? ""], view.font) : collared ? metalRing(120, radius + 126, 11, 5.5) : "",

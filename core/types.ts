@@ -44,7 +44,7 @@ export interface GagSetup {
     daily?: boolean;
 }
 
-export const VERSION = "10.6";
+export const VERSION = "10.7";
 
 /** a timer is a countdown to somewhere: this long from now is as far as one reaches, which is no limit at all */
 export const LONGEST_MS = 100 * 365 * DAY;
@@ -742,6 +742,8 @@ export interface GagState {
     granted?: number;
     /** restraints in the order they went on, outermost last */
     worn?: Restraint[];
+    /** who put each piece on, and the gag and the leash or kennel: "self" or a keyholder */
+    putBy?: Partial<Record<Restraint | "gag" | "pin", string>>;
     layering?: boolean;
     predicament?: boolean;
     /** 1 to 3 */
@@ -1030,8 +1032,6 @@ export interface LastChaos { at: number; severity: number; by: string; effects: 
 export const SASS_DEFAULT_EVERY = 5;
 export const SASS_DRAIN_MS = 60 * MINUTE;
 export const SASS_FULL_MS = 10 * MINUTE;
-export const TAX_MAX_MS = 60 * MINUTE;
-export const CURSE_MAX_MS = 60 * MINUTE;
 export const CURSE_DEFAULT_MS = 30 * MINUTE;
 export const REROLL_WINDOW_MS = 5 * MINUTE;
 export const DARE_LIMIT = 10;

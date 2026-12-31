@@ -13,6 +13,7 @@ import { clumsied, droolTail, handled, learned, slippedWord, wornStrength } from
 import { CLEAR_WORD, garble, getGag, textRestraints } from "./gags";
 import { activeGag, listsPlace } from "./lock";
 import { tiredness } from "./mouth";
+import { byName, callsSelf, nameRule } from "./nameRule";
 import { tailFor } from "./pets";
 import { clearLeft, speechVerdict, spendsSpeech } from "./speech";
 import { containsEmoji, containsGifLink, containsLink, formatDuration, readable, underline, usedWord, withoutSeal, wordPattern } from "./text";
@@ -50,6 +51,8 @@ export interface OutgoingConfig {
     toysPaused?: boolean;
     /** how many hours a full bar of food lasts, for the care meters */
     careDrainHours?: number;
+    /** your own names, which a name rule leaves you without */
+    ownNames?: string[];
 }
 
 export interface OutgoingMessage {
@@ -104,6 +107,8 @@ export const blockedBy = (blocker: Blocker, locked = true): Decision => ({
 });
 
 const brokeRule = (reason: string): Decision => ({ action: "block", reason, penalty: "rule" });
+
+const NAME_RULE = "Name rule: call yourself only by the name you were given.";
 
 const FIRST_PERSON = ["i", "me", "my", "mine", "myself", "im", "ive"];
 
@@ -205,8 +210,11 @@ export function processOutgoing(state: GagState, message: OutgoingMessage, confi
         const word = loose ? usedWord(withoutSeal(content).trim(), own.forbidden) : undefined;
         if (word && own.forbiddenAction === "block") return { action: "block", reason: `"${word}" is a forbidden word.`, penalty: "forbidden" };
         const forbidden = word ? { forbidden: true } : {};
+        const called = loose ? nameRule(state, now) : undefined;
+        if (called?.strict && callsSelf(content, called.name, config.ownNames)) return { action: "block", reason: NAME_RULE, penalty: "rule" };
+        const named = called ? byName(content, called.name, config.ownNames) : content;
         // hands and a sore mouth get into words no gag is on
-        const spoken = loose && state.fx ? clumsied(state, handled(state, content, effectiveRestraints(state, now), now, open ? message.lastSentAt : undefined), now) : content;
+        const spoken = loose && state.fx ? clumsied(state, handled(state, named, effectiveRestraints(state, now), now, open ? message.lastSentAt : undefined), now) : content;
         const typed = spoken.length <= config.limit ? spoken : content;
         const buzzed = buzz(typed);
         const said = buzzed.length <= config.limit ? buzzed : typed;
@@ -247,6 +255,11 @@ export function processOutgoing(state: GagState, message: OutgoingMessage, confi
     let opening = "";
     let ending = "";
     let forbidden = false;
+
+    // judged and gagged as the name they were given, so third person is kept by it too
+    const called = message.isTitle ? undefined : nameRule(state, now);
+    if (called?.strict && callsSelf(body, called.name, config.ownNames)) return { action: "block", reason: NAME_RULE, penalty: "rule" };
+    if (called) body = byName(body, called.name, config.ownNames);
 
     if (!message.isTitle) {
         const choker = chokerLevel(state, now);

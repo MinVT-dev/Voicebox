@@ -13,8 +13,8 @@ import { RenderModalProps } from "@vencord/discord-types";
 import { Modal, openModal, SelectedChannelStore, TextInput, UserStore, useState } from "@webpack/common";
 
 import { addonHealth } from "../addons";
-import { Outcome } from "../core/actions";
-import { anythingOn, loosens, setChoker, setRestraint, tryOn } from "../core/binding";
+import { COLLAR_HELD, Outcome } from "../core/actions";
+import { anythingOn, loosens, notePut, setChoker, setRestraint, tryOn } from "../core/binding";
 import { DARK_KEPT, keptDark } from "../core/dark";
 import { effectiveRules, sentLastHour } from "../core/events";
 import { allGags, garble, intensityLabel, MYSTERY, textRestraints } from "../core/gags";
@@ -27,8 +27,9 @@ import {
     CHOKER_LIMITS, CORSET_WORDS, DEFAULT_PERMISSIONS, GagSetup, GagState, LockLevel, MAX_INTENSITY, MINUTE, Padlock,
     Permissions, Place, Restraint, RESTRAINT_NAMES, RESTRAINTS, Rules, ScopeKind, VERSION
 } from "../core/types";
+import { Thing } from "../core/undo";
 import { versionNote } from "../core/update";
-import { applyPreset, COLLAR_HELD, customGag, defaultSetup, lockDefaults, notify, placeOf, runCommand, safeword, safewordAvailable, savePreset, scopeFor, startSelfCorner, startSelfLock } from "../engine";
+import { applyPreset, customGag, defaultSetup, lockDefaults, notify, placeOf, runCommand, safeword, safewordAvailable, savePreset, scopeFor, startSelfCorner, startSelfLock } from "../engine";
 import { changeSetting, giveRole, sendWelcome } from "../owner";
 import { inviteButton } from "../peer";
 import { sendList } from "../send";
@@ -38,6 +39,7 @@ import { updateWaiting } from "../update";
 import { AddonsTab } from "./Addons";
 import { AllSettingsTab } from "./AllSettings";
 import { Pick, Section, useClock } from "./controls";
+import { DialSection } from "./Dial";
 import { Dashboard, EmergencyExit, ProfileSection, SafetySection, TemplateSection, WheelSection } from "./Extras";
 import { HomeTab } from "./Home";
 import { MyCollarTab } from "./MyCollar";
@@ -45,8 +47,10 @@ import { MySideTab } from "./MySide";
 import { SearchResults } from "./Search";
 import { BackupSection, HealthSection, PenaltySection, PhoneSection, RulesSection } from "./Sections";
 import { ToysTab } from "./Toys";
+import { UndoSection } from "./Undo";
 import { UsageTab } from "./Usage";
 import { Wardrobe } from "./Wardrobe";
+import { WebRemoteSection } from "./WebRemote";
 
 const RESTRAINT_LABELS: Record<Restraint, string> = {
     voice: "Voice gag: mute my mic in calls",
@@ -254,16 +258,19 @@ export function openCornerConfirm(ms: number) {
 function Restraints({ state, now, locked }: { state: GagState; now: number; locked: boolean; }) {
     const worn = anythingOn(state, now);
     const [trial, setTrial] = useState<Restraint>("blindfold");
+    const [open, setOpen] = useState<Thing | "">("");
     const change = (result: ReturnType<typeof setRestraint>) => {
         if (!result.ok) return notify(result.reason, "critical");
         if (state.collar && loosens(state, result.value)) return notify(COLLAR_HELD, "critical");
         if (keptDark(state, result.value)) return notify(DARK_KEPT, "critical");
-        setState(result.value);
+        setState(notePut(state, result.value, "self"));
     };
 
-    return (
+    return (<>
+        <UndoSection state={state} now={now} open={open} setOpen={setOpen} />
         <Section title="Restraints">
-            <Wardrobe worn={state.restraints} disabled={locked} onToggle={key => change(setRestraint(state, key, !state.restraints[key], Date.now()))} />
+            <Wardrobe worn={state.restraints} disabled={locked} onToggle={key => change(setRestraint(state, key, !state.restraints[key], Date.now()))}
+                onLook={key => setOpen(`piece:${key}`)} />
             {(Object.keys(RESTRAINT_LABELS) as Restraint[]).map(key => (
                 <FormSwitch key={key} title={RESTRAINT_LABELS[key]} value={state.restraints[key]} disabled={locked}
                     onChange={value => change(setRestraint(state, key, value, Date.now()))} hideBorder />
@@ -287,7 +294,7 @@ function Restraints({ state, now, locked }: { state: GagState; now: number; lock
                 ))}
             </div>
         </Section>
-    );
+    </>);
 }
 
 /** Which gags reach into links and code, and your own gag as a code to pass on. */
@@ -456,12 +463,13 @@ function Panel({ modal, channelId }: { modal: RenderModalProps; channelId: strin
             {tab === "gag" && <>
 
             <Restraints state={state} now={now} locked={locked || !!cornered(state, now)} />
+            <DialSection state={state} place={place} />
 
             </>}
             {tab === "collar" && <MyCollarTab state={state} now={now} place={place} />}
-            {tab === "toys" && <ToysTab state={state} now={now} />}
+            {tab === "toys" && <><DialSection state={state} place={place} /><ToysTab state={state} now={now} /></>}
             {tab === "rules" && <RulesSection locked={locked} />}
-            {tab === "phone" && <PhoneSection locked={locked} />}
+            {tab === "phone" && <><PhoneSection locked={locked} /><WebRemoteSection /></>}
             {tab === "home" && <HomeTab state={state} now={now} place={place} open={setTab} />}
             {tab === "side" && <MySideTab state={state} now={now} place={place} />}
             {tab === "addons" && <AddonsTab />}

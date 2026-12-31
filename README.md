@@ -38,6 +38,8 @@ edits add to the risk: use it at your own risk.
   (needs the Settings and Lock permissions). You are told each time: see [Getting out](#getting-out).
 - Twenty-three collar styles, gear in leather, rubber, rope, velvet or lace, lettering for the tag, and the gag moved to fit
   each picture of yours.
+- Fourteen pride flags for the collar and leash.
+- Tap anything you wear in the panel to see who put it on, who may take it off, and whether your safeword does.
 - Collars drawn on your avatar, more than one owner if you want, contracts and an ownership card.
 
 **Restraints and rules**
@@ -51,6 +53,7 @@ edits add to the risk: use it at your own risk.
 - About 30 small ones, all off until a keyholder switches one on with `!fx`: dust to wipe off your window, a visor that
   fogs as you type, chains that make scrolling heavy, numb fingers, a struggle bar, a gag that slips or learns.
 - Plans for a random moment, by chance, at a mention or at a secret word. One strength from 1 to 10 for all of it.
+- Curses that bring a piece back, a leash that follows its holder, and a master dial for gear and toys together.
 - Knots and buckles to work through, roped-off channels, strike cards, and a collar that reacts, speaks and closes click
   by click. `!help effects` lists every command.
 
@@ -65,7 +68,9 @@ edits add to the risk: use it at your own risk.
 - The link works in a group chat made only of your keyholders, and the keyholder dashboard says when somebody's plugin is older than yours.
 
 **Phone and extras**
-- **Hotkeys** for your own commands, and a **calm mode** without flashing, shaking or sounds.
+- **Hotkeys** for your own commands, a **calm mode** without flashing, shaking or sounds, and a **light mode** for slower
+  computers: nothing moves, and at its lightest there are no sounds, blurs or glows. What is hidden stays hidden.
+- A **web remote** for a keyholder without Voicebox: a page with buttons on your own network, off until you switch it on.
 - Your `!` commands work from your phone; other messages sent there while you're gagged are gagged afterwards.
 - Alerts to a second account, or to a chat with all your keyholders.
 - An **All settings** tab with search, stars and named setups, and an update check that reads one version number from GitHub
@@ -219,6 +224,11 @@ too, the two plugins can talk, so their screen shows what is worn on you.
   **Invite to sync** is on each keyholder in the Keys tab. The Health tab says what was shared and with whom.
 - **Two people who hold each other's keys:** in their chat, a command with nobody named is for nobody. Say
   `!gag @them` or `!gag @me`. Questions like `!status` work as before.
+- **A keyholder without Voicebox** can type commands, or use the **web remote** (Phone tab): a page with fixed buttons that
+  your Discord serves on your own network while it runs. Pick whose it is, switch it on, and send them the address or its QR
+  picture. They have to be on the same network, or on your Tailscale. Whoever has the address can press the buttons, so
+  while you're locked or collared they only add. **New address** makes the old one stop working. On a home network the page
+  isn't encrypted; over Tailscale it is.
 - **Risk:** these are messages sent by your client without you typing them. They are few, silent, and only to people you
   chose, but Discord's terms don't allow client mods, and automatic messages add to that. If that worries you, set
   `peerShare` to `off`.
@@ -248,7 +258,8 @@ Whether it's on or off, every lock ends at its hard release (24 hours by default
 - **Your own commands** never undo more than your safeword could, and never let your words past your own gag.
 - **A collar** stays when a lock ends. Its holder can take it off; so can its time limit, your safeword (unless you
   chose steel that stays) and removing that keyholder.
-- **Privacy:** Voicebox talks to nothing beyond Discord, except the add-ons you switch on, each to the one service you gave
+- **Privacy:** the web remote, when you switch it on, answers only addresses of your own network and Tailscale. Apart from
+  that, Voicebox talks to nothing beyond Discord, except the add-ons you switch on, each to the one service you gave
   it, and the once-a-day look at the version number on GitHub. It talks to your keyholders' plugins as described [above](#using-it-with-other-people), and you can switch that off.
   Add-on keys are kept in your local settings and never typed into a chat.
 

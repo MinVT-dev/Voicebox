@@ -6,7 +6,7 @@
 
 import { sendBotMessage } from "@api/Commands";
 import { ChannelType } from "@vencord/discord-types/enums";
-import { ApplicationStreamingStore, ChannelStore, MessageStore, SelectedChannelStore, SnowflakeUtils, StreamerModeStore, UserStore } from "@webpack/common";
+import { ApplicationStreamingStore, ChannelStore, MessageStore, PermissionsBits, PermissionStore, SelectedChannelStore, SnowflakeUtils, StreamerModeStore, UserStore } from "@webpack/common";
 
 import { closeCollar } from "./core/actions";
 import { phoneCommand, validAccount } from "./core/alerts";
@@ -15,10 +15,12 @@ import { answers, dayOf, greetingOwed, greets, releaseLineDue, replied, vowDue }
 import { closestCommand, Command, isOwnerName, parseCommand,Parsed } from "./core/commands";
 import { learn, pickName } from "./core/companion";
 import { counted, nextNumber } from "./core/drills";
-import { armsBound, effectiveRestraints, holdsCollar, speaksFreely, worksBound } from "./core/events";
+import { armsBound, effectiveRestraints, holdsCollar, pinnedTo, speaksFreely, worksBound } from "./core/events";
 import { dress, isPluginAnswer } from "./core/format";
+import { fxOn } from "./core/fx";
 import { BOARD, BOARD_TITLE, collarSummary, commandHelp, MENU_TITLE, ownHelp, readCollar } from "./core/help";
 import { activeGag, addEvent, listsPlace, releaseLock, spoke } from "./core/lock";
+import { nowHelp } from "./core/nowHelp";
 import { processOutgoing } from "./core/outgoing";
 import { pastYourGag } from "./core/pastGag";
 import { isFrame } from "./core/peer";
@@ -26,7 +28,7 @@ import { raceWon } from "./core/play";
 import { splitList } from "./core/text";
 import { answerClick, clickDue, stopAllToys } from "./core/toys";
 import { DAY, Place } from "./core/types";
-import { alertUser, awaitConfirm, bindOriginal, calledBy, codedSafeword, confirmPending, engineHooks, nameOf, notify, outgoingConfig, placeOf, pullTo, reply, runCommand, safeword, safewordAvailable, safewordResult } from "./engine";
+import { alertUser, awaitConfirm, bindOriginal, calledBy, codedSafeword, confirmPending, engineHooks, leadTo, nameOf, notify, outgoingConfig, placeOf, pullTo, reply, runCommand, safeword, safewordAvailable, safewordResult } from "./engine";
 import { internalMarks, marks, sawEdit, sawNonce } from "./guard";
 import { hotkeyHooks } from "./hotkeys";
 import { updateBoard } from "./identity";
@@ -39,7 +41,7 @@ import { saveHeldCollars, saveWearers, settings } from "./settings";
 import { playJingle, playSound } from "./sound";
 import { getState, setState } from "./state";
 import { stopPattern } from "./toyDevice";
-import { hearWords } from "./toys";
+import { hearWords, screenShared } from "./toys";
 import { redrawCollars } from "./ui/collar";
 
 interface RawMessage {
@@ -214,7 +216,7 @@ function runOwn(command: Command, message: RawMessage, away: boolean) {
     }
     // other bots use "!help" too, so another device only gets it in a DM
     if (command.name === "help") {
-        if (!away || ChannelStore.getChannel(channelId)?.type === ChannelType.DM) answer(command.about ? commandHelp(command.about) : ownHelp(command.topic, command.value, getState().usage));
+        if (!away || ChannelStore.getChannel(channelId)?.type === ChannelType.DM) answer(command.rightNow ? nowHelp(getState(), Date.now(), undefined, safewordAvailable()) : command.about ? commandHelp(command.about) : ownHelp(command.topic, command.value, getState().usage));
         return;
     }
     const worn = !!getState().lock;
@@ -447,6 +449,24 @@ function pull(message: RawMessage, userId: string) {
     pullTo(channelId, guildId, message.id, userId);
 }
 
+/**
+ * On a leash that follows, the channel your collar's holder goes to opens here as well. They write or type in it, or
+ * join its call: that is all a client is told. A kennel keeps you where it stands.
+ */
+export function followLeash(userId: string, channelId: string | null | undefined) {
+    const now = Date.now();
+    const state = getState();
+    if (!channelId || !fxOn(state, "follow", now) || !holdsCollar(state, userId)) return;
+    if (now - lastPull < PULL_GAP_MS || channelId === SelectedChannelStore.getChannelId() || pinnedTo(state, now)?.pin === "kennel") return;
+    const channel = ChannelStore.getChannel(channelId);
+    // a call can be seen from outside a channel you may not open
+    if (!channel || channel.guild_id && !PermissionStore.can(PermissionsBits.VIEW_CHANNEL, channel)) return;
+    if (StreamerModeStore?.enabled || screenShared()) return;
+    if (listsPlace([...splitList(settings.store.excludedPlaces), ...state.lock?.excluded ?? []], placeOf(channelId))) return;
+    lastPull = now;
+    leadTo(channelId, channel.guild_id || undefined, userId);
+}
+
 /** A bare number sent as a reply to your menu is that item of it. */
 function menuAnswer(message: RawMessage): string | null {
     const number = /^\s*(\d{1,2})\s*$/.exec(message.content ?? "")?.[1];
@@ -471,6 +491,7 @@ function onKeyholderMessage(message: RawMessage, userId: string) {
     else if (forMe && holdsCollar(getState(), userId) && settings.store.summonBell) playSound("summon");
     // "!tug" brings you over by itself
     const tugs = !!parsed?.ok && parsed.command.name === "tug" && perms.restrain;
+    if (!tugs && USER_TYPES.has(message.type ?? 0)) followLeash(userId, message.channel_id);
     if (forMe && !tugs && USER_TYPES.has(message.type ?? 0)) pull(message, userId);
     if (!parsed) return explainTypo(message);
     // the wearer's own commands. A keyholder using these words is changing their own, so no answer.

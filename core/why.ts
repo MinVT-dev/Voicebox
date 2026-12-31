@@ -47,7 +47,7 @@ const SOURCES: Record<Effect["source"], string> = {
     penalty: "a penalty", surprise: "a surprise", command: "a command with a time", binding: "something that was put on you with a time"
 };
 
-function lockOrigin({ state, now, name }: WhyContext): Origin {
+export function lockOrigin({ state, now, name }: WhyContext): Origin {
     const { lock } = state;
     if (!lock) return UNKNOWN;
     return {
@@ -65,7 +65,7 @@ function collarOrigin({ state, now, name }: WhyContext): Origin {
 }
 
 /** where a piece comes from: put on for good, for a while, or by a collar or an outfit */
-function pieceOrigin(c: WhyContext, ...keys: Restraint[]): Origin {
+export function pieceOrigin(c: WhyContext, ...keys: Restraint[]): Origin {
     const { state, now } = c;
     const on = effectiveRestraints(state, now);
     const wanted = keys.filter(key => on[key]);
@@ -131,6 +131,10 @@ const REASONS: [pattern: RegExp, explain: (c: WhyContext, found: RegExpExecArray
     [/^Velvet rope:/, () => ({ rule: "Velvet rope", who: "a keyholder", ends: "when it is taken down", help: holders })],
     [/^Short leash:/, c => ({ rule: "Leash length", ...c.state.collar ? collarOrigin(c) : UNKNOWN, help: "The chats you already talked in are still in reach." })],
     [/^Joined cuffs:/, () => ({ rule: "Collar and cuffs joined", who: "a keyholder", ends: "when either comes off", help: "Press send again within five seconds." })],
+    [/^Name rule:/, c => {
+        const by = c.state.fx?.on?.name?.by;
+        return { rule: "The name rule", who: by ? c.name(by) : "a keyholder", ends: "when it is switched off", help: "Use the name you were given instead of I, me or your own name." };
+    }],
     [/^Display stand:/, c => ({ rule: "Display stand", who: "a keyholder", ends: c.state.fx?.on?.display?.until ? inTime(c.state.fx.on.display.until, c.now) : "when it is switched off" })],
     [/^Shackles:/, piece("shackles", "Moves count for an hour, so one comes back as the oldest runs out.")],
     [/^Spreader bar:/, piece("spreader", "A keyholder can send !pass for one move.")],

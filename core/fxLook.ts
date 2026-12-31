@@ -61,6 +61,21 @@ export function gauges(state: GagState, now: number): { gauge: string; struggle:
     };
 }
 
+/** A faint spiral turning behind the chat. Whoever draws it leaves it out where nothing may move. */
+export function spiralCss(state: GagState, now: number): string {
+    const held = fxOn(state, "spiral", now);
+    if (!held) return "";
+    // turns outward by the same step each time round, drawn as one line
+    const points = Array.from({ length: 217 }, (_, i) => {
+        const [angle, radius] = [i * Math.PI / 18, i * 0.225];
+        return `${(50 + radius * Math.cos(angle)).toFixed(1)} ${(50 + radius * Math.sin(angle)).toFixed(1)}`;
+    });
+    const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><polyline points='${points.join(" ")}' fill='none' stroke='#b57edc' stroke-width='3' stroke-linecap='round'/></svg>`;
+    // of its own layer, under what is written: only the picture turns, and nothing is worked out again for it
+    return '[class*="chatContent"] { isolation: isolate; }\n'
+        + `[class*="chatContent"]::before { content: ""; position: absolute; z-index: -1; top: 50%; left: 50%; width: min(80%, 70vh); aspect-ratio: 1; margin: calc(min(80%, 70vh) / -2) 0 0 calc(min(80%, 70vh) / -2); pointer-events: none; opacity: ${((held.percent ?? 6) / 100).toFixed(3)}; background: url("data:image/svg+xml,${encodeURIComponent(svg)}") center / contain no-repeat; animation: vc-voicebox-spiral ${Math.max(1, Math.round(timeOf("spiral", held) / 1000))}s linear infinite; }`;
+}
+
 /** The rules a strength or an effect adds to the page. here: somewhere left alone. */
 export function fxCss(state: GagState, worn: Restraints, me: string | undefined, now: number, here: boolean): string[] {
     if (!state.fx || here) return [];

@@ -16,6 +16,7 @@ import { PART_LABELS, percent, ProcessRow, processRows, usageGraph, usageRows } 
 import { readout } from "../readout";
 import { clearUsage, discordProcesses, usageNow } from "../usage";
 import { Section, useClock } from "./controls";
+import { LightMode } from "./Sections";
 
 const Bar = ({ share, top }: { share: number; top: number; }) =>
     <div className="vc-voicebox-bar"><div style={{ width: `${Math.min(100, share / Math.max(top, 0.01) * 100)}%` }} /></div>;
@@ -52,6 +53,9 @@ function Processes() {
     );
 }
 
+/** few enough cores that blurs and moving pictures can be felt */
+const smallComputer = () => (globalThis.navigator?.hardwareConcurrency ?? 99) <= 4;
+
 export function UsageTab() {
     const now = useClock(true, 2000);
     const { usage, since } = usageNow();
@@ -74,6 +78,10 @@ export function UsageTab() {
             </table>
             <Paragraph>This is the time its code runs. What Discord spends drawing its effects isn't in it: to see that, compare the window's number below with the plugin on and off.</Paragraph>
             <div className="vc-voicebox-row"><Button size="small" variant="secondary" onClick={clearUsage}>Start counting again</Button></div>
+        </Section>
+        <Section title="Use less of this computer">
+            {smallComputer() && <Paragraph>This computer has {navigator.hardwareConcurrency} processor cores. If Discord feels slow while you wear something, try the lightest one.</Paragraph>}
+            <LightMode />
         </Section>
         <Section title="All of Discord">
             <Processes />

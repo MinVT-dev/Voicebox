@@ -2,6 +2,50 @@
 
 Newest first. What the plugin does today is in the [README](README.md).
 
+## V10.7
+
+Everything new starts switched off and needs the permission named in `!help effects`. Numbers and times have no highest
+value, and all of it ends with a release or your safeword.
+
+- **Light mode** for slower computers: `!set lightMode light` stops everything that moves, `lightest` also leaves out sounds,
+  blurs and glows. What hides something hides it as much as before. The switch is on the Usage tab, next to what it saves.
+- **Who can undo it:** in the panel, tap anything you wear to see who put it on, who may take it off and with which
+  command, when it ends, and whether your safeword ends it. It tries the command for each of them, so the answer is right.
+- **Web remote:** a page with buttons and a slider for a keyholder without Voicebox. It opens in any browser on your own
+  network or Tailscale, and nowhere else. You choose whose it is; it has that keyholder's permissions and only fixed
+  buttons, and while you're locked or collared it only adds. Off until you switch it on (Phone tab).
+- **Update from the panel:** each step is shown while it runs, **Build the files I have** works for a copy you replaced by
+  hand, and a button restarts Discord afterwards.
+- **Curses:** `!cursed hood 10m 3d` puts a piece back 10 minutes after it comes off, for 3 days. `!fx spread 1d` lets the
+  curse take one more piece each day. Every curse leaves a mark on your collar, which glows when it is nearly over.
+- **The master dial:** `!dial 7`, or the slider in the panel and the keyholder's remote, moves gear and toys together.
+  `!dial 7 gear` leaves the toys as they are.
+- **More effects:**
+  - `!fx name swap` turns every word for yourself into your pet name; `strict` holds the message back instead.
+  - `!fx halfheard 30%` muffles what others write, except near your name.
+  - `!fx follow` ties the leash where the collar's holder writes, types or calls. It never joins a call for you.
+  - `!fx doubleknot` needs a second keyholder before the leash comes off.
+  - `!fx spiral 6% 1m` draws a faint, slow spiral behind the chat.
+- **Looks:** fourteen pride flags for your collar and leash, and a padlock that springs open when a lock ends. Both are on
+  the My collar tab.
+- **Commands:** `!help now` shows only what fits this moment. A few letters of a command are enough when only one fits, and
+  a typing mistake gets a "did you mean".
+- **Link previews:** blinkers and covered pictures also cover Discord's newer previews.
+- **Held means held:** a test now tries every command while you're locked and collared. It found these, all closed: a milder
+  toy setup of your own replaced a keyholder's, your words replaced theirs on a blindfold, new lines replaced the longer
+  set you still owed, and a collar of your own kept a keyholder out.
+- **Alerts off means off:** an alert held through quiet hours no longer reaches you after you switched alerts off.
+- Inside: the largest files are split by subject, and a test loads the plugin in the order Discord does.
+
+## V10.6.1
+
+- **Held means held:** while you're locked or collared, your own `!strength` and `!fx` make nothing lighter, and what you
+  added yourself stays on until you're free. If you have "own commands" switched on, they still undo what your safeword
+  could. Before, `!strength all 1` or `!fx gagslip 100%` weakened a gag somebody else had locked.
+- `!fx patterns` and `!fx notches` count as making things lighter too, so on a steel collar only its holder sets them.
+- `!punish` from a keyholder without the Toys permission no longer starts a toy from a strike ladder or a full strike card.
+  The rest of that rung still lands, and the card waits. A lock's own rules work as before.
+
 ## V10.6
 
 Everything here starts switched off, needs the permission named in `!help effects`, stays on your own screen or in

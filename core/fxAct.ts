@@ -7,12 +7,12 @@
 // What the effects do: the commands that set them, what a message, a mention, a strike or a fight sets off, and what time
 // does to them. Nothing here ever sends a message. Pure.
 
-import { setRestraint, wornOrder } from "./binding";
+import { notePut, setRestraint, wornOrder } from "./binding";
 import { ladderFor } from "./conduct";
 import { effectiveRestraints, holderOnlyCollar, holdsCollar } from "./events";
 import { bullets } from "./format";
 import {
-    clampStrength, dots, FITTING, Fx, FX_LIST, FxCommand, FxName, FxOn, fxOn, Hit, isStrong, KIND_OF, LIGHTENS, live, Odds, pathLeft, PLAIN_STRENGTH,
+    clampStrength, Cursed, dots, FITTING, Fx, FX_LIST, FxCommand, FxName, FxOn, fxOn, Hit, isStrong, KIND_OF, LIGHTENS, live, Odds, pathLeft, PLAIN_STRENGTH,
 Plan, specOf, stepped, stepsOf, strengthOf, STRIKE_KINDS, StrikeKind, Strong, timeOf
 } from "./fx";
 import { FxArgs } from "./fxParse";
@@ -37,12 +37,15 @@ export interface FxContext {
     holds: boolean;
     /** the wearer may take off what they set themselves */
     free: boolean;
+    /** your own typed commands may undo what your safeword could, held or not (the setting "ownCommands") */
+    wide?: boolean;
     /** your setting that makes every collar its holder's alone */
     holderOnly?: boolean;
     args: FxArgs;
     place: Place;
     rng(): number;
 }
+type Holding = Pick<FxContext, "free" | "wide" | "holderOnly">;
 export interface FxResult { state: GagState; reply: string; refused?: boolean; private?: string; notice?: string; run?: string; }
 
 /** how long before a planned effect lands it is announced */
@@ -51,6 +54,14 @@ export const TELL_MS = 30_000;
 const LADDER_MS = 10 * MINUTE;
 const GUESS_WAIT_MS = MINUTE;
 const RARE_ONE_IN = 1000;
+/** how soon a cursed piece is back when no time was given */
+const CURSED_MS = 10 * MINUTE;
+/** what a curse may take with it: things you wear, none that shut you up or out completely */
+const SPREADS: readonly Restraint[] = ["blindfold", "earmuffs", "mitts", "cuffs", "corset", "meek", "blinkers", "hood", "bell", "hobble", "shackles", "gloves", "eyesdown", "lights"];
+const cursedLine = (key: Restraint, one: Cursed, now: number) => [
+    `${RESTRAINT_NAMES[key]} comes back ${formatDuration(one.ms)} after it's taken off`,
+    one.back !== undefined ? `on again in ${formatDuration(Math.max(0, one.back - now))}` : "", one.until !== undefined ? `for ${formatDuration(Math.max(0, one.until - now))}` : ""
+].filter(Boolean).join(", ");
 
 const withFx = (state: GagState, change: Partial<Fx>): GagState => ({ ...state, fx: { ...state.fx, ...change } });
 const some = <T extends object>(all: T | undefined): T | undefined => all && Object.keys(all).length ? all : undefined;
@@ -80,12 +91,12 @@ export function knotTask(knot: { left: number; seed: string; }): { ask: string; 
     ][Math.floor(rng() * 3)];
 }
 
-/** a piece whose last knot or buckle is open comes off, unless something else still holds it */
-/** Whether something of theirs may loosen a piece: your own only while nothing holds you, and under a holder's collar only the holder's. */
-const mayLoosen = (state: GagState, by: string, { free, holderOnly }: Pick<FxContext, "free" | "holderOnly">) => by === "self" ? free && !state.lock && !state.collar
+/** Whether something of theirs may loosen or lighten: your own only while nothing holds you, and under a holder's collar only the holder's. */
+const mayLoosen = (state: GagState, by: string, { free, wide, holderOnly }: Holding) => by === "self" ? free && (!!wide || (!state.lock && !state.collar))
     : !holderOnlyCollar(state, holderOnly) || holdsCollar(state, by);
 
-function opened(state: GagState, piece: Restraint, now: number, by: string, held: Pick<FxContext, "free" | "holderOnly">): { state: GagState; reply: string; } {
+/** a piece whose last knot or buckle is open comes off, unless something else still holds it */
+function opened(state: GagState, piece: Restraint, now: number, by: string, held: Holding): { state: GagState; reply: string; } {
     if (!mayLoosen(state, by, held)) return { state, reply: `${RESTRAINT_NAMES[piece]} stays on: somebody else holds it.` };
     const off = setRestraint(state, piece, false, now);
     return off.ok ? { state: off.value, reply: `${RESTRAINT_NAMES[piece]} came off.` } : { state, reply: `That was the last one, but ${off.reason}` };
@@ -254,6 +265,40 @@ export function foughtFx(state: GagState, reason: string, now: number, rng: () =
     return step;
 }
 
+/** Cursed pieces that come back, those whose curse is over, and what a curse takes with it. */
+function tickCurses(step: FxStep, now: number, rng: () => number): FxStep {
+    const cursed = step.state.fx?.cursed;
+    if (!cursed) return step;
+    let { state } = step;
+    const notices = [...step.notices];
+    const over = Object.entries(cursed).filter(([, one]) => one.until !== undefined && now >= one.until).map(([key]) => key as Restraint);
+    if (over.length) {
+        state = withFx(state, { cursed: some(Object.fromEntries(Object.entries(cursed).filter(([key]) => !over.includes(key as Restraint)))) });
+        notices.push({ title: "A curse is over", text: `${over.map(key => RESTRAINT_NAMES[key]).join(", ")}: it stays off when it's taken off.` });
+    }
+    for (const [key, one] of Object.entries(state.fx!.cursed ?? {}) as [Restraint, Cursed][]) {
+        if (one.back === undefined || now < one.back) continue;
+        const on = setRestraint(state, key, true, now);
+        if (!on.ok) continue;
+        state = notePut(state, on.value, one.by);
+        notices.push({ title: "The curse", text: `${RESTRAINT_NAMES[key]} is back on.`, by: one.by === "self" ? undefined : one.by });
+    }
+    const spread = fxOn(state, "spread", now);
+    const from = Object.entries(state.fx!.cursed ?? {})[0]?.[1];
+    if (spread && from && now - spread.at >= timeOf("spread", spread)) {
+        const left = SPREADS.filter(key => !state.restraints[key] && !state.fx!.cursed![key]);
+        const key = left[Math.floor(rng() * left.length)];
+        const on = key && setRestraint(state, key, true, now);
+        if (on && on.ok) {
+            const { until, ms } = from;
+            state = withFx(notePut(state, on.value, spread.by), { cursed: { ...on.value.fx!.cursed, [key]: { by: spread.by, at: now, ms, ...until ? { until } : {} } } });
+            notices.push({ title: "The curse spreads", text: `It took ${RESTRAINT_NAMES[key]} with it.`, by: spread.by === "self" ? undefined : spread.by });
+        }
+        state = withFx(state, { on: { ...state.fx!.on, spread: { ...spread, at: now } } });
+    }
+    return { state, notices };
+}
+
 /** What time does: plans that are due, knots of strain loosening, a pump leaking, a blindfold slipping. The same state when nothing changed. */
 export function tickFx(state: GagState, now: number, rng: () => number, holders: readonly string[]): FxStep {
     let step: FxStep = { state, notices: [] };
@@ -307,6 +352,7 @@ export function tickFx(state: GagState, now: number, rng: () => number, holders:
         const n = pump.n - Math.floor((now - pump.at) / pump.leakMs);
         put({ pump: n > 0 ? { ...pump, n, at: now } : undefined });
     }
+    step = tickCurses(step, now, rng);
     const slip = fxOn(state, "slip", now);
     if (slip && !fx().gap && worn.blindfold && now - slip.at >= timeOf("slip", slip)) {
         put({ gap: true });
@@ -328,7 +374,7 @@ export function pruneFx(state: GagState, stays: (id: string) => boolean): GagSta
         const { fx } = state;
         const change: Partial<Fx> = {
             on: kept(fx.on as Record<string, FxOn>), knots: kept(fx.knots as Record<string, NonNullable<Fx["knots"]>["cuffs"] & {}>) as Fx["knots"],
-            buckles: kept(fx.buckles as Record<string, NonNullable<Fx["buckles"]>["cuffs"] & {}>) as Fx["buckles"], plans: list(fx.plans), pending: list(fx.pending),
+            buckles: kept(fx.buckles as Record<string, NonNullable<Fx["buckles"]>["cuffs"] & {}>) as Fx["buckles"], cursed: kept(fx.cursed as Record<string, Cursed>), plans: list(fx.plans), pending: list(fx.pending),
             ropes: list(fx.ropes), pump: one(fx.pump), rare: one(fx.rare), kinds: one(fx.kinds), card: one(fx.card), fit: one(fx.fit)
         };
         const gone = fx.strengthBy && fx.strengthBy !== "self" && !stays(fx.strengthBy) ? { strength: undefined, strengthBy: undefined } : {};
@@ -414,7 +460,7 @@ export function fxLines(state: GagState, now: number): string[] {
         const more = held && given(name, held, now);
         return held ? [`**${specOf(name).label}**${more ? ` ${more}` : ""}`] : [];
     });
-    const { strength, plans, kinds, card, pump, knots, buckles, ropes } = state.fx ?? {};
+    const { strength, plans, kinds, card, pump, knots, buckles, ropes, cursed } = state.fx ?? {};
     return [
         ...on,
         some(strength) ? `**Strength** ${Object.entries(strength!).map(([name, value]) => `${name} ${value}`).join(", ")}` : "",
@@ -424,6 +470,7 @@ export function fxLines(state: GagState, now: number): string[] {
         pump ? `**Gag pump** ${dots(pump.n, 10)}` : "",
         ...Object.entries(knots ?? {}).map(([key, knot]) => `**Knots** ${RESTRAINT_NAMES[key as Restraint]} ${knot!.left} of ${knot!.of}`),
         ...Object.entries(buckles ?? {}).map(([key, one]) => `**Buckles** ${RESTRAINT_NAMES[key as Restraint]} ${one!.left} of ${one!.of}`),
+        ...Object.entries(cursed ?? {}).map(([key, one]) => `**Cursed** ${cursedLine(key as Restraint, one!, now)}`),
         ropes?.length ? `**Roped off** ${ropes.length} channel${ropes.length > 1 ? "s" : ""}` : ""
     ].filter(Boolean);
 }
@@ -432,13 +479,15 @@ export function fxLines(state: GagState, now: number): string[] {
 const THEIRS = new Set<FxCommand>(["rare", "straighten", "fitcheck", "suggest", "surprise", "strikecard", "strikes"]);
 const MINE = new Set<FxCommand>(["untie", "unbuckle", "fits", "pattern", "odds"]);
 /** what can be asked for by anybody, since it only shows how things are */
-const asksOnly = (name: FxCommand, args: FxArgs) => ["fx", "strength", "plan", "strikes", "strikecard", "path"].includes(name) && !Object.values(args).some(value => value !== undefined);
+const asksOnly = (name: FxCommand, args: FxArgs) => ["fx", "strength", "plan", "strikes", "strikecard", "path", "cursed"].includes(name) && !Object.values(args).some(value => value !== undefined);
 
 /** Whether a command only ever adds: what a keyholder who doesn't hold a steel collar may still send. */
 export function fxAdds(state: GagState, name: FxCommand, args: FxArgs, now: number): boolean {
     if (args.off) return false;
     if (asksOnly(name, args)) return true;
     if (name === "strength") return args.step === 1 || (!!args.count && args.count >= (state.fx?.strength?.[args.strong ?? "all"] ?? state.fx?.strength?.all ?? PLAIN_STRENGTH));
+    if (name === "dial") return !!args.count && args.count >= (state.fx?.strength?.all ?? PLAIN_STRENGTH);
+    if (name === "cursed") return !state.fx?.cursed?.[args.piece!];
     if (name === "fx") return !!args.name && !fxOn(state, args.name, now) && !LIGHTENS.includes(args.name);
     if (name === "knots" || name === "buckles") return !state.fx?.[name]?.[args.piece!];
     return ["plan", "rare", "velvet", "straighten", "pump", "pushin", "fitcheck", "suggest", "surprise"].includes(name) || (name === "strikes" && args.choice === "add");
@@ -450,11 +499,14 @@ export function fxAct(name: FxCommand, c: FxContext): FxResult {
     const done = (next: GagState, reply: string): FxResult => ({ state: next, reply });
     const refuse = (reply: string): FxResult => ({ state, reply, refused: true });
     const need = (permission: keyof Permissions) => !c.self && !c.perms?.[permission] ? refuse(`You don't have the "${permission}" permission.`) : null;
+    /** nothing of your own gets lighter while you're held */
+    const adding = () => !c.self || mayLoosen(state, "self", c) ? null
+        : refuse(c.free ? "You're held, so your own commands only add." : "Your safeword is switched off, so your own commands only add.");
     /** whose something is decides who changes or ends it */
     const locked = (by: string | undefined) => {
         if (by === undefined || c.holds) return null;
         // what you set yourself never stands in a keyholder's way
-        if (by === "self") return !c.self || c.free ? null : refuse("Your safeword is switched off, so your own commands only add.");
+        if (by === "self") return adding();
         return by === id && !c.self ? null : refuse(c.self ? "A keyholder set that, so it is theirs to change." : "Only whoever set that, or the collar's holder, changes it.");
     };
     const collared = () => !state.collar ? refuse("That belongs to a collar, and none is on.") : c.holds ? null : refuse("Only the collar's holder sets that.");
@@ -479,7 +531,10 @@ export function fxAct(name: FxCommand, c: FxContext): FxResult {
                 ?? locked((spec.collar ? state.collarFx : state.fx)?.on?.[args.name]?.by);
             if (denied) return denied;
             if (args.off) return done(switched(state, args.name, undefined), `${spec.label} is off.`);
-            if (c.self && !c.free && LIGHTENS.includes(args.name)) return refuse("Your safeword is switched off, so your own commands only add.");
+            if (args.name === "name" && !state.petName) return refuse("They need a name first: `!petname Pip`.");
+            if (args.name === "spread" && !some(fx.cursed)) return refuse("Nothing is cursed yet: `!cursed hood 10m` first.");
+            const lighter = LIGHTENS.includes(args.name) ? adding() : null;
+            if (lighter) return lighter;
             const toy = args.punishment && isRunningToy(args.punishment) ? need("toys") : null;
             if (toy) return toy;
             // all that wasn't given falls back to its usual number, and a plate without one gets its own
@@ -501,13 +556,51 @@ export function fxAct(name: FxCommand, c: FxContext): FxResult {
             // clearing "all" would also lower whatever stood above it
             const lowers = to < from || (args.off && args.strong === "all" && Object.values(fx.strength ?? {}).some(value => value > PLAIN_STRENGTH));
             if (lowers && dial) return refuse(`The dial is locked: strength only goes up for another ${formatDuration(dial.until! - now)}.`);
-            const held = lowers && c.self && !c.free ? refuse("Your safeword is switched off, so your own commands only add.") : lowers || args.off ? locked(fx.strengthBy) : null;
+            const held = lowers || args.off ? adding() ?? locked(fx.strengthBy) : null;
             if (held) return held;
             const strength = args.off ? args.strong === "all" ? undefined : less(fx.strength, args.strong)
                 : args.step ? strengthened(state, args.step, args.strong).fx!.strength : { ...fx.strength, [args.strong]: to };
             // adding to somebody's doesn't make it yours to lower
             const strengthBy = fx.strengthBy && locked(fx.strengthBy) ? fx.strengthBy : id;
             return done(withFx(state, { strength, strengthBy: strength && strengthBy }), args.off ? `Strength of ${args.strong} is back to ${to}.` : `Strength of ${args.strong}: ${to} of 10.`);
+        }
+        case "dial": {
+            // one move for everything: what stood higher or lower than the rest keeps its distance
+            const by = args.count! - (fx.strength?.all ?? PLAIN_STRENGTH);
+            const denied = need("adjust") ?? (args.choice === "gear" || c.self ? null : need("toys"));
+            if (denied) return denied;
+            const dial = fxOn(state, "dial", now);
+            if (by < 0 && dial) return refuse(`The dial is locked: strength only goes up for another ${formatDuration(dial.until! - now)}.`);
+            const held = by < 0 ? adding() ?? locked(fx.strengthBy) : null;
+            if (held) return held;
+            const moved = strengthened(state, by).fx!.strength!;
+            const toys = fx.strength?.toys ?? fx.strength?.all ?? PLAIN_STRENGTH;
+            const strengthBy = fx.strengthBy && locked(fx.strengthBy) ? fx.strengthBy : id;
+            return done(withFx(state, { strength: args.choice === "gear" ? { ...moved, toys } : moved, strengthBy }),
+                `Everything is at ${args.count} of 10${args.choice === "gear" ? `, and toys stay at ${toys}` : ", toys too"}.`);
+        }
+        case "cursed": {
+            const cursed = fx.cursed ?? {};
+            const keys = Object.keys(cursed) as Restraint[];
+            if (!args.piece && !args.off) return done(state, keys.length ? ["**Cursed**", ...bullets(keys.map(key => cursedLine(key, cursed[key]!, now)))].join("\n") : "Nothing is cursed.");
+            const denied = need("restrain");
+            if (denied) return denied;
+            if (args.off) {
+                const asked = args.piece ? keys.filter(key => key === args.piece) : keys;
+                if (!asked.length) return refuse("That isn't cursed.");
+                const mine = asked.filter(key => !locked(cursed[key]!.by));
+                if (!mine.length) return locked(cursed[asked[0]]!.by)!;
+                const left = some(Object.fromEntries(Object.entries(cursed).filter(([key]) => !mine.includes(key as Restraint))));
+                return done(withFx(state, { cursed: left }), `${mine.map(key => RESTRAINT_NAMES[key]).join(", ")}: the curse is lifted.`);
+            }
+            const piece = args.piece!;
+            const theirs = locked(cursed[piece]?.by);
+            if (theirs) return theirs;
+            const on = setRestraint(state, piece, true, now);
+            if (!on.ok) return refuse(on.reason);
+            const [ms, lasts] = [args.times?.[0] ?? CURSED_MS, args.times?.[1]];
+            const one: Cursed = { by: id, at: now, ms, ...lasts ? { until: now + lasts } : {} };
+            return done(withFx(on.value, { cursed: { ...cursed, [piece]: one } }), `${cursedLine(piece, one, now)}.`);
         }
         case "plan": {
             const plans = fx.plans ?? [];

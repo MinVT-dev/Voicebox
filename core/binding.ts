@@ -214,6 +214,29 @@ export function startKneeling(state: GagState, phrase: string, ms: number, now: 
     return { ...state, timed: [...others, { type: "kneel", phrase, until, source: "command" }] };
 }
 
+/** Notes who put on what is new, and forgets what came off. */
+export function notePut(before: GagState, after: GagState, by: string): GagState {
+    const pinOf = (state: GagState) => state.timed?.find(e => e.type === "pin");
+    const putBy: NonNullable<GagState["putBy"]> = {};
+    for (const key of Object.keys(after.restraints) as Restraint[]) {
+        if (!after.restraints[key]) continue;
+        const who = before.restraints[key] ? after.putBy?.[key] : by;
+        if (who) putBy[key] = who;
+    }
+    const gag = !after.soft.length ? undefined : after.soft.some(each => !before.soft.includes(each)) && !before.soft.length ? by : after.putBy?.gag;
+    if (gag) putBy.gag = gag;
+    const pinned = pinOf(after);
+    const pinBy = !pinned ? undefined : pinned === pinOf(before) ? after.putBy?.pin : by;
+    if (pinBy) putBy.pin = pinBy;
+    const was = after.putBy ?? {};
+    const same = Object.keys(was).length === Object.keys(putBy).length && Object.entries(putBy).every(([key, who]) => was[key as Restraint] === who);
+    return same ? after : { ...after, putBy: Object.keys(putBy).length ? putBy : undefined };
+}
+
+/** The leash tied in another channel, for as long as it had left. */
+export const tieLeash = (state: GagState, channelId: string): GagState =>
+    ({ ...state, timed: state.timed?.map(e => e.type === "pin" && e.pin === "leash" ? { ...e, channelId } : e) });
+
 export function pin(state: GagState, kind: "kennel" | "leash", channelId: string, ms: number, now: number): GagState {
     const max = kind === "kennel" ? KENNEL_MAX_MS : LEASH_MS;
     const others = (state.timed ?? []).filter(e => e.type !== "pin");

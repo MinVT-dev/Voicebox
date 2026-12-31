@@ -12,6 +12,7 @@
 // invisible letters after it. Whatever arrives is checked letter by letter before anything is read from it.
 
 import { effectiveRestraints } from "./events";
+import { stripesOf } from "./flags";
 import { timeUntold } from "./lock";
 import {
     ACCESSORIES, Accessory, COLLAR_LEVELS, COLLAR_STYLES, CollarLevel, CollarStyle, emptyState, Fit, GagState, GEAR_PIECES, GearPiece, HOUR, MATERIALS, MINUTE,
@@ -48,6 +49,8 @@ export interface Look {
     m?: string;
     e?: string;
     t?: [x: number, y: number, size: number, turn: number];
+    /** the flag their collar is striped in */
+    b?: string;
     s?: number;
     x?: number;
     h?: 1;
@@ -69,7 +72,7 @@ const tidy = (text: unknown, length = 24): string =>
 const whole = (value: unknown, min: number, max: number): number | undefined =>
     typeof value === "number" && Number.isFinite(value) ? Math.min(max, Math.max(min, Math.round(value))) : undefined;
 
-export interface LookOwn { pattern?: string; frame?: string; material?: string; font?: string; fit?: Fit; }
+export interface LookOwn { pattern?: string; frame?: string; material?: string; font?: string; fit?: Fit; flag?: string; }
 
 /** What of your state a keyholder sees. "collar" shares the collar and nothing else. */
 export function lookOf(state: GagState, now: number, level: ShareLevel, own: LookOwn = {}): Look | null {
@@ -80,6 +83,7 @@ export function lookOf(state: GagState, now: number, level: ShareLevel, own: Loo
             state.collarLevel ?? "leather", state.collarStyle ?? "", real(state.collarColour) ?? real(state.ownColour) ?? "",
             state.collarTight ?? 0, tidy(state.collarName ?? state.petName ?? ""), state.collarUntil ? Math.floor(state.collarUntil / 1000) : 0, state.collar
         ];
+        if (stripesOf(own.flag).length) look.b = own.flag;
     }
     if (level === "everything") {
         const setup = state.lock?.gag ?? state.soft.find(gag => !gag.expiresAt || gag.expiresAt > now);
@@ -153,6 +157,7 @@ export function cleanLook(raw: unknown): Look | null {
     if (typeof source.p === "string" && PATTERNS.includes(source.p)) look.p = source.p;
     if (typeof source.f === "string" && FRAMES.includes(source.f)) look.f = source.f;
     if (typeof source.m === "string" && (MATERIALS as readonly string[]).includes(source.m)) look.m = source.m;
+    if (typeof source.b === "string" && stripesOf(source.b).length) look.b = source.b;
     if (typeof source.e === "string" && Object.hasOwn(TAG_FONTS, source.e)) look.e = source.e;
     if (Array.isArray(source.t) && source.t.length === 4 && source.t.every(n => typeof n === "number" && Number.isFinite(n) && Math.abs(n) <= 200)) look.t = source.t.map(Math.round) as Look["t"];
     if (typeof source.s === "number" && source.s >= 0 && source.s <= 99) look.s = Math.round(source.s);

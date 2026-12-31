@@ -6,37 +6,41 @@
 
 import { insertTextIntoChatInputBox } from "@utils/discord";
 import { Logger } from "@utils/Logger";
-import { PluginNative } from "@utils/types";
 import { ChannelType } from "@vencord/discord-types/enums";
 import { findByPropsLazy } from "@webpack";
-import { ApplicationStreamingStore, ChannelStore, FluxDispatcher, MediaEngineStore, NavigationRouter, SelectedChannelStore, UserStore } from "@webpack/common";
+import {
+    ApplicationStreamingStore, ChannelStore, FluxDispatcher, MediaEngineStore, NavigationRouter, SelectedChannelStore, UserStore
+} from "@webpack/common";
 
 import { placeChip, stopChip } from "./chip";
-import { borderCss, typingSound } from "./core/companion";
-import { darkTimerText, HEAVY_PERCENT, liveTorch, pruneDark, settleDark, strengthOf } from "./core/dark";
-import { effectiveRestraints, holdOn, micHeld, pinnedTo } from "./core/events";
-import { bubbleCss, padlockCss, timeLeftShare } from "./core/extras";
-import { darkAt, factor, fxCss, gauges, muffledAt, ringVolume } from "./core/fxLook";
+import { typingSound } from "./core/companion";
+import { HEAVY_PERCENT, liveTorch, pruneDark, settleDark, strengthOf } from "./core/dark";
+import { effectiveRestraints, holdOn, micHeld } from "./core/events";
+import { timeLeftShare } from "./core/extras";
+import { darkAt, factor, gauges, muffledAt, ringVolume } from "./core/fxLook";
 import { badgeText, hints } from "./core/help";
 import { createLag, LAG_MS, lagKey } from "./core/lag";
-import { casualGags, cornered, isWearing, listsPlace, timeUntold } from "./core/lock";
-import { Point, trail, wheelFace } from "./core/looks";
+import { cornered, isWearing, listsPlace, timeUntold } from "./core/lock";
 import { hushOf } from "./core/pets";
-import { Move } from "./core/pieces";
 import { endText, formatDuration, splitList, TimeStyle } from "./core/text";
-import { GagState, HOBBLE_MS, HOUR, MUFFLE_DEFAULT, MUZZLE_LEVEL, Noise, noRestraints, Restraints, SHACKLE_HOPS, TORCH_RADIUS, ZAP_GAP_MS } from "./core/types";
+import { GagState, HOBBLE_MS, HOUR, MUFFLE_DEFAULT, MUZZLE_LEVEL, Noise, noRestraints, Restraints, SHACKLE_HOPS, ZAP_GAP_MS } from "./core/types";
+import { aim, darkenPopups, showDark, showTaskbar, unwrapPopups, wrapPopups } from "./darkView";
 import { clearFx, drawFx, fxHooks, ringing, startFx, stepTo, stopFx } from "./fxScreen";
 import { part } from "./heal";
-import { packTheme } from "./packs";
+import { dragLeash, endCeremony, endPiece, endTrail, endUnlock, endWheel } from "./overlays";
 import { startRinging, stopRinging } from "./ringing";
-import { holdBottom, screenCss, stopShortcut } from "./screen";
-import { calm, settings } from "./settings";
+import { holdBottom, stopShortcut } from "./screen";
+import { DIGITS, extraCss } from "./screenCss";
+import { calm, light, settings, still } from "./settings";
 import { playSound, rattle, setDarkSound, setHush } from "./sound";
 import { getState } from "./state";
 import { screenShared } from "./toys";
 import { measure } from "./usage";
 
-const logger = new Logger("Voicebox");
+export { showCeremony, showPiece,showUnlock, showWheel } from "./overlays";
+export { extraCss } from "./screenCss";
+
+export const logger = new Logger("Voicebox");
 const VoiceActions = findByPropsLazy("toggleSelfMute");
 const VoiceChannels = findByPropsLazy("selectVoiceChannel", "selectChannel");
 const StreamActions = findByPropsLazy("stopStream");
@@ -88,16 +92,18 @@ let lastChannel: string | undefined;
 let lastHangup = 0;
 const banners = new Map<string, HTMLElement>();
 /** messages hidden on this screen, like the one that set a combination */
-const hidden = new Set<string>();
+export const hidden = new Set<string>();
 const BODY_CLASSES = [
     "blindfold", "earmuffs", "noavatars", "blinkers", "hood", "blinders", "corner", "held", "straitjacket", "lights",
     "shortsight", "eyesdown", "hobbled", "themed", "blindtype", "collared", "nosearch", "jolt",
-    "faceless", "narrow", "covered", "peephole", "noreactions", "spotlight", "walking", "dark", "sack", "armbinder", "calm"
+    "faceless", "narrow", "covered", "peephole", "noreactions", "spotlight", "walking", "dark", "sack", "armbinder", "calm", "light", "lightest"
 ];
 /** the longest a timer here can wait: anything further off is looked at again by then */
 const MAX_DELAY = 2_147_483_647;
 const JOLT_MS = 700;
 const PREVIEW_MS = 150;
+/** in light mode what the gag will say is worked out less often */
+const LIGHT_PREVIEW_MS = 500;
 let previewTimer: ReturnType<typeof setTimeout> | undefined;
 /** the message box keeps an invisible character in it, even when empty */
 const INVISIBLE = String.fromCharCode(0xfeff);
@@ -116,10 +122,9 @@ const WALK_MS = 4000;
 let walkTimer: ReturnType<typeof setTimeout> | undefined;
 export const hasTalkKey = () => !!MediaEngineStore.getModeOptions()?.shortcut?.length;
 /** messages not heard yet, by "channel-message", and until when */
-const late = new Map<string, number>();
+export const late = new Map<string, number>();
 const lateTimers = new Set<ReturnType<typeof setTimeout>>();
 const lag = createLag(text => insertTextIntoChatInputBox(text), () => LAG_MS * factor(getState(), "heavycuffs", Date.now()));
-const HEAT_FULL = 50;
 
 /** Who a direct message is with, if it is one. */
 export function dmPartner(channelId: string): string | undefined {
@@ -175,7 +180,7 @@ function blockInput(event: Event) {
 }
 let lastActivity = "";
 /** stops a delayed resync from putting restraints back after the plugin was switched off */
-let running = false;
+export let running = false;
 
 /** A lock's excluded places are left alone by restraints too. */
 export function isExcluded(channelId: string | null | undefined): boolean {
@@ -350,7 +355,7 @@ function previewSoon(event: Event) {
         setBanner("preview", running && settings.store.livePreview && text && channelId ? restraintHooks.preview(channelId, text) : "");
         // holding somebody's key, a command being typed gets suggestions
         setBanner("hints", running && Object.keys(settings.store.wearers).length ? hints(text).join("\n") : "");
-    }, PREVIEW_MS);
+    }, light() ? LIGHT_PREVIEW_MS : PREVIEW_MS);
 }
 
 const keepAtBottom = (event: Event) => holdBottom(event, isExcluded);
@@ -407,218 +412,7 @@ export function stopRestraints() {
     unwrapPopups();
     hidden.clear();
 }
-
-const DIGITS = /^\d+$/;
 let extraStyle: HTMLStyleElement | undefined;
-/** each theme's accent and background */
-const THEME_COLOURS = {
-    rose: ["#ff6fb5", "#2a0f1c"], violet: ["#9b59ff", "#1a1030"], midnight: ["#3b82f6", "#0b1020"],
-    emerald: ["#22c55e", "#0b1f14"], gold: ["#d4a017", "#221a05"], mono: ["#d0d0d0", "#151515"]
-} as const;
-const CEREMONY_MS = 2600;
-let ceremony: HTMLElement | undefined;
-let ceremonyTimer: ReturnType<typeof setTimeout> | undefined;
-
-/** A collar closing, shown large in the middle of the screen for a moment. Clicks pass through it. */
-export function showCeremony(image: string | null) {
-    if (!running || !image || calm()) return;
-    endCeremony();
-    ceremony = document.createElement("div");
-    ceremony.className = "vc-voicebox-ceremony";
-    // only our own drawing, which is a picture address with nothing in it that could close the quotes
-    ceremony.style.backgroundImage = `url("${image}")`;
-    document.body.appendChild(ceremony);
-    ceremonyTimer = setTimeout(endCeremony, CEREMONY_MS);
-}
-
-function endCeremony() {
-    clearTimeout(ceremonyTimer);
-    ceremony?.remove();
-    ceremony = undefined;
-}
-
-const WHEEL_SPIN_MS = 3000;
-const WHEEL_STAYS_MS = 1800;
-const WHEEL_COLOURS = ["#9b59ff", "#ff6fb5", "#3b82f6", "#22c55e", "#d4a017", "#ef4444"];
-let wheel: HTMLElement | undefined;
-let wheelTimers: ReturnType<typeof setTimeout>[] = [];
-
-/** The gag wheel spinning in the middle of your screen, then naming where it stopped. Clicks pass through it. */
-export function showWheel(labels: string[], picked: number) {
-    if (!running || !labels.length || calm()) return;
-    endWheel();
-    const slice = 360 / labels.length;
-    wheel = document.createElement("div");
-    wheel.className = "vc-voicebox-wheel";
-    const disc = document.createElement("div");
-    disc.className = "vc-voicebox-wheel-disc";
-    disc.style.background = wheelFace(labels.map((_, i) => WHEEL_COLOURS[i % WHEEL_COLOURS.length]));
-    const said = document.createElement("div");
-    said.className = "vc-voicebox-wheel-said";
-    said.textContent = "…";
-    wheel.appendChild(disc);
-    wheel.appendChild(said);
-    document.body.appendChild(wheel);
-    // four whole turns, then the middle of the picked slice comes to rest at the top
-    const turn = 4 * 360 + 360 - (picked + 0.5) * slice;
-    wheelTimers = [
-        setTimeout(() => disc.style.transform = `rotate(${turn}deg)`, 50),
-        setTimeout(() => said.textContent = labels[picked], WHEEL_SPIN_MS),
-        setTimeout(endWheel, WHEEL_SPIN_MS + WHEEL_STAYS_MS)
-    ];
-}
-
-function endWheel() {
-    wheelTimers.forEach(clearTimeout);
-    wheelTimers = [];
-    wheel?.remove();
-    wheel = undefined;
-}
-
-let leash: SVGSVGElement | undefined;
-let leashPoints: Point[] = [];
-let leashTimer: ReturnType<typeof setTimeout> | undefined;
-
-function endTrail() {
-    clearTimeout(leashTimer);
-    leash?.remove();
-    leash = undefined;
-    leashPoints = [];
-}
-
-/** On a leash, a chain trails your pointer for a moment. Nothing is drawn while your screen is shared. */
-function dragLeash(event: MouseEvent) {
-    if (!settings.store.leashTrail || calm() || pinnedTo(getState(), Date.now())?.pin !== "leash" || screenShared()) {
-        if (leash) endTrail();
-        return;
-    }
-    leashPoints = trail(leashPoints, { x: event.clientX, y: event.clientY, at: Date.now() });
-    if (!leash) {
-        leash = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-        leash.setAttribute("class", "vc-voicebox-leash");
-        leash.appendChild(document.createElementNS("http://www.w3.org/2000/svg", "polyline"));
-        document.body.appendChild(leash);
-    }
-    leash.firstElementChild!.setAttribute("points", leashPoints.map(point => `${point.x},${point.y}`).join(" "));
-    clearTimeout(leashTimer);
-    leashTimer = setTimeout(endTrail, 700);
-}
-
-const PIECE_MS = 2400;
-/** a piece coming off, or shaking against a struggle, is over quicker */
-const SHORT_MOVES: Partial<Record<Move, number>> = { release: 1200, shake: 900 };
-let piece: HTMLElement | undefined;
-let sweep: HTMLElement | undefined;
-let pieceTimer: ReturnType<typeof setTimeout> | undefined;
-
-/**
- * A piece going on: its drawing arrives the way that kind of piece does, over a sweep across the window.
- * One at a time, and the next replaces it. Clicks pass through both.
- */
-export function showPiece(image: string, move: Move, more: number) {
-    if (!running || calm()) return;
-    endPiece();
-    sweep = document.createElement("div");
-    sweep.className = `vc-voicebox-sweep vc-voicebox-sweep-${move}`;
-    piece = document.createElement("div");
-    piece.className = `vc-voicebox-piece vc-voicebox-move-${move}`;
-    // only our own drawing, which is a picture address with nothing in it that could close the quotes
-    piece.style.backgroundImage = `url("${image}")`;
-    // what else went on with it
-    if (more) piece.textContent = `+${more}`;
-    document.body.appendChild(sweep);
-    document.body.appendChild(piece);
-    pieceTimer = setTimeout(endPiece, SHORT_MOVES[move] ?? PIECE_MS);
-}
-
-function endPiece() {
-    clearTimeout(pieceTimer);
-    piece?.remove();
-    sweep?.remove();
-    piece = sweep = undefined;
-}
-
-/** The rules that name particular people or channels, which a fixed stylesheet can't. */
-export function extraCss(): string {
-    const { lock } = getState();
-    const rules: string[] = [];
-
-    if (settings.store.blindfoldShowKeyholders) {
-        for (const id of Object.keys(settings.store.keyholders).filter(id => DIGITS.test(id))) {
-            rules.push(`.vc-voicebox-blindfold [data-author-id="${id}"] :is([id^="message-content-"], [id^="message-accessories-"], img[class*="avatar"]) { filter: none !important; }`);
-            rules.push(`.vc-voicebox-hood [data-author-id="${id}"] :is([id^="message-username-"], img[class*="avatar"]) { filter: none !important; }`);
-            rules.push(`.vc-voicebox-blinkers [data-author-id="${id}"] [id^="message-accessories-"] :is(article, video, img) { filter: none !important; }`);
-        }
-    }
-    const border = borderCss(settings.store.screenBorder);
-    if (border) rules.push(border);
-    if (settings.store.screenPadlock) rules.push(padlockCss(lock, Date.now()));
-    // while you're locked or wearing a casual gag
-    rules.push(bubbleCss(settings.store.gagBubbles && (!!lock || casualGags(getState(), Date.now()).length > 0)));
-    const { collar, collarColour, ownColour } = getState();
-    const real = (colour: string | undefined) => /^#[0-9a-f]{6}$/.test(colour ?? "") ? colour : undefined;
-    // the holder's colour wins over your own
-    const tint = real(collarColour) ?? real(ownColour);
-    const rgb = (hex: string) => [1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16)).join(" ");
-    const edged = (id: string, colour: string) =>
-        `[data-author-id="${id}"] { box-shadow: inset 4px 0 0 ${colour}; background: rgb(${rgb(colour)} / 8%); }`;
-    // each keyholder's messages edged in the colour they, or you, picked
-    const colours = settings.store.keyholderColours ?? {};
-    for (const id of Object.keys(settings.store.keyholders).filter(id => DIGITS.test(id))) {
-        const colour = real(colours[id]);
-        if (colour) rules.push(edged(id, colour));
-    }
-    // what your collar's holder says stands out, in gold unless a colour was chosen
-    if (collar && DIGITS.test(collar)) rules.push(edged(collar, real(collarColour) ?? real(colours[collar]) ?? tint ?? "#d4a017"));
-    const theme = packTheme() ?? THEME_COLOURS[settings.store.theme as keyof typeof THEME_COLOURS];
-    if (theme) {
-        const [accent, back] = theme;
-        rules.push(`.vc-voicebox-banner { border-color: ${accent} !important; background: ${back} !important; color: #f5f5f5 !important; box-shadow: 0 0 14px rgb(${rgb(accent)} / 35%) !important; }`);
-        rules.push(`.vc-voicebox-panel { border-left: 3px solid ${accent}; padding-left: 12px; } .vc-voicebox-panel :is(h2, h3, h5) { color: ${accent} !important; }`);
-        // the screen's edges glow in the theme while anything holds you
-        if (lock || collar) rules.push(`html::after { content: ""; position: fixed; inset: 0; z-index: 997; pointer-events: none; box-shadow: inset 0 0 36px rgb(${rgb(accent)} / 30%); }`);
-    }
-    // bars across the screen while kennelled
-    if (pinnedTo(getState(), Date.now())?.pin === "kennel")
-        rules.push('#app-mount::after { content: ""; position: fixed; inset: 0; z-index: 997; pointer-events: none; border-block: 12px solid #202226; background: repeating-linear-gradient(90deg, transparent 0 64px, rgb(24 26 30 / 78%) 64px 74px, rgb(210 214 220 / 55%) 74px 76px, transparent 76px 78px); }');
-    // the collar's colour lies over the whole window
-    if (collar && tint)
-        rules.push(`body::before { content: ""; position: fixed; inset: 0; z-index: 998; pointer-events: none; background: rgb(${rgb(tint)} / 5%); box-shadow: inset 0 0 0 3px ${tint}, inset 0 0 70px rgb(${rgb(tint)} / 35%); }`);
-    for (const id of hidden) rules.push(`[id="message-content-${id}"] { filter: blur(12px) !important; }`);
-    const now = Date.now();
-    const deaf = effectiveRestraints(getState(), now).latehearing;
-    for (const [id, until] of late) {
-        // taking the restraint off lets everything through at once
-        if (!deaf || until <= now) late.delete(id);
-        else rules.push(`[id="chat-messages-${id}"] { visibility: hidden !important; }`);
-    }
-    const { anchor } = getState();
-    if (anchor && DIGITS.test(anchor) && effectiveRestraints(getState(), Date.now()).spreader) {
-        // only dimmed, so a folder holding the server can still be opened
-        rules.push('[data-list-item-id^="guildsnav___"] { opacity: 0.15; }');
-        rules.push(`[data-list-item-id="guildsnav___home"], [data-list-item-id="guildsnav___${anchor}"] { opacity: 1 !important; }`);
-    }
-    if (settings.store.strikeHeat && lock?.strikes) {
-        // the edges close in as strikes climb, as far as they go at fifty
-        const heat = Math.min(1, lock.strikes / HEAT_FULL);
-        rules.push(`body::after { content: ""; position: fixed; inset: 0; z-index: 999; pointer-events: none; box-shadow: inset 0 0 ${Math.round(40 + 160 * heat)}px ${Math.round(4 + 36 * heat)}px rgb(0 0 0 / ${(0.25 + 0.5 * heat).toFixed(2)}); }`);
-    }
-    if (lock?.tunnel && lock.confinement.length) {
-        const channels = [...lock.confinement, ...lock.excluded].filter(id => DIGITS.test(id));
-        const servers = channels.map(id => ChannelStore.getChannel(id)?.guild_id).filter(Boolean);
-        rules.push('[data-list-item-id^="channels___"], [data-list-item-id^="private-channels"], [data-list-item-id^="guildsnav___"] { opacity: 0.06; pointer-events: none; }');
-        // home stays reachable, or your DMs would be gone too
-        for (const id of [...channels, ...servers, "home"])
-            rules.push(`[data-list-item-id$="___${id}"] { opacity: 1 !important; pointer-events: auto !important; }`);
-    }
-    const channelId = SelectedChannelStore.getChannelId();
-    // under a hood the edges of the window fog over
-    if (settings.store.hoodFog && effectiveRestraints(getState(), now).hood && !isExcluded(channelId))
-        rules.push('#app-mount::before { content: ""; position: fixed; inset: 0; z-index: 996; pointer-events: none; backdrop-filter: blur(4px); background: rgb(210 215 225 / 14%); mask-image: radial-gradient(ellipse at center, transparent 42%, #000 88%); }');
-    rules.push(...fxCss(getState(), effectiveRestraints(getState(), now), UserStore.getCurrentUser()?.id, now, isExcluded(channelId)));
-    rules.push(...screenCss(getState(), effectiveRestraints(getState(), now), channelId, isExcluded(channelId)));
-    return rules.filter(Boolean).join("\n");
-}
 
 function setExtraCss(css: string) {
     if (!css) {
@@ -655,9 +449,9 @@ export function jolt() {
     const now = Date.now();
     if (!running || now - lastJolt < ZAP_GAP_MS) return;
     lastJolt = now;
-    // felt all the same, without the shake and the buzz
-    if (calm()) return showPraise("⚡ Zap");
     playSound("zap");
+    // felt all the same, without the shake
+    if (still()) return showPraise("⚡ Zap");
     document.body.classList.toggle("vc-voicebox-jolt", true);
     joltTimer = setTimeout(() => document.body.classList.toggle("vc-voicebox-jolt", false), JOLT_MS);
 }
@@ -673,107 +467,6 @@ export function showPraise(text: string) {
 function showCorner() {
     const left = cornered(getState(), Date.now()) - Date.now();
     setBanner("corner", left > 0 ? `Corner time: ${formatDuration(left)}` : "");
-}
-
-/** the black over the window, and the words on it */
-const darkParts = new Map<string, HTMLElement>();
-let darkTick: ReturnType<typeof setInterval> | undefined;
-
-function darkPart(name: "darkness" | "darkline" | "darktime", shown: boolean): HTMLElement | undefined {
-    let part = darkParts.get(name);
-    if (!shown) {
-        part?.remove();
-        darkParts.delete(name);
-        return undefined;
-    }
-    if (!part) {
-        part = document.createElement("div");
-        part.className = `vc-voicebox-${name}`;
-        document.body.appendChild(part);
-        darkParts.set(name, part);
-    }
-    return part;
-}
-
-/** a torch's circle, while one is lit, and where the pointer is */
-let litBy: { radius: number; percent: number; } | undefined;
-let pointer = { x: "50%", y: "50%" };
-
-/** The black itself: all one colour, or with a clear circle where the pointer is. */
-function paintDark(percent: number) {
-    const black = darkPart("darkness", percent > 0);
-    if (!black) return;
-    const dim = `rgb(0 0 0 / ${percent}%)`;
-    // a blindfold that slipped leaves a gap at the bottom
-    const { fx } = getState();
-    black.style.clipPath = fx?.gap ? "inset(0 0 11vh 0)" : "";
-    black.style.background = litBy
-        ? `radial-gradient(circle ${litBy.radius}px at ${pointer.x} ${pointer.y}, rgb(0 0 0 / 0%) ${Math.round(litBy.radius * 0.6)}px, ${dim} ${litBy.radius}px)`
-        : dim;
-}
-
-function aim(event: MouseEvent) {
-    pointer = { x: `${event.clientX}px`, y: `${event.clientY}px` };
-    if (litBy) paintDark(litBy.percent);
-}
-
-/** Draws the blindfold this dark; 0 takes it away. A line and a timer belong to heavy. Plain text only. */
-function showDark(state: GagState, percent: number, torch?: { size: number; }) {
-    clearInterval(darkTick);
-    const heavy = percent >= HEAVY_PERCENT.min;
-    litBy = torch && { radius: TORCH_RADIUS[Math.min(TORCH_RADIUS.length, Math.max(1, torch.size)) - 1], percent };
-    paintDark(percent);
-    const line = heavy ? state.dark?.line ?? (settings.store.blindfoldLine ?? "").trim() : "";
-    const words = darkPart("darkline", !!line);
-    if (words && words.textContent !== line) words.textContent = line;
-    const timer = darkPart("darktime", heavy && !!state.dark?.timer);
-    if (!timer) return;
-    const tick = () => void (timer.textContent = darkTimerText(getState(), Date.now()));
-    tick();
-    darkTick = setInterval(tick, 1000);
-}
-
-/** while blindfolded, pop-ups don't say what was said. Unknown at first: after a reload the other half is told again */
-let popupsDark: boolean | undefined;
-let plainPopup: typeof Notification | undefined;
-let blindPopup: typeof Notification | undefined;
-
-/** Windows pop-ups are made by Discord's main process, so our native half is told as well. */
-function darkenPopups(on: boolean) {
-    if (on === popupsDark) return;
-    popupsDark = on;
-    const native = (globalThis as any).VencordNative?.pluginHelpers?.Voicebox as PluginNative<typeof import("./native")> | undefined;
-    native?.setDarkPopups(on).catch(error => logger.error("Could not change what pop-ups say", error));
-}
-
-/** how much of your timer is left, drawn on the taskbar icon by our native half; -1 takes it off */
-let taskbar = -1;
-
-function showTaskbar(share: number) {
-    if (share === taskbar) return;
-    taskbar = share;
-    const native = (globalThis as any).VencordNative?.pluginHelpers?.Voicebox as PluginNative<typeof import("./native")> | undefined;
-    native?.setTaskbar?.(share).catch(error => logger.error("Could not draw on the taskbar", error));
-}
-
-/** pop-ups made in this window go through here too */
-function wrapPopups() {
-    const Plain = globalThis.Notification;
-    if (!Plain) return;
-    plainPopup = Plain;
-    blindPopup = class extends Plain {
-        constructor(title: string, options?: NotificationOptions) {
-            super(popupsDark ? "Discord" : title,
-                popupsDark ? { silent: options?.silent, tag: options?.tag, body: "You're blindfolded." } : options);
-        }
-    };
-    globalThis.Notification = blindPopup;
-}
-
-function unwrapPopups() {
-    // somebody who wrapped ours since then keeps theirs; ours then passes everything through
-    if (plainPopup && globalThis.Notification === blindPopup) globalThis.Notification = plainPopup;
-    plainPopup = blindPopup = undefined;
 }
 
 /** a keyholder who could lift a blindfold, or hand one out as a punishment */
@@ -886,8 +579,10 @@ function applyRestraints() {
     showDark(state, blacked, torch);
     toggle("dark", blacked > 0);
     toggle("calm", calm());
+    toggle("light", light() > 0);
+    toggle("lightest", light() === 2);
     // switched on halfway, it also ends what was still moving
-    if (calm()) [endCeremony, endPiece, endWheel, endTrail].forEach(end => end());
+    if (still()) [endCeremony, endPiece, endWheel, endTrail].forEach(end => end());
     // a heartbeat, rain or a clock, while the screen is black; not while it is shared, and your switch silences it
     part("Sounds in the dark", () => setDarkSound(blacked >= HEAVY_PERCENT.min && settings.store.blindfoldSounds && !screenShared() ? state.dark?.sound?.kind ?? "off" : "off"));
     part("Pop-ups under a blindfold", () => darkenPopups(restraints.blindfold && !peeking));
@@ -955,7 +650,7 @@ export function clearRestraints() {
         ...(["preview", "hints", "praise", "corner", "orders", "badge", "call", "padlock", "gauge", "struggle"] as const).map(name => () => setBanner(name, "")),
         stopChip,
         clearFx,
-        endCeremony, endPiece, endWheel, endTrail,
+        endCeremony, endPiece, endWheel, endTrail, endUnlock,
         () => setHush("off"),
         () => setDarkSound("off"),
         () => darkenPopups(false),

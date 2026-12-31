@@ -65,7 +65,9 @@
     filter: blur(10px) grayscale(1);
 }
 
-.vc-voicebox-blinkers [data-is-self="false"] [id^="message-accessories-"] :is(article, video, img:not(.emoji)) {
+/* whatever holds a picture goes with it, so a link preview built from Discord's newer parts is covered as well */
+.vc-voicebox-blinkers [data-is-self="false"] [id^="message-accessories-"] :is(article, video, img:not(.emoji)),
+.vc-voicebox-blinkers [data-is-self="false"] [id^="message-accessories-"] > :not([class*="reactions"], [class^="vc-"]):has(img:not(.emoji), video, canvas, [style*="background-image"]) {
     filter: brightness(0) !important;
 }
 
@@ -315,7 +317,8 @@
 }
 
 /* covered pictures */
-.vc-voicebox-covered [data-list-id="chat-messages"] [id^="message-accessories-"] :is(article, video, img:not(.emoji), [class*="imageWrapper"]) {
+.vc-voicebox-covered [data-list-id="chat-messages"] [id^="message-accessories-"] :is(article, video, img:not(.emoji), [class*="imageWrapper"]),
+.vc-voicebox-covered [data-list-id="chat-messages"] [id^="message-accessories-"] > :not([class*="reactions"], [class^="vc-"]):has(img:not(.emoji), video, canvas, [style*="background-image"]) {
     filter: blur(28px) !important;
 }
 
@@ -587,6 +590,52 @@
     35% { transform: scale(1); }
     80% { opacity: 1; }
     100% { opacity: 0; transform: scale(1); }
+}
+
+/* the slow spiral behind the chat */
+@keyframes vc-voicebox-spiral {
+    to { transform: rotate(1turn); }
+}
+
+/* a lock that ended: the padlock settles, its bow springs up and swings aside, and both fade */
+.vc-voicebox-unlock {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    z-index: 1002;
+    width: 220px;
+    height: 220px;
+    margin: -110px 0 0 -110px;
+    pointer-events: none;
+    filter: drop-shadow(0 0 20px rgb(0 0 0 / 70%));
+    animation: vc-voicebox-unlock 2.2s ease-out forwards;
+}
+
+.vc-voicebox-unlock > div {
+    position: absolute;
+    inset: 0;
+    background: center / contain no-repeat;
+}
+
+.vc-voicebox-unlock-bow {
+    transform-origin: 68% 45%;
+    animation: vc-voicebox-unlock-bow 2.2s cubic-bezier(0.3, 1.6, 0.5, 1) forwards;
+}
+
+@keyframes vc-voicebox-unlock {
+    0% { opacity: 0; transform: scale(0.7); }
+    15% { opacity: 1; transform: scale(1); }
+    30% { transform: scale(1); }
+    36% { transform: scale(1.06); }
+    44% { transform: scale(1); }
+    75% { opacity: 1; }
+    100% { opacity: 0; transform: translateY(26px) scale(1); }
+}
+
+@keyframes vc-voicebox-unlock-bow {
+    0%, 30% { transform: none; }
+    42%, 52% { transform: translateY(-9%); }
+    70%, 100% { transform: translateY(-9%) rotate(28deg); }
 }
 
 /* a piece going on: its drawing arrives its own way, over a sweep across the window; clicks pass through both */
@@ -951,6 +1000,17 @@
     gap: 8px;
 }
 
+.vc-voicebox-dial {
+    display: grid;
+    gap: 6px;
+    color: var(--text-default);
+}
+
+.vc-voicebox-dial input {
+    width: 100%;
+    min-height: 28px;
+}
+
 .vc-voicebox-list {
     padding-left: 18px;
     list-style: disc;
@@ -1026,6 +1086,8 @@
     height: 100vh;
 }
 
+.vc-voicebox-dust-flat { background: rgb(180 168 148); }
+
 .vc-voicebox-fog {
     backdrop-filter: blur(5px);
     background: rgb(215 222 232 / 38%);
@@ -1062,3 +1124,38 @@ li:hover > div .vc-voicebox-arrows > span,
 }
 
 .vc-voicebox-arrows button:focus-visible { outline: 2px solid var(--focus-primary, #00a8fc); }
+
+/* light mode: nothing of ours moves, and nothing is blurred over the whole window */
+.vc-voicebox-light :is(.vc-voicebox-toy, .vc-voicebox-piece, .vc-voicebox-unlock, .vc-voicebox-sweep, .vc-voicebox-ceremony, .vc-voicebox-darkline, .vc-voicebox-spinner, .vc-voicebox-banner),
+.vc-voicebox-light.vc-voicebox-jolt #app-mount {
+    animation: none !important;
+    transition: none !important;
+}
+
+.vc-voicebox-light .vc-voicebox-fog {
+    backdrop-filter: none;
+    background: rgb(215 222 232 / 80%);
+    transition: none;
+}
+
+/* at its lightest a blur, which is worked out again for every picture drawn, becomes see-through. It hides just as much */
+.vc-voicebox-lightest.vc-voicebox-blindfold [data-is-self="false"] :is([id^="message-content-"], [id^="message-accessories-"]),
+.vc-voicebox-lightest.vc-voicebox-blindfold.vc-voicebox-blind-light [data-is-self="false"] :is([id^="message-content-"], [id^="message-accessories-"]),
+.vc-voicebox-lightest.vc-voicebox-blindfold.vc-voicebox-blind-heavy [data-is-self="false"] :is([id^="message-content-"], [id^="message-accessories-"]),
+.vc-voicebox-lightest.vc-voicebox-noavatars [data-is-self="false"] img[class*="avatar"],
+.vc-voicebox-lightest.vc-voicebox-hood [data-is-self="false"] :is([id^="message-username-"], img[class*="avatar"]),
+.vc-voicebox-lightest.vc-voicebox-shortsight [data-list-id="chat-messages"] > li:nth-last-of-type(n+6),
+.vc-voicebox-lightest.vc-voicebox-hobbled [data-list-id="chat-messages"],
+.vc-voicebox-lightest.vc-voicebox-blindtype [class*="channelTextArea"] [role="textbox"],
+.vc-voicebox-lightest.vc-voicebox-peephole [data-list-id="chat-messages"] > li:not(:hover) :is([id^="message-content-"], [id^="message-accessories-"], [id^="message-username-"]) {
+    filter: opacity(0.03);
+}
+
+.vc-voicebox-lightest.vc-voicebox-covered [data-list-id="chat-messages"] [id^="message-accessories-"] :is(article, video, img:not(.emoji), [class*="imageWrapper"]),
+.vc-voicebox-lightest.vc-voicebox-covered [data-list-id="chat-messages"] [id^="message-accessories-"] > :not([class*="reactions"], [class^="vc-"]):has(img:not(.emoji), video, canvas, [style*="background-image"]) {
+    filter: opacity(0.03) !important;
+}
+
+.vc-voicebox-lightest :is(.vc-voicebox-banner, [class*="chatContent"]) {
+    box-shadow: none !important;
+}

@@ -10,6 +10,7 @@ import { Paragraph } from "@components/Paragraph";
 import { OptionType } from "@utils/types";
 
 import { ApiNote, Tally } from "./core/addons";
+import { FLAGS } from "./core/flags";
 import { GAGS, MYSTERY } from "./core/gags";
 import { StylePack } from "./core/packs";
 import { PUNISHMENT_LABELS } from "./core/penalties";
@@ -304,6 +305,15 @@ export const settings = definePluginSettings({
     strikeHeat: { type: OptionType.BOOLEAN, description: "Darken the edges of the screen as strikes climb", default: true },
     soundEffects: { type: OptionType.BOOLEAN, description: "Sound effects (only you hear them)", default: false },
     calmMode: yours("Calm mode: no flashing, shaking, moving pictures or sounds from this plugin", false),
+    lightMode: {
+        type: OptionType.SELECT,
+        description: "Light mode, for slower computers: what hides something stays hidden, only drawn the cheap way",
+        options: [
+            { label: "Off", value: "off", default: true },
+            { label: "Light: nothing moves", value: "light" },
+            { label: "Lightest: no sounds, blurs or glows either", value: "lightest" }
+        ]
+    },
     soundVolume: { type: OptionType.NUMBER, description: "Sound volume, 0-100", default: 50, min: 0, max: 100 },
     tellOnSafeword: bool("Tell my keyholders when I use my safeword", false),
     reactionControls: bool("Keyholders can control me by reacting to my messages", false),
@@ -457,6 +467,12 @@ export const settings = definePluginSettings({
         description: "The lettering on my collar's tag",
         options: [{ label: "Plain", value: "plain", default: true }, { label: "Serif", value: "serif" }, { label: "Script", value: "script" }, { label: "Typewriter", value: "typewriter" }, { label: "Stencil", value: "stencil" }, { label: "Storybook", value: "storybook" }]
     },
+    collarFlag: {
+        type: OptionType.SELECT,
+        description: "The pride flag my collar and leash are striped in",
+        options: Object.keys(FLAGS).map((value, i) => ({ label: value.charAt(0).toUpperCase() + value.slice(1), value, default: i === 0 }))
+    },
+    lockOpening: yours("A padlock springs open on my screen when a lock ends (left out in calm and light mode)", false),
     /** how the drawn gag was moved to fit, for each picture of yours */
     gagFits: { type: OptionType.CUSTOM, default: {} as Record<string, Fit> },
     avatarFrame: {
@@ -496,6 +512,11 @@ export const settings = definePluginSettings({
     addonEmlaKey: { type: OptionType.STRING, description: "EmlaLock API key", default: "", hidden: true },
     addonChasterToken: { type: OptionType.STRING, description: "Chaster developer token", default: "", hidden: true },
     addonHaUrl: { type: OptionType.STRING, description: "Home Assistant address", default: "", hidden: true },
+    /** the web remote: on or off, whose it is, its port, and the key in its address */
+    webRemote: { type: OptionType.BOOLEAN, description: "Web remote: a page with buttons on my own network", default: false, hidden: true },
+    webRemoteAs: { type: OptionType.STRING, description: "Whose web remote it is", default: "", hidden: true },
+    webRemotePort: { type: OptionType.NUMBER, description: "The web remote's port", default: 8377, hidden: true },
+    webRemoteKey: { type: OptionType.STRING, description: "The key in the web remote's address", default: "", hidden: true },
     addonHaToken: { type: OptionType.STRING, description: "Home Assistant token", default: "", hidden: true },
     addonHaScenes: { type: OptionType.STRING, description: "Home Assistant scenes for how I'm held", default: "", hidden: true },
     addonHaEntities: { type: OptionType.STRING, description: "Home Assistant status lights", default: "", hidden: true },
@@ -575,6 +596,13 @@ export function saveWearers(wearers: Record<string, number>) {
 
 /** calm mode: nothing of ours flashes, shakes, moves or makes a sound */
 export const calm = (): boolean => !!settings.store.calmMode;
+
+/** light mode, for slower computers: 0 is off, at 1 nothing moves, at 2 sounds, blurs and glows are left out as well */
+export const light = (): 0 | 1 | 2 => settings.store.lightMode === "lightest" ? 2 : settings.store.lightMode === "light" ? 1 : 0;
+/** nothing of ours moves */
+export const still = (): boolean => calm() || light() > 0;
+/** nothing of ours makes a sound */
+export const quiet = (): boolean => calm() || light() === 2;
 
 export function saveHotkeys(hotkeys: Record<string, string>) {
     settings.store.hotkeys = plain(hotkeys);

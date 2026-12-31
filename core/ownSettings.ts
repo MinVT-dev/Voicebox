@@ -8,6 +8,7 @@
 // settings, so a new setting can't be forgotten here.
 
 import { HEAVY_PERCENT } from "./dark";
+import { FLAGS } from "./flags";
 import { GAGS, MYSTERY } from "./gags";
 import { editDistance, TIME_STYLES } from "./text";
 import { MATERIALS, MAX_INTENSITY, NOISES, PUNISHMENTS, TAG_FONTS, THEMES } from "./types";
@@ -180,6 +181,8 @@ export const OWN_SETTINGS: Record<string, SettingSpec> = {
     gagReach: words("gags"),
     gearMaterial: pick("looks", MATERIALS),
     tagFont: pick("looks", Object.keys(TAG_FONTS)),
+    collarFlag: pick("looks", Object.keys(FLAGS)),
+    lockOpening: on("looks"),
     peerShare: pick("looks", ["off", "collar", "everything"]),
     peerAsk: on("looks"),
     peerHello: on("looks"),
@@ -257,6 +260,7 @@ export const OWN_SETTINGS: Record<string, SettingSpec> = {
     addonNtfyStatus: on("phone"),
     addonNtfyWidget: on("phone"),
     calmMode: on("looks"),
+    lightMode: pick("looks", ["off", "light", "lightest"]),
     screenPadlock: on("looks"),
     gagBubbles: on("looks"),
     taskbarTime: on("looks"),
@@ -270,7 +274,7 @@ export const LIVE_SETTINGS = new Set([
     "regagOtherDevice", "phoneLockdown", "tellKeyholder", "tellOnSafeword", "reactionControls", "petNameServers",
     "statusCollarText", "lockedTheme", "blindfoldStrength", "blindfoldHideAvatars", "blindfoldShowKeyholders",
     "blindfoldHeavyPercent", "blindfoldLine", "blindfoldSounds",
-    "calmMode", "soundEffects", "soundVolume", "showDecoration", "showActivity", "twoKeys", "sharedCooldownMinutes",
+    "calmMode", "lightMode", "soundEffects", "soundVolume", "showDecoration", "showActivity", "twoKeys", "sharedCooldownMinutes",
     "sharedCapMinutes", "phrasebook", "schedule", "lateSeconds", "statusBadge", "strikeHeat", "collarTag",
     "collarHolderOnly", "collarReport", "noTakeBacks", "curfew", "pingPull", "summonBell", "collarMotion", "noEdits", "livePreview",
     "holderChime", "sealedSwitches", "phoneReactions", "collarMaxDays", "threeKeys", "ownCommands", "theme", "hushNoise", "collarVow",

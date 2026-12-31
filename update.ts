@@ -58,11 +58,34 @@ let notes: { version: string; lines: string[]; } | undefined;
 export const updateNews = (): { version: string; lines: string[]; } | undefined => notes && isNewer(notes.version, VERSION) ? notes : undefined;
 export const updateWaiting = (): boolean => isNewer(settings.store.updateInfo?.latest ?? "", VERSION);
 
+const nativeSide = () => (globalThis as any).VencordNative?.pluginHelpers?.Voicebox as PluginNative<typeof import("./native")> | undefined;
+
+/** What the update is doing right now, or nothing while none runs. */
+export const updateStep = async (): Promise<{ name: string; since: number; } | undefined> => {
+    try {
+        return await nativeSide()?.updateProgress?.();
+    } catch {
+        return undefined;
+    }
+};
+
+/** Builds the files that are here, without fetching any. Says how it went. */
+export async function buildAgain(): Promise<string> {
+    try {
+        return await nativeSide()?.updateBuild?.() ?? "Building from here isn't available. UPDATING.md in the repository shows how.";
+    } catch (error) {
+        logger.warn("Could not build", error);
+        return "Building didn't work. What runs now stays as it is.";
+    }
+}
+
+/** whether what an update said means that a restart brings it in */
+export const needsRestart = (said: string): boolean => /^(?:Updated|Built)\./.test(said);
+
 /** Updates a git install, after you pressed the button twice: gets the new files and builds. Says how it went. */
 export async function installUpdate(): Promise<string> {
-    const native = (globalThis as any).VencordNative?.pluginHelpers?.Voicebox as PluginNative<typeof import("./native")> | undefined;
     try {
-        return await native?.updateInstall?.() ?? "Updating from here isn't available. UPDATING.md in the repository shows how.";
+        return await nativeSide()?.updateInstall?.() ?? "Updating from here isn't available. UPDATING.md in the repository shows how.";
     } catch (error) {
         logger.warn("Could not update", error);
         return "The update didn't work. Nothing was changed that UPDATING.md can't put right.";

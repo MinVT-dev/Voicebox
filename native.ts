@@ -15,6 +15,9 @@ import { DARK_TOAST } from "./core/dark";
 import { connectPacket, GOODBYE, mqttAddress, MqttMessage, mqttTopicOk, publishPacket, readWelcome } from "./core/mqtt";
 import { cleanVersion, NOTES_URL, notesFor, readVersion, REPO, UPDATE_URL } from "./core/update";
 
+// the web remote's server, which is a file of its own
+export { webAnswer, webStart, webStop, webTake } from "./webServer";
+
 CspPolicies["ws://127.0.0.1:*"] = ConnectSrc;
 CspPolicies["ws://localhost:*"] = ConnectSrc;
 
@@ -136,47 +139,90 @@ export async function updateNotes(_: IpcMainInvokeEvent, version: string): Promi
 
 let updating = false;
 
+/** what is being done right now, for the panel to show while it waits */
+let step: { name: string; since: number; } | undefined;
+const doing = (name: string) => { step = { name, since: Date.now() }; };
+export const updateProgress = (_: IpcMainInvokeEvent): { name: string; since: number; } | undefined => step;
+
+const run = async (file: string, args: string[], cwd: string, timeout = 60_000): Promise<string> => {
+    const { execFile } = await import("child_process");
+    return new Promise((resolve, reject) => execFile(file, args, { cwd, timeout, windowsHide: true, maxBuffer: 4 << 20 },
+        (error, stdout, stderr) => error ? reject(Object.assign(error, { said: `${stderr}\n${stdout}` })) : resolve(stdout.trim())));
+};
+
+/** where Vencord's source is, and this plugin's folder in it, when they stand beside the build */
+async function whereItIs(): Promise<{ root: string; folder?: string; }> {
+    const { readdir, readFile } = await import("fs/promises");
+    const { join } = await import("path");
+    const root = join(__dirname, "..");
+    const plugins = join(root, "src", "userplugins");
+    let folder: string | undefined;
+    for (const name of await readdir(plugins).catch(() => [] as string[])) {
+        const source = await readFile(join(plugins, name, "index.tsx"), "utf8").catch(() => "");
+        if (/name: "Voicebox"/.test(source)) folder = join(plugins, name);
+    }
+    return { root, folder };
+}
+
+const NO_SOURCE = "Vencord's source isn't on this computer beside its build, so it can't be built from here.";
+
+/** Builds Vencord. Returns nothing when it worked, else what went wrong, without anything about where it is on the disk. */
+async function build(root: string): Promise<string | undefined> {
+    doing("Building Vencord");
+    try {
+        await run("node", ["scripts/build/build.mjs"], root, 180_000);
+        return undefined;
+    } catch (error) {
+        const said = String((error as { said?: string; }).said ?? "");
+        const line = /\[ERROR\] ([^\n]+)/.exec(said)?.[1] ?? /^\w*Error: ([^\n]+)/m.exec(said)?.[1] ?? "it gave no reason";
+        return line.replace(/(?:[A-Za-z]:)?[\\/](?:[^\s"'\\/]+[\\/])+/g, "").slice(0, 200);
+    }
+}
+
+/** One thing at a time, and the step is cleared however it ends. */
+async function alone(work: () => Promise<string>, failed: string): Promise<string> {
+    if (updating) return "An update is already running.";
+    updating = true;
+    try {
+        return await work();
+    } catch {
+        return failed;
+    } finally {
+        updating = false;
+        step = undefined;
+    }
+}
+
 /**
  * Updates a git install: finds this plugin's own folder, checks that it came from its own repository and that nothing in
  * it was changed by hand, takes the new files (forward only) and builds Vencord. Nothing it runs comes from the caller.
  */
-export async function updateInstall(_: IpcMainInvokeEvent): Promise<string> {
-    if (updating) return "An update is already running.";
-    updating = true;
-    try {
-        const { execFile } = await import("child_process");
-        const { readdir, readFile, stat } = await import("fs/promises");
-        const { join } = await import("path");
-        const run = (file: string, args: string[], cwd: string, timeout = 60_000) => new Promise<string>((resolve, reject) =>
-            execFile(file, args, { cwd, timeout, windowsHide: true, maxBuffer: 4 << 20 }, (error, stdout) => error ? reject(error) : resolve(stdout.trim())));
+export const updateInstall = (_: IpcMainInvokeEvent): Promise<string> => alone(async () => {
+    const { stat } = await import("fs/promises");
+    const { join } = await import("path");
+    doing("Looking at your copy");
+    const { root, folder } = await whereItIs();
+    if (!folder) return NO_SOURCE;
+    if (!await stat(join(folder, ".git")).then(() => true, () => false)) return "This isn't a git install: download the new version and replace the folder, as UPDATING.md shows.";
+    const origin = await run("git", ["remote", "get-url", "origin"], folder).catch(() => "");
+    if (!REPO.test(origin)) return "This copy doesn't come from the Voicebox repository, so it is left alone.";
+    if (await run("git", ["status", "--porcelain"], folder)) return "Files in this copy were changed by hand, so it is left alone. UPDATING.md shows how to keep or drop them.";
+    const before = await run("git", ["rev-parse", "HEAD"], folder);
+    doing("Getting the new files");
+    await run("git", ["pull", "--ff-only"], folder, 120_000);
+    if (await run("git", ["rev-parse", "HEAD"], folder) === before) return "Already the newest version.";
+    const wrong = await build(root);
+    return wrong ? `The new files are here, but building didn't work: ${wrong}. Run "pnpm build" in the Vencord folder, then restart Discord.` : "Updated. Restart Discord to use it.";
+}, "The update didn't work. UPDATING.md shows how to do it by hand.");
 
-        const root = join(__dirname, "..");
-        const plugins = join(root, "src", "userplugins");
-        let folder: string | undefined;
-        for (const name of await readdir(plugins).catch(() => [] as string[])) {
-            const source = await readFile(join(plugins, name, "index.tsx"), "utf8").catch(() => "");
-            if (/name: "Voicebox"/.test(source)) folder = join(plugins, name);
-        }
-        if (!folder) return "Vencord's source isn't on this computer beside its build, so it can't be updated from here.";
-        if (!await stat(join(folder, ".git")).then(() => true, () => false)) return "This isn't a git install: download the new version and replace the folder, as UPDATING.md shows.";
-        const origin = await run("git", ["remote", "get-url", "origin"], folder).catch(() => "");
-        if (!REPO.test(origin)) return "This copy doesn't come from the Voicebox repository, so it is left alone.";
-        if (await run("git", ["status", "--porcelain"], folder)) return "Files in this copy were changed by hand, so it is left alone. UPDATING.md shows how to keep or drop them.";
-        const before = await run("git", ["rev-parse", "HEAD"], folder);
-        await run("git", ["pull", "--ff-only"], folder, 120_000);
-        if (await run("git", ["rev-parse", "HEAD"], folder) === before) return "Already the newest version.";
-        try {
-            await run("node", ["scripts/build/build.mjs"], root, 180_000);
-        } catch {
-            return "The new files are here, but building didn't work. Run \"pnpm build\" in the Vencord folder, then restart Discord.";
-        }
-        return "Updated. Restart Discord to use it.";
-    } catch {
-        return "The update didn't work. UPDATING.md shows how to do it by hand.";
-    } finally {
-        updating = false;
-    }
-}
+/** Builds the files as they are now, for a copy that was changed or replaced by hand. Fetches nothing. */
+export const updateBuild = (_: IpcMainInvokeEvent): Promise<string> => alone(async () => {
+    doing("Looking at your copy");
+    const { root, folder } = await whereItIs();
+    if (!folder) return NO_SOURCE;
+    const wrong = await build(root);
+    return wrong ? `Building didn't work: ${wrong}. What runs now stays as it is.` : "Built. Restart Discord to use it.";
+}, "Building didn't work. What runs now stays as it is.");
 
 // ---- what Discord's own processes use ----
 

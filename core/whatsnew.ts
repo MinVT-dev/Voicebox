@@ -11,6 +11,20 @@ import { bullets, small } from "./format";
 import { VERSION } from "./types";
 
 const NEW: string[] = [
+    "Light mode for slower computers: `!set lightMode light`, or `lightest` to leave out sounds, blurs and glows too. What hides something still hides it",
+    "In the panel, tap anything you wear to see who put it on, who may take it off, and whether your safeword does",
+    "A web remote for a keyholder without Voicebox: a page with buttons on your own network, off until you switch it on (Phone tab)",
+    "Curses: `!cursed hood 10m 3d` brings a piece back after it comes off, `!fx spread 1d` takes more with it, and each leaves a mark on your collar",
+    "`!dial 7` or the slider moves gear and toys together, and `!dial 7 gear` leaves the toys",
+    "`!fx name swap`, `!fx halfheard 30%`, `!fx follow`, `!fx doubleknot` and `!fx spiral 6% 1m`",
+    "Pride flags on your collar and leash (My collar tab), and a padlock that springs open when a lock ends",
+    "`!help now` shows only what fits this moment. A few letters of a command are enough, and a typing mistake is asked about",
+    "Update from the panel: every step is shown, it can build the files you have, and a button restarts Discord",
+    "While you're locked or collared, your own commands make nothing lighter: a test now tries every one of them"
+];
+
+const V106: string[] = [
+    "In 10.6.1: while you're held, your own `!strength` and `!fx` only add. `!punish` starts no toy for a keyholder without the Toys permission",
     "Effects: about 30 of them, all off until a keyholder sends `!fx`, like `!fx dust 30m`, `!fx numb 1h` or `!fx chains`. `!fx` alone shows what is on",
     "`!plan corner 5m-40m for 2m-10m`: something at a random time and length, by chance, when you're mentioned, or at a secret word",
     "`!strength 1` to `10` for every effect at once or one by one; keyholders with Voicebox get arrows under your messages",
@@ -90,6 +104,7 @@ const V100: string[] = [
 ];
 
 const OLDER: [version: string, lines: string[]][] = [
+    ["10.6", V106],
     ["10.5", V105],
     ["10.4", V104],
     ["10.3.1", V1031],

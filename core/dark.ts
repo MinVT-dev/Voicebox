@@ -64,7 +64,9 @@ export function claimDark(before: GagState, after: GagState, by: string, now: nu
     // a record left over from an earlier blindfold doesn't carry over
     const kept = was || after.dark !== before.dark ? after.dark : undefined;
     const holder = by === "self" && someones(kept?.by) ? kept!.by : by;
-    return { ...after, dark: { ...kept, since: kept?.since ?? now, by: holder, ...line ? { line } : {} } };
+    // the words a keyholder put there stay in front of your eyes, whatever you ask for yourself
+    const words = line && !(by === "self" && kept?.line && someones(kept.by)) ? { line } : {};
+    return { ...after, dark: { ...kept, since: kept?.since ?? now, by: holder, ...words } };
 }
 
 /** Takes it off altogether: put on, timed or carried by a lock. */

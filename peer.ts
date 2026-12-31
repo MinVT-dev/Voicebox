@@ -161,7 +161,7 @@ const nameOf = (id: string) => settings.store.nicknames?.[id] || UserStore.getUs
 
 function currentLook(now: number): Look | null {
     return lookOf(getState(), now, level(), {
-        pattern: settings.store.gagPattern, frame: settings.store.avatarFrame, material: settings.store.gearMaterial, font: settings.store.tagFont,
+        pattern: settings.store.gagPattern, frame: settings.store.avatarFrame, material: settings.store.gearMaterial, font: settings.store.tagFont, flag: settings.store.collarFlag,
         fit: settings.store.gagFits?.[UserStore.getCurrentUser()?.avatar ?? "none"]
     });
 }

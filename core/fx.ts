@@ -88,7 +88,11 @@ export interface Fx {
     lastSaid?: number;
     offered?: string[];
     guessedAt?: number;
+    /** pieces that come back on by themselves, ms after they were taken off */
+    cursed?: Partial<Record<Restraint, Cursed>>;
 }
+
+export interface Cursed { by: string; at: number; ms: number; until?: number; back?: number; }
 
 /** what goes with the collar, and stays when a lock ends */
 export interface CollarFx {
@@ -158,10 +162,16 @@ export const FX = {
     dust: spec("Dust", "the window gathers dust over that long, until they wipe it with the mouse", "adjust", { times: [30 * MINUTE] }),
     fog: spec("Fogged visor", "typing fogs the window; it clears when they stop", "adjust"),
     hood: spec("Hood in stages", "the hood is open, covers the eyes, or is closed over eyes and ears", "restrain", { choices: ["open", "eyes", "closed"] }),
+    halfheard: spec("Half-heard", "under earmuffs that share of the words comes through, and more of them near their name", "adjust", { percent: 30 }),
+    spiral: spec("Slow spiral", "a faint spiral turns behind the chat: how visible, and how long one turn takes", "adjust", { percent: 6, times: [MINUTE] }),
     ringing: spec("Ringing ears", "after earmuffs or muffled ears, sound comes back over that long", "restrain", { times: [MINUTE] }),
     joined: spec("Collar and cuffs joined", "with both on, sending takes two presses", "restrain"),
     pull: spec("Paired pieces that pull", "with `!pair`, one may come off, and the other tightens", "restrain"),
+    follow: spec("Leash that follows", "when the collar's holder writes in another channel, it opens for the wearer too", "restrain", { collar: true }),
+    doubleknot: spec("Double knot", "the leash only comes off once a second keyholder agrees", "restrain"),
+    spread: spec("Spreading curse", "every so often a cursed piece takes one more piece with it", "restrain", { times: [24 * HOUR] }),
     display: spec("Display stand", "their status and profile can't change for that long", "restrain", { times: [HOUR], ends: true }),
+    name: spec("Name rule", "they may only call themselves by their pet name: swap turns \"I\" into it, strict holds the message back", "rename", { choices: ["swap", "strict"] }),
     number: spec("Name plate", "their own name shows as that number on their screen", "rename", { count: 417 }),
     memory: spec("Restraint memory", "a piece goes on a step tighter for every so many times it was worn", "restrain", { count: 5 }),
     tangled: spec("Tangled", "a piece put on within the first time of another takes the second time to untangle", "restrain", { times: [30 * SECOND, 5 * MINUTE] }),
@@ -192,7 +202,7 @@ export const specOf = (name: FxName): FxSpec => FX[name];
 /** The commands that have a shape of their own. */
 export const FX_COMMANDS = [
     "fx", "strength", "plan", "rare", "odds", "knots", "untie", "buckles", "unbuckle", "fitcheck", "fits", "velvet", "straighten", "pump", "pushin",
-    "strikes", "strikecard", "path", "notch", "suggest", "surprise", "pattern"
+    "strikes", "strikecard", "path", "notch", "suggest", "surprise", "pattern", "cursed", "dial"
 ] as const;
 export type FxCommand = typeof FX_COMMANDS[number];
 export const isFxCommand = (name: string): name is FxCommand => (FX_COMMANDS as readonly string[]).includes(name);
@@ -200,7 +210,7 @@ export const isFxCommand = (name: string): name is FxCommand => (FX_COMMANDS as 
 /** how fast you type right now, from -2 (slow) to 3 (fast); the running plugin keeps it */
 export const live = { typing: 0 };
 /** effects that can make something lighter */
-export const LIGHTENS: readonly FxName[] = ["pull", "gagslip", "slip", "typing", "leash"];
+export const LIGHTENS: readonly FxName[] = ["pull", "gagslip", "slip", "typing", "leash", "patterns", "notches", "halfheard"];
 
 /** The effect as it is set, while it counts. */
 export function fxOn(state: GagState, name: FxName, now: number): FxOn | undefined {
@@ -278,6 +288,24 @@ const without = <K extends string, V>(all: Partial<Record<K, V>> | undefined, ke
     return Object.keys(rest).length ? rest as unknown as Partial<Record<K, V>> : undefined;
 };
 
+/** a cursed piece starts counting down the moment it comes off */
+const cursedOff = (fx: Fx, key: Restraint, now: number): Partial<Fx> => {
+    const curse = fx.cursed?.[key];
+    return curse && (curse.until === undefined || now < curse.until) ? { cursed: { ...fx.cursed, [key]: { ...curse, back: now + curse.ms } } } : {};
+};
+
+/** a curse is near its end when this share of it is left, or this little time */
+const NEAR_SHARE = 0.1;
+const NEAR_MS = 5 * MINUTE;
+/** A mark for each curse, and whether it glows because it is nearly over. */
+export function curseMarks(state: GagState, now: number): boolean[] {
+    const near = (until: number | undefined, at?: number) => until !== undefined && until - now <= Math.max(NEAR_MS, at === undefined ? 0 : (until - at) * NEAR_SHARE);
+    return [
+        ...state.curse && now < state.curse.until ? [near(state.curse.until)] : [],
+        ...Object.values(state.fx?.cursed ?? {}).filter(one => one.until === undefined || now < one.until).map(one => near(one.until, one.at))
+    ];
+}
+
 /** What is remembered when a piece goes on or comes off. */
 export function pieceMoved(state: GagState, key: Restraint, on: boolean, now: number): GagState {
     const { fx } = state;
@@ -285,11 +313,11 @@ export function pieceMoved(state: GagState, key: Restraint, on: boolean, now: nu
     if (!on) {
         const next: Fx = {
             ...fx, steps: without(fx.steps, key), strained: without(fx.strained, key), knots: without(fx.knots, key),
-            buckles: without(fx.buckles, key), tangled: without(fx.tangled, key), ...fx.fit?.piece === key ? { fit: undefined } : {}
+            buckles: without(fx.buckles, key), tangled: without(fx.tangled, key), ...cursedOff(fx, key, now), ...fx.fit?.piece === key ? { fit: undefined } : {}
         };
         return { ...state, fx: next };
     }
-    let next: Fx = { ...fx, lastOn: now };
+    let next: Fx = { ...fx, lastOn: now, ...fx.cursed?.[key]?.back ? { cursed: { ...fx.cursed, [key]: { ...fx.cursed[key]!, back: undefined } } } : {} };
     const memory = fxOn(state, "memory", now);
     if (memory) {
         const wears = (fx.wears?.[key] ?? 0) + 1;

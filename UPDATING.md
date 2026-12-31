@@ -7,8 +7,9 @@ Your settings, keyholders and any lock are saved by Vencord, not in that folder,
 does not release you. If you want a copy anyway, type `!backup save` first.
 
 > **From V10.4 on:** when a new version is out, the Health tab shows what changed and has an **Update now** button for git
-> installs. It only takes files from this repository, leaves a copy you changed by hand alone, and builds Vencord for you;
-> you restart Discord yourself. The steps below do the same by hand.
+> installs. It only takes files from this repository, leaves a copy you changed by hand alone, and builds Vencord for you.
+> From V10.7 on it shows each step while it runs, has a button that restarts Discord, and **Build the files I have** builds
+> a copy you replaced by hand without fetching anything. The steps below do the same by hand.
 
 ## What version have I got?
 

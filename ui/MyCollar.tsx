@@ -14,6 +14,7 @@ import { IconUtils, TextInput, UserStore, useState } from "@webpack/common";
 import { collarImage, readFit } from "../core/collarArt";
 import { Command } from "../core/commands";
 import { effectiveRestraints, effectiveRules } from "../core/events";
+import { FLAGS } from "../core/flags";
 import { plural } from "../core/format";
 import { todayCard } from "../core/help";
 import { isWearing } from "../core/lock";
@@ -120,8 +121,8 @@ function FitSection() {
 }
 
 export function MyCollarTab({ state, now, place }: { state: GagState; now: number; place: Place; }) {
-    const { collarMaxDays, ownCommands, threeKeys, theme, hushNoise, collarVow, keyholders, keyholderColours, packTheme, tagFont, gearMaterial } = settings.use(
-        ["collarMaxDays", "ownCommands", "threeKeys", "theme", "hushNoise", "collarVow", "keyholders", "keyholderColours", "packTheme", "stylePacks", "tagFont", "gearMaterial"]);
+    const { collarMaxDays, ownCommands, threeKeys, theme, hushNoise, collarVow, keyholders, keyholderColours, packTheme, tagFont, gearMaterial, collarFlag, lockOpening } = settings.use(
+        ["collarMaxDays", "ownCommands", "threeKeys", "theme", "hushNoise", "collarVow", "keyholders", "keyholderColours", "packTheme", "stylePacks", "tagFont", "gearMaterial", "collarFlag", "lockOpening"]);
     const free = !isWearing(state, now);
     const locked = !!state.lock;
     const own = (colour: string | undefined) =>
@@ -162,6 +163,9 @@ export function MyCollarTab({ state, now, place }: { state: GagState; now: numbe
                 <Pick label="Lettering on my tag" value={tagFont ?? "plain"} options={choices(Object.keys(TAG_FONTS))} onChange={v => { settings.store.tagFont = v; redrawCollars(); }} />
                 <Paragraph>What my gear is made of:</Paragraph>
                 <Pick label="What my gear is made of" value={gearMaterial ?? "plain"} options={choices(MATERIALS)} onChange={v => { settings.store.gearMaterial = v as Material; redrawCollars(); }} />
+                <Paragraph>Flag on my collar and leash:</Paragraph>
+                <Pick label="Flag on my collar and leash" value={collarFlag ?? "none"} options={choices(Object.keys(FLAGS))} onChange={v => { settings.store.collarFlag = v; redrawCollars(); syncRestraints(); }} />
+                <FormSwitch title="A padlock springs open on my screen when a lock ends" hideBorder value={lockOpening} onChange={v => { settings.store.lockOpening = v; }} />
                 <Paragraph>Noise under earmuffs (only you hear it):</Paragraph>
                 <Pick label="Noise under earmuffs" value={hushNoise ?? "off"} options={choices(NOISES)} onChange={v => { settings.store.hushNoise = v as typeof NOISES[number]; syncRestraints(); }} />
             </Section>

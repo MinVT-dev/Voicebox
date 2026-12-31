@@ -16,7 +16,7 @@ import { ChannelStore } from "@webpack/common";
 import { engineHooks, safeword, startEngine, stopEngine } from "./engine";
 import { syncIdentity } from "./identity";
 import { onChannelOpen, startPeer, stopPeer } from "./peer";
-import { onMessageCreate, onMessageUpdate, onReactionAdd, startRemote } from "./remote";
+import { followLeash, onMessageCreate, onMessageUpdate, onReactionAdd, startRemote } from "./remote";
 import { syncRestraints } from "./restraints";
 import { onVoiceStates, soundGate } from "./ringing";
 import { stopSends } from "./send";
@@ -32,6 +32,7 @@ import { openCornerConfirm, openLockConfirm, openPanel } from "./ui/Panel";
 import { openRemote } from "./ui/Remote";
 import { startUpdates, stopUpdates } from "./update";
 import { measure } from "./usage";
+import { startWeb, stopWeb } from "./webRemote";
 
 // carries everything over from the plugin's old name
 migratePluginSettings("GagSpeakMeV3", "GagSpeakMeV2");
@@ -57,7 +58,7 @@ const onVisibility = () => {
 
 const plugin = definePlugin({
     name: "Voicebox",
-    description: "Voicebox V10.6. Gag roleplay: outgoing messages are garbled, with locks, keyholders, tasks, restraints and toys.",
+    description: "Voicebox V10.7. Gag roleplay: outgoing messages are garbled, with locks, keyholders, tasks, restraints and toys.",
     // Discord's own profile of each ID is shown; the name is only the fallback
     authors: [{ name: "MinVT", id: 1478089601351417917n }],
     // ThemeAttributes marks messages as your own or not, which the blindfold and earmuffs need.
@@ -171,7 +172,12 @@ const plugin = definePlugin({
         AUDIO_TOGGLE_SELF_DEAF: resync,
         AUDIO_SET_OUTPUT_VOLUME: resync,
         AUDIO_SET_INPUT_VOLUME: resync,
-        VOICE_STATE_UPDATES: onVoiceStates,
+        VOICE_STATE_UPDATES: (event: Parameters<typeof onVoiceStates>[0]) => {
+            onVoiceStates(event);
+            for (const { userId, channelId, oldChannelId } of event.voiceStates ?? [])
+                if (channelId && channelId !== oldChannelId) followLeash(userId, channelId);
+        },
+        TYPING_START: ({ userId, channelId }: { userId: string; channelId: string; }) => followLeash(userId, channelId),
         // for toys that follow who is speaking
         SPEAKING: onSpeaking,
         // names are only swapped among messages that have arrived
@@ -191,6 +197,7 @@ const plugin = definePlugin({
         startRemote();
         startPeer();
         startUpdates();
+        void startWeb();
         document.addEventListener("visibilitychange", onVisibility);
         await startEngine();
     },
@@ -198,6 +205,7 @@ const plugin = definePlugin({
     stop() {
         stopPeer();
         stopUpdates();
+        void stopWeb();
         stopSends();
         document.removeEventListener("visibilitychange", onVisibility);
         document.body.classList.toggle("vc-voicebox-asleep", false);

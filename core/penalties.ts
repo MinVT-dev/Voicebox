@@ -148,6 +148,13 @@ export const startCount = (state: GagState, by: string, to: number, now: number)
 export const startLines = (state: GagState, line: string, count: number, by: string, now: number): GagState =>
     ({ ...state, penance: { line, total: count, left: count, by, until: now + DRILL_MS } });
 
+/** Lines as a punishment: whoever still owes some gets these on top, so a short set never replaces a long one. */
+const moreLines = (state: GagState, by: string, now: number): GagState => {
+    const owed = state.penance;
+    const { line, count } = LINES_DEFAULT;
+    return owed && now < owed.until ? { ...state, penance: { ...owed, total: owed.total + count, left: owed.left + count } } : startLines(state, line, count, by, now);
+};
+
 /** A shrinking vocabulary takes the next word nobody has taken yet. */
 export function loseWord(state: GagState): GagState {
     const lost = state.lostWords ?? [];
@@ -157,7 +164,7 @@ export function loseWord(state: GagState): GagState {
 
 /** Who a count would be for: the collar's holder, or whoever else is behind this. */
 function drill(state: GagState, punishment: Drill, now: number, by: string | undefined): GagState {
-    if (punishment === "lines") return startLines(state, LINES_DEFAULT.line, LINES_DEFAULT.count, by ?? "", now);
+    if (punishment === "lines") return moreLines(state, by ?? "", now);
     return by ? startCount(state, by, COUNT_DEFAULT, now) : state;
 }
 
@@ -291,9 +298,9 @@ export interface PenaltyResult {
 /**
  * Gives a strike. Time is added up to the cap (a lock without a timer only collects strikes and
  * punishments), and the strike number decides what else lands. customMs and chosen are a
- * keyholder's own picks.
+ * keyholder's own picks. The lock's own rules start their toys whoever strikes; mayToys is for the ladders and the card of !strikes.
  */
-export function addPenalty(state: GagState, kind: PenaltyKind, now: number, rng: () => number = Math.random, customMs?: number, chosen: Punishment[] = []): PenaltyResult {
+export function addPenalty(state: GagState, kind: PenaltyKind, now: number, rng: () => number = Math.random, customMs?: number, chosen: Punishment[] = [], mayToys = true): PenaltyResult {
     const nothing: PenaltyResult = { state, applied: false, appliedMs: 0, summary: "" };
     if (!state.lock) return nothing;
 
@@ -355,7 +362,7 @@ export function addPenalty(state: GagState, kind: PenaltyKind, now: number, rng:
     after = punishments.filter(isRunningToy).reduce((all, p) => penaltyToy(all, p, lengthMs, by, now), after);
     // every strike costs a shrinking vocabulary one word, the one that puts it on included
     if (effectiveRestraints(after, now).vocabulary) after = loseWord(after);
-    const counted = struck(after, strikeKindOf(kind), now, rng, by, true);
+    const counted = struck(after, strikeKindOf(kind), now, rng, by, mayToys);
     after = counted.state;
     let jarred = fillJar(after, now);
     if (weight > 1) {
