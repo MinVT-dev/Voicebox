@@ -8,10 +8,22 @@ your outgoing messages come out garbled. Keyholders you choose can lock the gag 
 Only use it with adults who have agreed to it. Client mods are against Discord's terms, and automatic replies and
 edits add to the risk: use it at your own risk.
 
+<p align="center"><b>Supported by</b></p>
+
+<table align="center">
+  <tr>
+    <td align="center" width="150">
+      <a href="https://github.com/Enholio" title="Enholio on GitHub: https://github.com/Enholio"><img src="https://github.com/Enholio.png?size=160" width="80" alt="Enholio's logo"></a><br>
+      <a href="https://github.com/Enholio" title="Enholio on GitHub: https://github.com/Enholio"><b>Enholio</b></a>
+    </td>
+    <td align="center" width="150">
+      <a href="https://github.com/MunashiKitsune" title="MunashiKitsune on GitHub: https://github.com/MunashiKitsune"><img src="https://github.com/MunashiKitsune.png?size=160" width="80" alt="MunashiKitsune's profile picture"></a><br>
+      <a href="https://github.com/MunashiKitsune" title="MunashiKitsune on GitHub: https://github.com/MunashiKitsune"><b>MunashiKitsune</b></a>
+    </td>
+  </tr>
+</table>
+
 <p align="center">
-  <b>Supported by</b><br><br>
-  <a href="https://github.com/Enholio" title="Enholio on GitHub: https://github.com/Enholio"><img src="https://github.com/Enholio.png?size=160" width="80" alt="Enholio's logo"></a><br>
-  <a href="https://github.com/Enholio" title="Enholio on GitHub: https://github.com/Enholio"><b>Enholio</b></a><br>
   <sub>Thank you! 💜 <a href="https://github.com/sponsors/MinVT-dev">Become a sponsor</a></sub>
 </p>
 
